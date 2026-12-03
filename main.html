@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GreenThumbGames - Brettspiel Auswahl</title>
+    <!-- Tailwind CSS für modernes, responsives Styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Font: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- FontAwesome für passende Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Sanfte Animation für das Modal */
+        @keyframes modalFadeIn {
+            from { opacity: 0; transform: scale(0.95) translateY(10px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .modal-animate {
+            animation: modalFadeIn 0.25s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="bg-stone-50 text-stone-800 min-h-screen flex flex-col selection:bg-emerald-200 selection:text-emerald-900">
+
+    <!-- Kopfbereich / Navigation -->
+    <header class="bg-gradient-to-r from-emerald-900 via-emerald-800 to-teal-900 text-white shadow-lg">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+            <div class="flex flex-col md:flex-row items-center justify-between gap-6">
+                <div class="flex items-center gap-4 text-center md:text-left">
+                    <!-- Logo Icon -->
+                    <div class="bg-emerald-700/60 p-4 rounded-2xl border border-emerald-500/30 shadow-inner">
+                        <i class="fa-solid fa-seedling text-3xl sm:text-4xl text-emerald-300"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-white">
+                            GreenThumb<span class="text-emerald-300">Games</span>
+                        </h1>
+                        <p class="mt-2 text-emerald-100/90 text-sm sm:text-base max-w-xl">
+                            Unsere handverlesene Sammlung an Brettspielen – frisch gepflanzt und bereit zum Entdecken.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Status-Badge -->
+                <div class="bg-emerald-950/50 border border-emerald-600/40 px-4 py-2.5 rounded-full flex items-center gap-2.5 text-sm text-emerald-200 shadow-sm">
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span>Template-Vorschau aktiv</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Hauptinhalt -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
+        
+        <!-- Intro / Filter-Leiste (Platzhalter) -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8 pb-4 border-b border-stone-200">
+            <div>
+                <h2 class="text-xl sm:text-2xl font-bold text-stone-800">Spiele-Auswahl</h2>
+                <p class="text-sm text-stone-500">Klicke auf eine Spielkarte, um weitere Details einzusehen.</p>
+            </div>
+            <div class="flex items-center gap-2 text-sm text-emerald-800 bg-emerald-100/70 px-3.5 py-2 rounded-xl font-medium self-start sm:self-auto">
+                <i class="fa-solid fa-dice"></i>
+                <span id="game-count">6 Platzhalter-Spiele</span>
+            </div>
+        </div>
+
+        <!-- Brettspiel Grid-Layout -->
+        <div id="games-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
+            <!-- Karten werden dynamisch per JavaScript eingefügt -->
+        </div>
+
+    </main>
+
+    <!-- Fußzeile -->
+    <footer class="bg-stone-900 text-stone-400 py-8 mt-auto border-t border-stone-800">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm">
+            <div class="flex items-center gap-2 text-stone-300 font-semibold">
+                <i class="fa-solid fa-leaf text-emerald-500"></i>
+                <span>GreenThumbGames</span>
+            </div>
+            <p class="text-center sm:text-right">
+                &copy; 2026 GreenThumbGames &bull; Brettspiel-Template &amp; Übersicht
+            </p>
+        </div>
+    </footer>
+
+    <!-- Modal / Popup für Spiel-Details -->
+    <div id="game-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-stone-950/60 backdrop-blur-sm transition-opacity" aria-hidden="true">
+        <div class="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-stone-200 modal-animate" role="dialog" aria-modal="true">
+            
+            <!-- Modal Header Bild / Banner -->
+            <div id="modal-banner" class="h-40 bg-gradient-to-br from-emerald-700 to-teal-800 relative flex items-center justify-center p-6">
+                <button id="close-modal-top" class="absolute top-4 right-4 w-9 h-9 rounded-full bg-black/25 hover:bg-black/40 text-white flex items-center justify-center transition-colors focus:outline-none focus:ring-2 focus:ring-white" aria-label="Schließen">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+                <div class="text-center text-white">
+                    <div id="modal-icon" class="text-4xl mb-2 text-emerald-200"></div>
+                    <span id="modal-badge" class="inline-block px-3 py-1 rounded-full text-xs font-semibold bg-white/20 backdrop-blur-md">
+                        Demnächst verfügbar
+                    </span>
+                </div>
+            </div>
+
+            <!-- Modal Inhalt -->
+            <div class="p-6 sm:p-8">
+                <h3 id="modal-title" class="text-2xl font-bold text-stone-900 mb-2">Spiel Titel</h3>
+                <p id="modal-subtitle" class="text-sm font-medium text-emerald-700 mb-4">Kategorie &bull; Template</p>
+                
+                <p id="modal-description" class="text-stone-600 text-sm sm:text-base leading-relaxed mb-6">
+                    Hier steht die ausführliche Beschreibung des Brettspiels. Da dies aktuell ein Platzhalter ist, werden Regeln, Spielmaterial und Hintergrundgeschichte bald ergänzt.
+                </p>
+
+                <!-- Spiel-Kennzahlen (Platzhalter) -->
+                <div class="grid grid-cols-3 gap-3 bg-stone-50 p-4 rounded-2xl border border-stone-100 mb-6 text-center">
+                    <div>
+                        <div class="text-xs text-stone-400 uppercase font-semibold">Spieler</div>
+                        <div id="modal-players" class="text-sm font-bold text-stone-800 mt-0.5">2–4</div>
+                    </div>
+                    <div class="border-x border-stone-200">
+                        <div class="text-xs text-stone-400 uppercase font-semibold">Dauer</div>
+                        <div id="modal-duration" class="text-sm font-bold text-stone-800 mt-0.5">45 Min.</div>
+                    </div>
+                    <div>
+                        <div class="text-xs text-stone-400 uppercase font-semibold">Alter</div>
+                        <div id="modal-age" class="text-sm font-bold text-stone-800 mt-0.5">Ab 10 J.</div>
+                    </div>
+                </div>
+
+                <!-- Aktions-Buttons -->
+                <div class="flex flex-col sm:flex-row gap-3">
+                    <button id="notify-btn" class="flex-1 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-semibold py-3 px-5 rounded-xl transition-colors flex items-center justify-center gap-2 shadow-sm">
+                        <i class="fa-regular fa-bell"></i>
+                        <span>Vormerken (Platzhalter)</span>
+                    </button>
+                    <button id="close-modal-btn" class="bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold py-3 px-5 rounded-xl transition-colors">
+                        Schließen
+                    </button>
+                </div>
+
+                <!-- Rückmeldung für Button-Klick im Modal -->
+                <div id="notify-feedback" class="hidden mt-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm text-center font-medium">
+                    <i class="fa-solid fa-circle-check mr-1.5 text-emerald-600"></i>
+                    Dieses Template-Spiel wurde als vorgemerkt markiert!
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Platzhalter-Daten für die Brettspiele
+        const boardGames = [
+            {
+                id: 1,
+                title: "Spiel 1 – Waldgeflüster",
+                status: "Template",
+                category: "Strategie & Natur",
+                shortDesc: "Platzhalter-Karte für unser erstes geplantes Natur-Strategiespiel.",
+                fullDesc: "Dies ist ein Platzhalter für 'Spiel 1'. Hier entsteht bald ein taktisches Brettspiel rund um das Wachsen und Gedeihen eines verwunschenen Waldes. Klicke auf die Karten, um die interaktive Vorschau zu testen.",
+                players: "2–4 Spieler",
+                duration: "45–60 Min.",
+                age: "Ab 10 Jahren",
+                icon: "fa-solid fa-tree",
+                gradient: "from-emerald-700 to-green-900"
+            },
+            {
+                id: 2,
+                title: "Spiel 2 – Kräutergarten",
+                status: "Demnächst verfügbar",
+                category: "Sammelspiel",
+                shortDesc: "Ein ruhiges Legespiel rund um seltene Heilpflanzen und Gewürze.",
+                fullDesc: "Dies ist ein Platzhalter für 'Spiel 2'. Sammle wertvolle Samen, pflege deine Beete und braue die besten Tinkturen. Alle Inhalte dienen derzeit als Template.",
+                players: "1–4 Spieler",
+                duration: "30 Min.",
+                age: "Ab 8 Jahren",
+                icon: "fa-solid fa-leaf",
+                gradient: "from-teal-700 to-emerald-900"
+            },
+            {
+                id: 3,
+                title: "Spiel 3 – Wurzelwerk",
+                status: "In Planung",
+                category: "Kennerspiel",
+                shortDesc: "Tief unter der Erde vernetzen sich Pilze und Wurzeln zu einem Ökosystem.",
+                fullDesc: "Dies ist ein Platzhalter für 'Spiel 3'. Ein komplexeres Ressourcen-Management-Spiel unter der Erdoberfläche. Perfekt für gemütliche Spieleabende.",
+                players: "2–5 Spieler",
+                duration: "60–90 Min.",
+                age: "Ab 12 Jahren",
+                icon: "fa-solid fa-spa",
+                gradient: "from-lime-800 to-emerald-950"
+            },
+            {
+                id: 4,
+                title: "Spiel 4 – Blütenpracht",
+                status: "Template",
+                category: "Familienspiel",
+                shortDesc: "Schnelles Kartenspiel für die ganze Familie mit bunten Gartenmotiven.",
+                fullDesc: "Dies ist ein Platzhalter für 'Spiel 4'. Leichter Einstieg, schnelle Runden und viel Interaktion am Spieltisch. Bald mit echten Spielregeln verfügbar!",
+                players: "2–6 Spieler",
+                duration: "20 Min.",
+                age: "Ab 6 Jahren",
+                icon: "fa-solid fa-sun",
+                gradient: "from-emerald-600 to-teal-800"
+            },
+            {
+                id: 5,
+                title: "Spiel 5 – Moos & Stein",
+                status: "Demnächst verfügbar",
+                category: "Abstraktes Duell",
+                shortDesc: "Ein taktisches 2-Personen-Spiel im Stil klassischer Zen-Gärten.",
+                fullDesc: "Dies ist ein Platzhalter für 'Spiel 5'. Platziere Steine und lasse das Moos geschickt wachsen, um die Mehrheit im Garten zu gewinnen.",
+                players: "2 Spieler",
+                duration: "25 Min.",
+                age: "Ab 10 Jahren",
+                icon: "fa-solid fa-cubes-stacked",
+                gradient: "from-green-800 to-stone-900"
+            },
+            {
+                id: 6,
+                title: "Spiel 6 – Erntedank",
+                status: "Template",
+                category: "Würfelspiel",
+                shortDesc: "Platzhalter für ein fröhliches Würfel- und Sammelspiel im Herbst.",
+                fullDesc: "Dies ist ein Platzhalter für 'Spiel 6'. Nutze deine Würfel geschickt, um die reichste Ernte des Jahres einzufahren.",
+                players: "1–5 Spieler",
+                duration: "35 Min.",
+                age: "Ab 8 Jahren",
+                icon: "fa-solid fa-dice-d20",
+                gradient: "from-teal-800 to-green-950"
+            }
+        ];
+
+        // DOM-Elemente referenzieren
+        const gamesGrid = document.getElementById('games-grid');
+        const gameCount = document.getElementById('game-count');
+        const modal = document.getElementById('game-modal');
+        const modalBanner = document.getElementById('modal-banner');
+        const modalIcon = document.getElementById('modal-icon');
+        const modalBadge = document.getElementById('modal-badge');
+        const modalTitle = document.getElementById('modal-title');
+        const modalSubtitle = document.getElementById('modal-subtitle');
+        const modalDescription = document.getElementById('modal-description');
+        const modalPlayers = document.getElementById('modal-players');
+        const modalDuration = document.getElementById('modal-duration');
+        const modalAge = document.getElementById('modal-age');
+        const closeModalTop = document.getElementById('close-modal-top');
+        const closeModalBtn = document.getElementById('close-modal-btn');
+        const notifyBtn = document.getElementById('notify-btn');
+        const notifyFeedback = document.getElementById('notify-feedback');
+
+        // Karten im Grid rendern
+        function renderGames() {
+            gamesGrid.innerHTML = '';
+            gameCount.textContent = `${boardGames.length} Platzhalter-Spiele`;
+
+            boardGames.forEach(game => {
+                const card = document.createElement('article');
+                card.className = "group bg-white rounded-3xl border border-stone-200/80 shadow-sm hover:shadow-xl hover:border-emerald-400/70 transition-all duration-300 overflow-hidden flex flex-col cursor-pointer transform hover:-translate-y-1";
+                card.setAttribute('tabindex', '0');
+                card.setAttribute('role', 'button');
+                card.setAttribute('aria-label', `${game.title} Details öffnen`);
+
+                card.innerHTML = `
+                    <!-- Oberer Kartenbereich / Bild-Platzhalter -->
+                    <div class="h-44 bg-gradient-to-br ${game.gradient} p-6 flex flex-col justify-between relative overflow-hidden">
+                        <!-- Dekorativer Hintergrundkreis -->
+                        <div class="w-32 h-32 rounded-full bg-white/5 absolute -right-8 -bottom-8 group-hover:scale-125 transition-transform duration-500"></div>
+                        
+                        <div class="flex items-center justify-between z-10">
+                            <span class="px-3 py-1 rounded-full text-xs font-semibold bg-black/25 text-emerald-100 backdrop-blur-sm border border-white/10">
+                                ${game.status}
+                            </span>
+                            <span class="w-9 h-9 rounded-xl bg-white/15 text-white flex items-center justify-center backdrop-blur-sm group-hover:bg-emerald-400 group-hover:text-emerald-950 transition-colors">
+                                <i class="${game.icon}"></i>
+                            </span>
+                        </div>
+
+                        <div class="z-10">
+                            <span class="text-xs font-medium text-emerald-200/90 uppercase tracking-wider">${game.category}</span>
+                            <h3 class="text-xl font-bold text-white mt-0.5 group-hover:text-emerald-200 transition-colors">
+                                ${game.title}
+                            </h3>
+                        </div>
+                    </div>
+
+                    <!-- Unterer Kartenbereich / Beschreibung -->
+                    <div class="p-6 flex-grow flex flex-col justify-between">
+                        <p class="text-stone-600 text-sm leading-relaxed mb-6">
+                            ${game.shortDesc}
+                        </p>
+
+                        <div class="pt-4 border-t border-stone-100 flex items-center justify-between text-xs font-medium text-stone-500">
+                            <span class="flex items-center gap-1.5">
+                                <i class="fa-solid fa-users text-emerald-600"></i>
+                                ${game.players}
+                            </span>
+                            <span class="text-emerald-700 font-semibold flex items-center gap-1 group-hover:translate-x-1 transition-transform">
+                                Details ansehen
+                                <i class="fa-solid fa-arrow-right"></i>
+                            </span>
+                        </div>
+                    </div>
+                `;
+
+                // Klick- und Tastatur-Events für Barrierefreiheit
+                card.addEventListener('click', () => openModal(game));
+                card.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        openModal(game);
+                    }
+                });
+
+                gamesGrid.appendChild(card);
+            });
+        }
+
+        // Modal öffnen und mit Daten füllen
+        function openModal(game) {
+            modalBanner.className = `h-40 bg-gradient-to-br ${game.gradient} relative flex items-center justify-center p-6`;
+            modalIcon.innerHTML = `<i class="${game.icon}"></i>`;
+            modalBadge.textContent = game.status;
+            modalTitle.textContent = game.title;
+            modalSubtitle.textContent = `${game.category} • GreenThumbGames Template`;
+            modalDescription.textContent = game.fullDesc;
+            modalPlayers.textContent = game.players;
+            modalDuration.textContent = game.duration;
+            modalAge.textContent = game.age;
+
+            // Feedback-Box zurücksetzen
+            notifyFeedback.classList.add('hidden');
+            notifyBtn.disabled = false;
+            notifyBtn.classList.remove('opacity-60', 'cursor-not-allowed');
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            modal.setAttribute('aria-hidden', 'false');
+            document.body.style.overflow = 'hidden'; // Hintergrund-Scrollen verhindern
+        }
+
+        // Modal schließen
+        function closeModal() {
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            modal.setAttribute('aria-hidden', 'true');
+            document.body.style.overflow = '';
+        }
+
+        // Event-Listener für Modal-Steuerung
+        closeModalTop.addEventListener('click', closeModal);
+        closeModalBtn.addEventListener('click', closeModal);
+
+        // Schließen bei Klick außerhalb des Modal-Fensters
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) {
+                closeModal();
+            }
+        });
+
+        // Schließen mit Escape-Taste
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !modal.classList.contains('hidden')) {
+                closeModal();
+            }
+        });
+
+        // Interaktion für den Vormerken-Button im Modal
+        notifyBtn.addEventListener('click', () => {
+            notifyFeedback.classList.remove('hidden');
+            notifyBtn.disabled = true;
+            notifyBtn.classList.add('opacity-60', 'cursor-not-allowed');
+        });
+
+        // Initialisierung nach dem Laden
+        window.addEventListener('DOMContentLoaded', renderGames);
+    </script>
+</body>
+</html>
