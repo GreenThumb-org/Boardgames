@@ -12,13 +12,14 @@
   const CHESS = 'chess';
   const CHECKERS = 'checkers';
 
-  // Startfelder der Checkers-Steine (alle auf dunklen Ringfeldern).
-  // Hier kann die Anzahl/Balance angepasst werden.
-  const CHECKERS_START = [
-    [1, 0], [3, 0], [5, 0], [7, 0], [9, 0],
-    [0, 1], [0, 3], [0, 5],
-    [9, 2], [9, 4], [9, 6], [9, 8]
-  ];
+  // Normale Dame-Aufstellung: 12 Steine auf den dunklen Feldern
+  // in den oberen drei Reihen des inneren 8x8-Schachbretts.
+  const CHECKERS_START = [];
+  for (let y = 1; y <= 3; y++) {
+    for (let x = 1; x <= 8; x++) {
+      if ((x + y) % 2 === 1) CHECKERS_START.push([x, y]);
+    }
+  }
 
   const inBoard = (x, y) => x >= 0 && x < SIZE && y >= 0 && y < SIZE;
   const inInner = (x, y) => x >= 1 && x <= 8 && y >= 1 && y <= 8;
