@@ -13,6 +13,18 @@
   let isHost = false, roleChoice = 'random', code = '';
   let mySide = null, state = null, selected = null, connected = false;
 
+  function peerOptions() {
+    return {
+      secure: true,
+      config: {
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' }
+        ]
+      }
+    };
+  }
+
   const GLYPH = { p: '\u265F', n: '\u265E', b: '\u265D', r: '\u265C', q: '\u265B', k: '\u265A' };
   const SIDE_NAME = { chess: 'Schach (weiß)', checkers: 'Checkers (rot)' };
 
@@ -48,7 +60,7 @@
     $('wait-status').textContent = 'Code wird erstellt…';
     show('wait');
 
-    peer = new Peer(PREFIX + code);
+    peer = new Peer(PREFIX + code, peerOptions());
     peer.on('open', () => { $('wait-status').textContent = 'Warte auf deinen Freund…'; });
     peer.on('connection', c => {
       if (conn) { c.on('open', () => c.close()); return; }
@@ -71,7 +83,7 @@
     $('join-go').disabled = true;
     errEl.textContent = 'Verbinde…';
 
-    peer = new Peer();
+    peer = new Peer(undefined, peerOptions());
     peer.on('open', () => {
       conn = peer.connect(PREFIX + c, { reliable: true });
       bindConn();
