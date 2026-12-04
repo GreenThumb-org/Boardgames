@@ -33,11 +33,12 @@
       <div class="panel">
         <h2>Regeln</h2>
         <ul class="rules">
-          <li><b>Schach</b> (weiß) zieht wie im normalen Schach, aber ohne Schachgebot, Rochade und en passant. Bauern werden zur Dame.</li>
-          <li><b>Checkers</b> (rot) zieht wie beim normalen Dame (amerikanisch): Steine ziehen diagonal vorwärts, springen über Figuren und müssen schlagen, wenn sie können. Auf der letzten Reihe werden sie zur Dame.</li>
+          <li><b>Schach</b> (weiß) zieht wie im normalen Schach (inkl. Rochade, En passant und Bauernumwandlung zu Dame, Turm, Läufer oder Springer), jedoch ohne Schachgebot.</li>
+          <li><b>Schlagzwang (Schach):</b> Kann eine Schachfigur einen Checkers-Stein schlagen, muss sie das tun – sonst wird die betroffene Figur aus dem Spiel genommen (der König ist davon ausgenommen).</li>
+          <li><b>Checkers</b> (rot) zieht diagonal vorwärts, darf aber sowohl <b>vorwärts als auch rückwärts schlagen</b> (mit Schlagzwang). Auf der letzten Reihe werden Steine zur Dame.</li>
           <li>Um das Schachbrett liegt ein <b>Ring</b>, den nur Checkers betreten darf. Dort kann Schach nicht schlagen.</li>
-          <li>Checkers springt auch über Schachfiguren, aber nur über Figuren auf dunklen Feldern.</li>
-          <li><b>Schach verliert</b>, wenn der König geschlagen wird. <b>Checkers verliert</b>, wenn keine Figuren mehr übrig sind oder keine mehr ziehen können.</li>
+          <li><b>Ring-Regel:</b> Befinden sich alle Checkers-Steine 10 Züge hintereinander im äußersten Ring, gewinnt Schach.</li>
+          <li><b>Schach verliert</b>, wenn der König geschlagen wird. <b>Checkers verliert</b>, wenn keine Figuren mehr übrig sind, keine mehr ziehen können oder die 10-Züge-Ring-Regel greift.</li>
           <li>Schach beginnt.</li>
         </ul>
       </div>
@@ -83,27 +84,69 @@
 
     <!-- Spiel -->
     <section id="screen-game" class="screen">
-      <div class="game-head">
-        <div class="turn" id="turn-text"></div>
-        <div class="counts" id="counts"></div>
-      </div>
-      <div class="notice" id="notice"></div>
-      <div class="board" id="board" role="grid" aria-label="Spielbrett"></div>
-      <div class="legend">
-        <span><i style="background:var(--ring-dark)"></i>Ring (nur Checkers)</span>
-        <span><i style="background:#ff6a5c"></i>Schlagzwang</span>
-        <span id="role-text"></span>
-      </div>
-      <div class="game-actions">
-        <button class="btn primary" id="btn-rematch" hidden>Neues Spiel</button>
-        <button class="btn ghost" data-leave>Spiel verlassen</button>
+      <div class="game-layout">
+        <div class="board-col">
+          <div class="game-head">
+            <div class="turn" id="turn-text"></div>
+            <div class="counts" id="counts"></div>
+          </div>
+          <div class="notice" id="notice"></div>
+          <div class="board" id="board" role="grid" aria-label="Spielbrett"></div>
+          <div class="legend">
+            <span><i style="background:var(--ring-dark)"></i>Ring (nur Checkers)</span>
+            <span><i style="background:#ff6a5c"></i>Schlagzwang</span>
+            <span id="role-text"></span>
+          </div>
+          <div class="game-actions">
+            <button class="btn primary" id="btn-rematch" hidden>Neues Spiel</button>
+            <button class="btn ghost" data-leave>Spiel verlassen</button>
+          </div>
+        </div>
+
+        <aside class="history-panel" aria-label="Zugverlauf">
+          <div class="history-head">
+            <h2>Zugverlauf</h2>
+            <span class="ring-badge" id="ring-badge" hidden></span>
+          </div>
+          <ol class="history-list" id="history-list"></ol>
+          <p class="history-empty" id="history-empty">Noch keine Züge gespielt.</p>
+        </aside>
       </div>
     </section>
+
+    <!-- Bauernumwandlung -->
+    <div class="modal-backdrop" id="promo-modal" hidden>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="promo-title">
+        <h2 id="promo-title">Bauer umwandeln</h2>
+        <p class="modal-sub">Wähle die neue Figur:</p>
+        <div class="promo-grid">
+          <button type="button" class="promo-btn" data-promo="q"><span>&#9819;&#xFE0E;</span><small>Dame</small></button>
+          <button type="button" class="promo-btn" data-promo="r"><span>&#9820;&#xFE0E;</span><small>Turm</small></button>
+          <button type="button" class="promo-btn" data-promo="b"><span>&#9821;&#xFE0E;</span><small>Läufer</small></button>
+          <button type="button" class="promo-btn" data-promo="n"><span>&#9822;&#xFE0E;</span><small>Springer</small></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Endscreen -->
+    <div class="modal-backdrop" id="end-modal" hidden>
+      <div class="modal end-modal" role="dialog" aria-modal="true" aria-labelledby="end-title">
+        <div class="end-badge" id="end-badge">Spiel beendet</div>
+        <h2 class="end-title" id="end-title"></h2>
+        <p class="end-reason" id="end-reason"></p>
+        <p class="end-counts" id="end-counts"></p>
+        <div class="btn-row" style="justify-content:center; margin-top:18px">
+          <button type="button" class="btn primary" id="end-rematch" hidden>Neues Spiel</button>
+          <button type="button" class="btn" id="end-inspect">Brett ansehen</button>
+          <button type="button" class="btn ghost" data-leave>Spiel verlassen</button>
+        </div>
+      </div>
+    </div>
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.min.js"></script>
-  <script src="engine.js?v=20261204"></script>
-  <script src="net.js?v=20261204"></script>
-  <script src="app.js?v=20261204"></script>
+  <script src="engine.js?v=20261204b"></script>
+  <script src="net.js?v=20261204b"></script>
+  <script src="app.js?v=20261204b"></script>
 </body>
 </html>
