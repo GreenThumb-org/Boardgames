@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3-Man Chess</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,700;1,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="topbar">
+    <a href="../index.html">&larr; Zurück zur Spieleübersicht</a>
+    <span class="brand">GreenThumbGames</span>
+  </div>
+
+  <main>
+    <!-- Startmenü -->
+    <section id="screen-menu" class="screen active">
+      <h1 class="title">3-Man <span class="vs">Chess</span></h1>
+      <p class="lead">Schach zu dritt auf einem runden 24-Felder-Brett mit Gräben, Bächen und einem offenen Zentrum. Spiele online mit zwei Freunden über einen Code.</p>
+
+      <div class="panel">
+        <h2>Spiel starten</h2>
+        <p>Einer erstellt den Raum und teilt den Code – zwei Freunde treten bei und ihr spielt zu dritt.</p>
+        <div class="btn-row">
+          <button class="btn primary" id="btn-host">Spiel erstellen</button>
+          <button class="btn" id="btn-join">Spiel beitreten</button>
+          <button class="btn ghost" id="btn-local">Lokal (3 Spieler)</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Regeln (<a href="https://3-chess.com/rules" target="_blank" rel="noopener" class="ext-link">3-chess.com/rules</a>)</h2>
+        <ul class="rules">
+          <li><b>Brett &amp; Zugfolge:</b> 6 konzentrische Ringe und 24 Linien um ein offenes Zentrum. <b>Weiß</b> beginnt, danach <b>Grau</b>, dann <b>Schwarz</b>.</li>
+          <li><b>Offenes Zentrum:</b> Figuren (auch Bauern) dürfen gerade oder entlang der Zentrumslinien diagonal durch das Zentrum ziehen, aber <b>nicht darin stehen bleiben</b>.</li>
+          <li><b>Gräben (Moats):</b> Dicke grüne Linien auf dem äußersten Ring (Rang 1) trennen die drei Armeen. Sie sind gesperrt, bis ein angrenzender Spieler seinen äußersten Ring komplett räumt oder ausscheidet. Über einen überbrückten Graben darf <b>weder geschlagen noch Schach geboten</b> werden.</li>
+          <li><b>Bäche (Creeks):</b> Dünne grüne Linien auf Rang 2 &amp; 3. Bauern, die das Zentrum noch nicht überquert haben, dürfen nicht diagonal über einen Bach schlagen.</li>
+          <li><b>Bauernumwandlung:</b> Erreicht ein Bauer nach Überqueren des Zentrums den äußersten Ring, wird er zu Dame, Turm, Läufer oder Springer befördert.</li>
+          <li><b>Schachmatt &amp; Sieg:</b> Matt/Patt wird zu Beginn des eigenen Zuges geprüft. Wer matt gesetzt wird, scheidet aus – wer zuletzt übrig bleibt, gewinnt.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Host: Rollenwahl -->
+    <section id="screen-host" class="screen">
+      <h1 class="title">Farbwahl</h1>
+      <p class="lead">Du bist der Host. Wähle deine Farbe oder lose alle drei Farben zufällig aus.</p>
+      <div class="role-grid">
+        <button class="role" data-role="random"><strong>Zufällig</strong><span>Weiß, Grau &amp; Schwarz werden gelost, sobald alle da sind.</span></button>
+        <button class="role" data-role="0"><strong>Ich spiele Weiß</strong><span>Ich beginne die Partie.</span></button>
+        <button class="role" data-role="1"><strong>Ich spiele Grau</strong><span>Ich ziehe als Zweiter.</span></button>
+        <button class="role" data-role="2"><strong>Ich spiele Schwarz</strong><span>Ich ziehe als Dritter.</span></button>
+      </div>
+      <div class="btn-row" style="margin-top:18px"><button class="btn ghost" data-back>Zurück</button></div>
+    </section>
+
+    <!-- Host: wartet auf 2 Mitspieler -->
+    <section id="screen-wait" class="screen">
+      <h1 class="title">Code teilen</h1>
+      <p class="lead">Teile diesen Code mit zwei Freunden. Sobald alle 3 Spieler im Raum sind, startet die Partie automatisch.</p>
+      <div class="panel">
+        <div class="code-box" id="host-code">…</div>
+        <p class="status-line" id="wait-status">Verbindung wird hergestellt…</p>
+        <div class="lobby-slots" id="wait-slots">
+          <div class="slot filled"><span class="dot"></span>Spieler 1 (Du)</div>
+          <div class="slot" id="slot-2"><span class="dot"></span>Spieler 2 (wartet…)</div>
+          <div class="slot" id="slot-3"><span class="dot"></span>Spieler 3 (wartet…)</div>
+        </div>
+        <div class="btn-row" style="justify-content:center; margin-top:16px">
+          <button class="btn primary" id="copy-code">Code kopieren</button>
+          <button class="btn" id="copy-link">Link kopieren</button>
+        </div>
+      </div>
+      <div class="btn-row"><button class="btn ghost" data-leave>Abbrechen</button></div>
+    </section>
+
+    <!-- Gast: Code eingeben -->
+    <section id="screen-join" class="screen">
+      <h1 class="title">Spiel beitreten</h1>
+      <p class="lead">Gib den 5-stelligen Code ein, den der Host dir geschickt hat.</p>
+      <div class="panel">
+        <input id="join-code" class="code-input" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE" aria-label="Spielcode">
+        <div class="btn-row"><button class="btn primary" id="join-go">Beitreten</button><button class="btn ghost" data-leave>Zurück</button></div>
+        <p class="status-line" id="join-status" style="margin-top:12px" hidden></p>
+        <p class="error" id="join-error" role="alert"></p>
+      </div>
+    </section>
+
+    <!-- Spiel -->
+    <section id="screen-game" class="screen">
+      <div class="game-layout">
+        <div class="board-col">
+          <div class="game-head">
+            <div class="turn" id="turn-text"></div>
+            <div class="counts" id="counts"></div>
+          </div>
+          <div class="notice" id="notice"></div>
+          <div class="board-wrap">
+            <svg id="board-svg" class="board-svg" viewBox="-360 -360 720 720" role="grid" aria-label="3-Man-Chess-Brett"></svg>
+          </div>
+          <div class="legend">
+            <span><i style="background:#34d399"></i>Graben (gesperrt)</span>
+            <span><i style="background:#e4b94a"></i>Graben (überbrückt)</span>
+            <span><i style="background:#4ade80; height:4px; vertical-align:middle"></i>Bach (Creek)</span>
+            <span id="role-text"></span>
+          </div>
+          <div class="game-actions">
+            <button class="btn ghost" id="btn-resign">Aufgeben</button>
+            <button class="btn primary" id="btn-rematch" hidden>Neues Spiel</button>
+            <button class="btn ghost" data-leave>Spiel verlassen</button>
+          </div>
+        </div>
+
+        <aside class="history-panel" aria-label="Zugverlauf">
+          <div class="history-head">
+            <h2>Zugverlauf</h2>
+            <span class="ring-badge" id="turn-badge">Zug 1</span>
+          </div>
+          <ol class="history-list" id="history-list"></ol>
+          <p class="history-empty" id="history-empty">Noch keine Züge gespielt.</p>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Bauernumwandlung -->
+    <div class="modal-backdrop" id="promo-modal" hidden>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="promo-title">
+        <h2 id="promo-title">Bauer umwandeln</h2>
+        <p class="modal-sub">Wähle die neue Figur:</p>
+        <div class="promo-grid">
+          <button type="button" class="promo-btn" data-promo="q"><span>&#9819;&#xFE0E;</span><small>Dame</small></button>
+          <button type="button" class="promo-btn" data-promo="r"><span>&#9820;&#xFE0E;</span><small>Turm</small></button>
+          <button type="button" class="promo-btn" data-promo="b"><span>&#9821;&#xFE0E;</span><small>Läufer</small></button>
+          <button type="button" class="promo-btn" data-promo="n"><span>&#9822;&#xFE0E;</span><small>Springer</small></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Endscreen -->
+    <div class="modal-backdrop" id="end-modal" hidden>
+      <div class="modal end-modal" role="dialog" aria-modal="true" aria-labelledby="end-title">
+        <div class="end-badge" id="end-badge">Spiel beendet</div>
+        <h2 class="end-title" id="end-title"></h2>
+        <p class="end-reason" id="end-reason"></p>
+        <p class="end-counts" id="end-counts"></p>
+        <div class="btn-row" style="justify-content:center; margin-top:18px">
+          <button type="button" class="btn primary" id="end-rematch" hidden>Neues Spiel</button>
+          <button type="button" class="btn" id="end-inspect">Brett ansehen</button>
+          <button type="button" class="btn ghost" data-leave>Spiel verlassen</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.min.js"></script>
+  <script src="engine.js?v=20261204"></script>
+  <script src="net.js?v=20261204"></script>
+  <script src="app.js?v=20261204"></script>
+</body>
+</html>
