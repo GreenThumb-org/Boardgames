@@ -1,0 +1,31 @@
+.ub-head { display: flex; justify-content: center; align-items: baseline; gap: 28px; color: var(--muted); }
+.ub-time { font-family: 'Fraunces', Georgia, serif; font-size: 34px; color: var(--text); font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: center; }
+.ub-time.low { color: #ff9b92; }
+.ub-stage { position: relative; max-width: min(100%, 150vh); margin: 0 auto; min-height: 320px; }
+.ub { display: block; width: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
+.ub:focus { outline: none; }
+.ub .zone { fill: var(--panel); }
+.ub .slot { fill: #12221a; stroke: var(--panel-line); stroke-width: .04; }
+.ub .slot-label { fill: var(--muted); font-size: .55px; pointer-events: none; }
+.ub .target { fill: #dfe8e1; opacity: .9; }
+.ub .ghost { fill: #3fbf6f; opacity: .75; pointer-events: none; }
+.ub .ghost.bad { fill: #d0453a; }
+.ub .piece rect { stroke: rgba(0, 0, 0, .35); stroke-width: .05; cursor: grab; }
+.ub.holding, .ub.holding .piece rect { cursor: grabbing; }
+.ub .piece.held { opacity: .85; filter: drop-shadow(0 .15px .15px rgba(0, 0, 0, .6)); }
+.ub .piece.held rect { stroke: #fff; pointer-events: none; }
+
+.ub-cover { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; padding: 12px; border-radius: 14px; }
+.ub-cover.show { display: flex; background: rgba(7, 17, 12, .82); }
+.ub-cover.solid { background: var(--bg); }
+.ub-cover .count { font-family: 'Fraunces', Georgia, serif; font-size: 110px; color: var(--accent); }
+.result { background: var(--panel); border: 1px solid var(--panel-line); border-radius: 14px; padding: 20px; text-align: center; width: min(100%, 440px); }
+.result table { width: 100%; border-collapse: collapse; margin: 12px 0 16px; font-size: 14px; }
+.result th { color: var(--muted); font-weight: 600; }
+.result td, .result th { padding: 6px 4px; border-bottom: 1px solid var(--panel-line); text-align: left; }
+.result p { color: var(--muted); margin: 0; }
+
+.ub-touch { margin-top: 10px; }
+.ub-help { color: var(--muted); font-size: 13px; text-align: center; line-height: 1.9; }
+.ub-help b { color: var(--text); }
+kbd { font: 12px ui-monospace, monospace; background: #21392c; border: 1px solid var(--panel-line); border-radius: 4px; padding: 1px 6px; margin: 0 1px; }
