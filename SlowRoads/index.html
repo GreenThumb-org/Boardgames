@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>SlowRoads – Entspanntes Fahren (1–4 Spieler)</title>
-  <link rel="stylesheet" href="style.css?v=20261204" />
+  <title>SlowRoads – Entspanntes Fahren &amp; Koop-Missionen (1–4 Spieler)</title>
+  <link rel="stylesheet" href="style.css?v=20261204b" />
   <script type="importmap">
     {
       "imports": {
@@ -19,50 +19,97 @@
 
   <!-- In-Game HUD -->
   <div id="hud" class="hidden">
-    <div class="hud-top-left">
-      <button id="btn-menu" class="hud-pill">Menü</button>
-      <button id="btn-camera" class="hud-pill">Kamera: Verfolger</button>
-      <button id="btn-reset" class="hud-pill" title="Zurück auf die Straße (R)">Straße (R)</button>
-      <button id="btn-lights" class="hud-pill" title="Scheinwerfer (L)">Licht (L)</button>
-      <select id="hud-sky-select" class="hud-pill hud-select" title="Tageszeit"></select>
-      <button id="btn-mute" class="hud-pill" title="Ton an/aus">🔊</button>
-    </div>
-
-    <div class="hud-top-right">
-      <div id="hud-room-badge" class="hidden">
-        <button id="btn-copy-code" class="hud-pill room-badge" title="Code kopieren">Code: -----</button>
+    <div id="hud-top-bar">
+      <div class="hud-top-left">
+        <button id="btn-menu" class="hud-pill" type="button">Menü</button>
+        <button id="btn-camera" class="hud-pill" type="button">Kamera: Verfolger</button>
+        <button id="btn-reset" class="hud-pill" type="button" title="Zurück auf die Straße (R)">Straße (R)</button>
+        <button id="btn-lights" class="hud-pill" type="button" title="Scheinwerfer (L)">Licht (L)</button>
+        <select id="hud-sky-select" class="hud-pill hud-select" title="Tageszeit"></select>
+        <button id="btn-mute" class="hud-pill" type="button" title="Ton an/aus">🔊</button>
       </div>
-      <div id="players-panel" class="players-panel hidden">
-        <div class="players-header">
-          <span>Fahrer</span>
-          <span id="player-count">1/4</span>
+
+      <div class="hud-top-center">
+        <div id="compass-root" aria-label="Kompass">
+          <div class="compass-lubber" aria-hidden="true">&#9660;</div>
+          <div id="compass-tape" class="compass-tape">
+            <div id="compass-target-pin" class="compass-target-pin phase-pickup" aria-hidden="true">
+              <span class="pin-chevron pin-chevron-left">&#9664;</span>
+              <span class="pin-icon"></span>
+              <span id="compass-target-dist" class="pin-dist">--- m</span>
+              <span class="pin-chevron pin-chevron-right">&#9654;</span>
+            </div>
+          </div>
+          <div id="compass-heading" class="compass-heading">000&deg; N</div>
         </div>
-        <div id="players-list" class="players-list"></div>
+
+        <div id="mission-hud" class="mission-hud phase-pickup">
+          <span id="mission-phase-badge" class="mission-phase-badge">ABHOLUNG</span>
+          <span id="mission-label" class="mission-label">Lade Ziel...</span>
+          <span class="mission-meta">
+            <span id="mission-dist" class="mission-dist">--- m</span>
+            <span class="mission-sep">&middot;</span>
+            <span id="mission-reward" class="mission-reward">+0 Pkt</span>
+          </span>
+        </div>
+
+        <div id="mission-toast" class="mission-toast hidden" role="status" aria-live="polite"></div>
+      </div>
+
+      <div class="hud-top-right">
+        <div id="hud-group-score" class="hud-pill group-score-pill">Gruppe: 0 Pkt &middot; Rekord: 0</div>
+        <div id="hud-room-badge" class="hidden">
+          <button id="btn-copy-code" class="hud-pill room-badge" type="button" title="Code kopieren">Code: -----</button>
+        </div>
+        <div id="players-panel" class="players-panel hidden">
+          <div class="players-header">
+            <span>Fahrer</span>
+            <span id="player-count">1/4</span>
+          </div>
+          <div id="players-list" class="players-list"></div>
+        </div>
       </div>
     </div>
 
     <div class="hud-bottom-left">
-      <div class="speed-box">
-        <span id="hud-speed" class="speed-val">0</span>
-        <span class="speed-unit">km/h</span>
+      <div class="telemetry-gauge">
+        <svg class="speed-ring" viewBox="0 0 88 88" aria-hidden="true">
+          <circle class="speed-ring-bg" cx="44" cy="44" r="36" />
+          <circle id="hud-speed-arc" class="speed-ring-arc" cx="44" cy="44" r="36" />
+        </svg>
+        <div class="speed-box">
+          <span id="hud-speed" class="speed-val">0</span>
+          <span class="speed-unit">km/h</span>
+        </div>
       </div>
-      <div class="dist-box">
-        <span id="hud-dist">0.00</span> km
+      <div class="telemetry-details">
+        <div class="telemetry-row">
+          <span id="hud-surface" class="surface-badge">ASPHALT</span>
+          <div class="dist-box">
+            <span id="hud-dist">0.00</span> km
+          </div>
+        </div>
+        <div class="boost-row" title="Turbo-Boost (Shift)">
+          <span class="boost-label">BOOST</span>
+          <div class="boost-track">
+            <div id="hud-boost-fill" class="boost-fill" style="width: 100%;"></div>
+          </div>
+        </div>
       </div>
     </div>
 
     <div class="hud-bottom-right">
-      WASD / Pfeile: Fahren &middot; Leertaste: Handbremse &middot; C: Kamera &middot; R: Straße &middot; L: Licht
+      WASD / Pfeile: Fahren &middot; Shift: Boost &middot; Leertaste: Handbremse &middot; C: Kamera &middot; R: Straße &middot; L: Licht
     </div>
 
     <div class="touch-controls">
       <div class="touch-group">
-        <button id="touch-left" class="touch-btn">&larr;</button>
-        <button id="touch-right" class="touch-btn">&rarr;</button>
+        <button id="touch-left" class="touch-btn" type="button">&larr;</button>
+        <button id="touch-right" class="touch-btn" type="button">&rarr;</button>
       </div>
       <div class="touch-group">
-        <button id="touch-brake" class="touch-btn">&darr;</button>
-        <button id="touch-gas" class="touch-btn">&uarr;</button>
+        <button id="touch-brake" class="touch-btn" type="button">&darr;</button>
+        <button id="touch-gas" class="touch-btn" type="button">&uarr;</button>
       </div>
     </div>
   </div>
@@ -70,8 +117,13 @@
   <!-- Lobby / Pause Overlay -->
   <div id="lobby-overlay">
     <div class="lobby-card">
+      <div class="lobby-top-row">
+        <a href="../index.html" class="back-link">&larr; Spieleübersicht</a>
+      </div>
       <h1 class="lobby-title">Slow<span>Roads</span></h1>
-      <p class="lobby-sub">Endlose prozedurale Straßen &middot; Solo oder bis zu 4 Spieler online</p>
+      <p class="lobby-sub">Endlose prozedurale Straßen &middot; Koop-Lieferungen (1–4 Spieler)</p>
+
+      <div id="lobby-best-score" class="lobby-best-score">Rekord Solo: 0 Pkt &middot; Koop: 0 Pkt</div>
 
       <div class="field">
         <label for="player-name">Dein Name</label>
@@ -103,15 +155,15 @@
         </div>
       </div>
 
-      <button id="btn-resume" class="btn btn-secondary hidden" style="margin-bottom: 10px;">Weiterfahren</button>
-      <button id="btn-solo" class="btn btn-primary">Solo fahren</button>
+      <button id="btn-resume" type="button" class="btn btn-secondary hidden" style="margin-bottom: 10px;">Weiterfahren</button>
+      <button id="btn-solo" type="button" class="btn btn-primary">Solo fahren</button>
 
       <div class="divider">Multiplayer (Max. 4 Spieler)</div>
 
-      <button id="btn-host" class="btn btn-secondary" style="margin-bottom: 10px;">Neuen Raum erstellen</button>
+      <button id="btn-host" type="button" class="btn btn-secondary" style="margin-bottom: 10px;">Neuen Raum erstellen</button>
       <div class="row-inline">
-        <input id="join-code" type="text" maxlength="6" placeholder="Raum-Code (z.B. A7K2M)" style="flex:1; background: rgba(30,41,59,0.8); border:1px solid rgba(255,255,255,0.14); color:#fff; border-radius:10px; padding:10px 12px; text-transform:uppercase;" />
-        <button id="btn-join" class="btn btn-primary btn-small">Beitreten</button>
+        <input id="join-code" type="text" maxlength="6" placeholder="Raum-Code (z.B. A7K2M)" class="join-code-input" />
+        <button id="btn-join" type="button" class="btn btn-primary btn-small">Beitreten</button>
       </div>
 
       <div id="net-status" class="net-status"></div>

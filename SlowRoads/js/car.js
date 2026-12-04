@@ -21,11 +21,25 @@ function createWheelMesh() {
 
   const rimGeo = new THREE.CylinderGeometry(0.21, 0.21, 0.27, 10);
   rimGeo.rotateZ(Math.PI / 2);
-  const rimMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.35, metalness: 0.6 });
   const rim = new THREE.Mesh(rimGeo, rimMat);
   group.add(rim);
 
   return group;
+}
+
+function createContactShadowTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+  grad.addColorStop(0, 'rgba(0, 0, 0, 0.48)');
+  grad.addColorStop(0.65, 'rgba(0, 0, 0, 0.22)');
+  grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(canvas);
 }
 
 function createNameTagSprite(name) {
@@ -53,7 +67,7 @@ function createNameTagSprite(name) {
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
   const sprite = new THREE.Sprite(mat);
   sprite.scale.set(2.8, 0.7, 1);
-  sprite.position.set(0, 2.15, 0);
+  sprite.position.set(0, 2.25, 0);
   return sprite;
 }
 
@@ -64,71 +78,201 @@ export function createCarMesh(colorHex = '#d9534f', withLights = false) {
 
   const paintMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(colorHex),
-    roughness: 0.35,
-    metalness: 0.25
+    roughness: 0.32,
+    metalness: 0.28
   });
   const glassMat = new THREE.MeshStandardMaterial({
-    color: 0x1e293b,
-    roughness: 0.15,
-    metalness: 0.6
+    color: 0x0f172a,
+    roughness: 0.12,
+    metalness: 0.72
   });
-  const darkMat = new THREE.MeshLambertMaterial({ color: 0x1f2937 });
+  const darkMat = new THREE.MeshLambertMaterial({ color: 0x181e29 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.35 });
 
-  // Lower chassis
-  const chassisGeo = new THREE.BoxGeometry(1.86, 0.56, 4.25);
-  const chassis = new THREE.Mesh(chassisGeo, paintMat);
-  chassis.position.set(0, 0.56, 0);
+  // Ground contact shadow blob beneath chassis
+  const shadowTex = createContactShadowTexture();
+  const shadowMat = new THREE.MeshBasicMaterial({
+    map: shadowTex,
+    transparent: true,
+    depthWrite: false
+  });
+  const contactShadow = new THREE.Mesh(new THREE.PlaneGeometry(2.35, 4.7), shadowMat);
+  contactShadow.rotation.x = -Math.PI / 2;
+  contactShadow.position.set(0, 0.03, 0);
+  root.add(contactShadow);
+
+  // Sculpted sports-tourer main lower body
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.46, 4.22), paintMat);
+  chassis.position.set(0, 0.52, 0);
   chassis.castShadow = true;
   chassis.receiveShadow = true;
   bodyGroup.add(chassis);
 
-  // Sculpted hood slope
-  const hoodGeo = new THREE.BoxGeometry(1.78, 0.22, 1.35);
-  const hood = new THREE.Mesh(hoodGeo, paintMat);
-  hood.position.set(0, 0.85, -1.35);
-  hood.rotation.x = 0.08;
+  // Side skirts & dark lower sill
+  const sill = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.14, 3.9), darkMat);
+  sill.position.set(0, 0.29, 0);
+  bodyGroup.add(sill);
+
+  // Sloped nose / hood
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.2, 1.48), paintMat);
+  hood.position.set(0, 0.77, -1.32);
+  hood.rotation.x = 0.095;
   hood.castShadow = true;
   bodyGroup.add(hood);
 
-  // Cabin
-  const cabinGeo = new THREE.BoxGeometry(1.56, 0.52, 2.05);
-  const cabin = new THREE.Mesh(cabinGeo, paintMat);
-  cabin.position.set(0, 1.05, 0.18);
-  cabin.castShadow = true;
-  bodyGroup.add(cabin);
+  // Front splitter & intake grille
+  const splitter = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.1, 0.32), darkMat);
+  splitter.position.set(0, 0.25, -2.06);
+  bodyGroup.add(splitter);
 
-  // Windshield + rear glass
-  const glassGeo = new THREE.BoxGeometry(1.58, 0.42, 1.88);
-  const glass = new THREE.Mesh(glassGeo, glassMat);
-  glass.position.set(0, 1.04, 0.18);
-  bodyGroup.add(glass);
+  const grille = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.2, 0.08), darkMat);
+  grille.position.set(0, 0.45, -2.12);
+  bodyGroup.add(grille);
 
-  // Bumpers
-  const bumperGeo = new THREE.BoxGeometry(1.9, 0.18, 0.2);
-  const frontBumper = new THREE.Mesh(bumperGeo, darkMat);
-  frontBumper.position.set(0, 0.34, -2.1);
-  bodyGroup.add(frontBumper);
-  const rearBumper = new THREE.Mesh(bumperGeo, darkMat);
-  rearBumper.position.set(0, 0.34, 2.1);
-  bodyGroup.add(rearBumper);
+  // Rear deck & diffuser
+  const rearDeck = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.18, 0.92), paintMat);
+  rearDeck.position.set(0, 0.8, 1.56);
+  rearDeck.rotation.x = -0.05;
+  rearDeck.castShadow = true;
+  bodyGroup.add(rearDeck);
 
-  // Headlights
+  const diffuser = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.16, 0.24), darkMat);
+  diffuser.position.set(0, 0.28, 2.06);
+  bodyGroup.add(diffuser);
+
+  // Flared wheel arches (4)
+  const archGeo = new THREE.BoxGeometry(0.18, 0.28, 0.86);
+  for (const ax of [-0.91, 0.91]) {
+    for (const az of [-1.32, 1.32]) {
+      const arch = new THREE.Mesh(archGeo, paintMat);
+      arch.position.set(ax, 0.62, az);
+      arch.castShadow = true;
+      bodyGroup.add(arch);
+    }
+  }
+
+  // Fastback cabin greenhouse + roof + A/B/C pillars
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.1, 1.42), paintMat);
+  roof.position.set(0, 1.28, 0.2);
+  roof.castShadow = true;
+  bodyGroup.add(roof);
+
+  const glassCabin = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.38, 1.65), glassMat);
+  glassCabin.position.set(0, 1.07, 0.18);
+  bodyGroup.add(glassCabin);
+
+  // Sloped windshield
+  const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.08, 0.82), glassMat);
+  windshield.position.set(0, 1.07, -0.78);
+  windshield.rotation.x = 0.56;
+  bodyGroup.add(windshield);
+
+  // Sloped fastback rear glass
+  const rearGlass = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.08, 0.92), glassMat);
+  rearGlass.position.set(0, 1.08, 1.12);
+  rearGlass.rotation.x = -0.46;
+  bodyGroup.add(rearGlass);
+
+  // A, B, C pillars (painted frames on left/right)
+  const aPillarGeo = new THREE.BoxGeometry(0.08, 0.09, 0.84);
+  const bPillarGeo = new THREE.BoxGeometry(0.07, 0.42, 0.12);
+  const cPillarGeo = new THREE.BoxGeometry(0.1, 0.1, 0.92);
+  for (const side of [-1, 1]) {
+    const aP = new THREE.Mesh(aPillarGeo, paintMat);
+    aP.position.set(side * 0.72, 1.08, -0.77);
+    aP.rotation.x = 0.56;
+    bodyGroup.add(aP);
+
+    const bP = new THREE.Mesh(bPillarGeo, darkMat);
+    bP.position.set(side * 0.75, 1.07, 0.15);
+    bodyGroup.add(bP);
+
+    const cP = new THREE.Mesh(cPillarGeo, paintMat);
+    cP.position.set(side * 0.71, 1.09, 1.11);
+    cP.rotation.x = -0.46;
+    bodyGroup.add(cP);
+
+    // Side mirrors
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.14), paintMat);
+    mirror.position.set(side * 0.94, 0.9, -0.52);
+    bodyGroup.add(mirror);
+  }
+
+  // Rear spoiler lip
+  const spoiler = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.07, 0.22), trimMat);
+  spoiler.position.set(0, 0.94, 2.02);
+  spoiler.rotation.x = -0.14;
+  spoiler.castShadow = true;
+  bodyGroup.add(spoiler);
+
+  // Glowing LED Headlight bars
   const headMat = new THREE.MeshBasicMaterial({ color: 0xfff8dc });
-  const headGeo = new THREE.BoxGeometry(0.34, 0.14, 0.08);
+  const headGeo = new THREE.BoxGeometry(0.4, 0.1, 0.08);
   const hlLeft = new THREE.Mesh(headGeo, headMat);
-  hlLeft.position.set(-0.62, 0.62, -2.13);
+  hlLeft.position.set(-0.62, 0.58, -2.12);
   const hlRight = new THREE.Mesh(headGeo, headMat);
-  hlRight.position.set(0.62, 0.62, -2.13);
+  hlRight.position.set(0.62, 0.58, -2.12);
   bodyGroup.add(hlLeft, hlRight);
 
-  // Tail / Brake lights
-  const tailMat = new THREE.MeshBasicMaterial({ color: 0x991b1b });
-  const tailGeo = new THREE.BoxGeometry(0.38, 0.14, 0.08);
+  // Translucent additive headlight cones attached regardless of withLights
+  const coneGeo = new THREE.ConeGeometry(2.3, 14, 14, 1, true);
+  coneGeo.translate(0, -7, 0);
+  coneGeo.rotateX(Math.PI / 2);
+  const coneMat = new THREE.MeshBasicMaterial({
+    color: 0xfff6d6,
+    transparent: true,
+    opacity: 0.14,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+  const headConeLeft = new THREE.Mesh(coneGeo, coneMat);
+  headConeLeft.position.set(-0.62, 0.56, -2.14);
+  headConeLeft.rotation.x = -0.05;
+  headConeLeft.visible = false;
+
+  const headConeRight = new THREE.Mesh(coneGeo, coneMat);
+  headConeRight.position.set(0.62, 0.56, -2.14);
+  headConeRight.rotation.x = -0.05;
+  headConeRight.visible = false;
+  bodyGroup.add(headConeLeft, headConeRight);
+
+  // Tail / Brake LED light bar
+  const tailMat = new THREE.MeshBasicMaterial({ color: 0x7f1d1d });
+  const tailGeo = new THREE.BoxGeometry(0.44, 0.1, 0.08);
   const tlLeft = new THREE.Mesh(tailGeo, tailMat);
-  tlLeft.position.set(-0.62, 0.64, 2.13);
+  tlLeft.position.set(-0.62, 0.62, 2.12);
   const tlRight = new THREE.Mesh(tailGeo, tailMat);
-  tlRight.position.set(0.62, 0.64, 2.13);
+  tlRight.position.set(0.62, 0.62, 2.12);
   bodyGroup.add(tlLeft, tlRight);
+
+  // Roof-rack + glowing delivery parcel crate (cargo indicator prop)
+  const cargoMesh = new THREE.Group();
+  cargoMesh.position.set(0, 1.34, 0.22);
+  const rackMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+  const bar1 = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.05, 0.07), rackMat);
+  bar1.position.set(0, 0.02, -0.34);
+  const bar2 = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.05, 0.07), rackMat);
+  bar2.position.set(0, 0.02, 0.34);
+
+  const crateMat = new THREE.MeshStandardMaterial({
+    color: 0xf59e0b,
+    emissive: 0xd97706,
+    emissiveIntensity: 0.42,
+    roughness: 0.4,
+    metalness: 0.1
+  });
+  const crate = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.4, 0.72), crateMat);
+  crate.position.set(0, 0.24, 0);
+  crate.castShadow = true;
+
+  const strapMat = new THREE.MeshBasicMaterial({ color: 0xfef3c7 });
+  const strap = new THREE.Mesh(new THREE.BoxGeometry(0.79, 0.08, 0.14), strapMat);
+  strap.position.set(0, 0.28, 0);
+
+  cargoMesh.add(bar1, bar2, crate, strap);
+  cargoMesh.visible = false;
+  bodyGroup.add(cargoMesh);
 
   // Wheels (FL, FR, RL, RR)
   const wheelPositions = [
@@ -175,6 +319,9 @@ export function createCarMesh(colorHex = '#d9534f', withLights = false) {
     paintMat,
     tailMat,
     headMat,
+    headConeLeft,
+    headConeRight,
+    cargoMesh,
     wheels,
     steerPivots,
     spotLeft,
@@ -195,6 +342,7 @@ export class CarController {
     this.velocity = new THREE.Vector3(0, 0, 0);
     this.heading = 0; // 0 = facing -Z
     this.speed = 0;   // signed forward speed (m/s)
+    this.lateralSpeed = 0;
     this.steerAngle = 0;
     this.wheelSpin = 0;
     this.verticalVel = 0;
@@ -206,14 +354,20 @@ export class CarController {
     this.groundPitch = 0;
     this.groundRoll = 0;
 
-    // Road tracking
+    // Road & mission state
     this.roadS = 0;
     this.offRoad = false;
     this.headlightsOn = false;
     this.braking = false;
+    this.carryingCargo = false;
+
+    // Rechargeable Turbo Boost
+    this.boostFuel = 1;
+    this.boosting = false;
 
     // Tuning constants (smooth grand tourer feel)
     this.maxSpeed = 46;       // ~165 km/h
+    this.boostMaxSpeed = 54;  // ~194 km/h
     this.reverseMax = 14;     // ~50 km/h
     this.accelForce = 18.5;
     this.brakeForce = 32.0;
@@ -235,7 +389,16 @@ export class CarController {
     if (this.mesh.spotLeft) this.mesh.spotLeft.intensity = this.headlightsOn ? 120 : 0;
     if (this.mesh.spotRight) this.mesh.spotRight.intensity = this.headlightsOn ? 120 : 0;
     if (this.mesh.beamGlow) this.mesh.beamGlow.intensity = this.headlightsOn ? 14 : 0;
+    if (this.mesh.headConeLeft) this.mesh.headConeLeft.visible = this.headlightsOn;
+    if (this.mesh.headConeRight) this.mesh.headConeRight.visible = this.headlightsOn;
     this.mesh.headMat.color.setHex(this.headlightsOn ? 0xffffff : 0xfff8dc);
+  }
+
+  setCarryingCargo(on) {
+    this.carryingCargo = !!on;
+    if (this.mesh.cargoMesh) {
+      this.mesh.cargoMesh.visible = this.carryingCargo;
+    }
   }
 
   resetToRoad(targetS = null) {
@@ -246,8 +409,10 @@ export class CarController {
     this.position.set(samp.x, y, samp.z);
     this.velocity.set(0, 0, 0);
     this.speed = 0;
+    this.lateralSpeed = 0;
     this.verticalVel = 0;
     this.grounded = true;
+    this.boosting = false;
     // Heading: forward is (-sin(heading), 0, -cos(heading)) -> match (samp.tx, samp.tz)
     this.heading = Math.atan2(-samp.tx, -samp.tz);
     this.steerAngle = 0;
@@ -260,7 +425,9 @@ export class CarController {
     this.position.set(x, y, z);
     this.velocity.set(0, 0, 0);
     this.speed = 0;
+    this.lateralSpeed = 0;
     this.verticalVel = 0;
+    this.boosting = false;
     this.heading = heading;
     this.syncMesh();
   }
@@ -268,7 +435,8 @@ export class CarController {
   step(dt, input, terrain = null, remoteCars = null) {
     const throttle = input.throttle; // -1..1
     const steerInput = input.steer;  // -1..1 (positive = left)
-    const handbrake = input.handbrake;
+    const handbrake = !!input.handbrake;
+    const wantBoost = !!input.boost;
 
     // Forward & right unit vectors on XZ
     const fx = -Math.sin(this.heading);
@@ -287,6 +455,22 @@ export class CarController {
       this.offRoad = roadInfo.dist > ROAD_WIDTH * 0.5 + 0.8;
     }
 
+    // Boost fuel & state management
+    const canStartBoost = this.boosting ? this.boostFuel > 0.001 : this.boostFuel >= 0.04;
+    if (wantBoost && throttle > 0.01 && !handbrake && canStartBoost) {
+      this.boosting = true;
+      this.boostFuel = Math.max(0, this.boostFuel - 0.32 * dt);
+      if (this.boostFuel <= 0) {
+        this.boosting = false;
+      }
+    } else {
+      this.boosting = false;
+      this.boostFuel = Math.min(1, this.boostFuel + 0.14 * dt);
+    }
+
+    const effectiveMaxSpeed = this.boosting ? this.boostMaxSpeed : this.maxSpeed;
+    const effectiveAccel = this.boosting ? this.accelForce * 1.38 : this.accelForce;
+
     // Smooth steering target (speed-sensitive)
     const absSpeed = Math.abs(vForward);
     const speedFactor = 1.0 - Math.min(0.68, absSpeed / 52.0);
@@ -301,8 +485,8 @@ export class CarController {
       if (vForward < -1.0) {
         accel = this.brakeForce;
         this.braking = true;
-      } else if (vForward < this.maxSpeed) {
-        accel = throttle * this.accelForce * (1 - Math.pow(Math.max(0, vForward) / this.maxSpeed, 2.2));
+      } else if (vForward < effectiveMaxSpeed) {
+        accel = throttle * effectiveAccel * (1 - Math.pow(Math.max(0, vForward) / effectiveMaxSpeed, 2.2));
       }
     } else if (throttle < -0.01) {
       if (vForward > 1.0) {
@@ -350,6 +534,7 @@ export class CarController {
     this.velocity.x = nfx * vForward + nrx * vLateral;
     this.velocity.z = nfz * vForward + nrz * vLateral;
     this.speed = vForward;
+    this.lateralSpeed = vLateral;
 
     // Integrate XZ position
     this.position.x += this.velocity.x * dt;
@@ -530,10 +715,38 @@ export class CarController {
       spd: Math.round(this.speed * 10) / 10,
       str: Math.round(this.steerAngle * 100) / 100,
       brk: this.braking ? 1 : 0,
+      hl: this.headlightsOn ? 1 : 0,
+      cgo: this.carryingCargo ? 1 : 0,
       s: Math.round(this.roadS)
     };
   }
+
+  dispose() {
+    this.scene.remove(this.mesh.root);
+    const disposed = new Set();
+    this.mesh.root.traverse((obj) => {
+      if (obj.geometry && !disposed.has(obj.geometry)) {
+        disposed.add(obj.geometry);
+        obj.geometry.dispose();
+      }
+      if (obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const mat of mats) {
+          if (mat.map && !disposed.has(mat.map)) {
+            disposed.add(mat.map);
+            mat.map.dispose();
+          }
+          if (!disposed.has(mat)) {
+            disposed.add(mat);
+            mat.dispose();
+          }
+        }
+      }
+    });
+  }
 }
+
+const MAX_EXTRAPOLATION_AGE_S = 0.35;
 
 export class RemoteCar {
   constructor(scene, id, name, colorHex) {
@@ -556,6 +769,8 @@ export class RemoteCar {
     this.speed = 0;
     this.steer = 0;
     this.braking = false;
+    this.headlightsOn = false;
+    this.carryingCargo = false;
     this.roadS = 0;
     this.wheelSpin = 0;
     this.lastSeen = performance.now();
@@ -571,8 +786,15 @@ export class RemoteCar {
     this.speed = st.spd || 0;
     this.steer = st.str || 0;
     this.braking = !!st.brk;
+    this.headlightsOn = !!st.hl;
+    this.carryingCargo = !!st.cgo;
     this.roadS = st.s || 0;
     this.lastSeen = performance.now();
+
+    if (this.mesh.headConeLeft) this.mesh.headConeLeft.visible = this.headlightsOn;
+    if (this.mesh.headConeRight) this.mesh.headConeRight.visible = this.headlightsOn;
+    this.mesh.headMat.color.setHex(this.headlightsOn ? 0xffffff : 0xfff8dc);
+    if (this.mesh.cargoMesh) this.mesh.cargoMesh.visible = this.carryingCargo;
 
     if (!this.hasState) {
       this.pos.copy(this.targetPos);
@@ -584,11 +806,19 @@ export class RemoteCar {
   update(dt) {
     if (!this.hasState) return;
 
-    // Dead-reckoning prediction + exponential smoothing for 60/120fps butteriness
-    const fx = -Math.sin(this.targetHeading);
-    const fz = -Math.cos(this.targetHeading);
-    this.targetPos.x += fx * this.speed * dt * 0.5;
-    this.targetPos.z += fz * this.speed * dt * 0.5;
+    const packetAgeSec = (performance.now() - this.lastSeen) / 1000;
+
+    // Capped dead-reckoning prediction: never extrapolate indefinitely on stale packets
+    if (packetAgeSec <= MAX_EXTRAPOLATION_AGE_S) {
+      const fx = -Math.sin(this.targetHeading);
+      const fz = -Math.cos(this.targetHeading);
+      this.targetPos.x += fx * this.speed * dt * 0.5;
+      this.targetPos.z += fz * this.speed * dt * 0.5;
+    } else {
+      // Smoothly decelerate visual speed when stalled/disconnected
+      this.speed *= Math.exp(-6.0 * dt);
+      if (Math.abs(this.speed) < 0.05) this.speed = 0;
+    }
 
     const alpha = 1 - Math.exp(-12 * dt);
     this.pos.lerp(this.targetPos, alpha);
@@ -611,5 +841,12 @@ export class RemoteCar {
 
   dispose() {
     this.scene.remove(this.mesh.root);
+    this.mesh.root.traverse((obj) => {
+      if (obj.geometry) obj.geometry.dispose();
+      if (obj.material) {
+        if (obj.material.map) obj.material.map.dispose();
+        obj.material.dispose();
+      }
+    });
   }
 }

@@ -53,6 +53,44 @@ function catmullRom(p0, p1, p2, p3, t) {
   );
 }
 
+function createAsphaltTexture() {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  // High-value neutral base so vertexColors preserve intended asphalt/shoulder darkness
+  ctx.fillStyle = '#efefef';
+  ctx.fillRect(0, 0, size, size);
+
+  const img = ctx.getImageData(0, 0, size, size);
+  const data = img.data;
+  const rng = createAlea('asphalt-grain-v1');
+  for (let i = 0; i < data.length; i += 4) {
+    const n = rng();
+    const grain = n < 0.14 ? 202 : (n > 0.88 ? 255 : 226 + Math.floor((n - 0.5) * 32));
+    data[i] = grain;
+    data[i + 1] = grain;
+    data[i + 2] = Math.min(255, grain + 3);
+    data[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+
+  // Subtle longitudinal tire-wear / aggregate streaks
+  ctx.fillStyle = 'rgba(180, 184, 190, 0.08)';
+  for (let x = 8; x < size; x += 24) {
+    ctx.fillRect(x, 0, 6, size);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 export class RoadSystem {
   constructor(worldNoise, scene) {
     this.worldNoise = worldNoise;
@@ -72,11 +110,14 @@ export class RoadSystem {
     // Road mesh chunks
     this.segmentsPerChunk = 30;
     this.builtChunks = new Map();
-    this.nextChunkIndex = 0;
 
-    // Shared materials
-    this.asphaltMat = new THREE.MeshLambertMaterial({
-      vertexColors: true,
+    // Shared materials & textures
+    this.asphaltTex = createAsphaltTexture();
+    this.asphaltMat = new THREE.MeshStandardMaterial({
+      map: this.asphaltTex,
+      roughness: 0.92,
+      metalness: 0.04,
+      vertexColors: true
     });
     this.markingMat = new THREE.MeshBasicMaterial({
       color: 0xf4f1e6,
@@ -90,6 +131,17 @@ export class RoadSystem {
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2
     });
+
+    // Shared roadside reflector post assets
+    this.reflectorPostGeo = new THREE.BoxGeometry(0.11, 0.92, 0.07);
+    this.reflectorPostGeo.translate(0, 0.46, 0);
+    this.reflectorPostMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
+
+    this.reflectorCapGeo = new THREE.BoxGeometry(0.125, 0.18, 0.085);
+    this.reflectorCapGeo.translate(0, 0.78, 0);
+    this.reflectorCapMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+
+    this._dummy = new THREE.Object3D();
 
     // Heading state for procedural road generation (starts heading -Z)
     this._heading = -Math.PI / 2; // -Z in (cos, sin) -> (0, -1)
@@ -228,31 +280,45 @@ export class RoadSystem {
   }
 
   updateChunks(carS, viewDistance = 950) {
-    // Ensure road spline is generated far ahead of the car
-    this.ensureGeneratedAhead(carS + viewDistance + 400);
+    const focusS = Math.max(0, carS);
+    // Ensure road spline is generated far ahead of the focus position
+    this.ensureGeneratedAhead(focusS + viewDistance + 400);
 
-    // Build any newly needed road mesh chunks up to carS + viewDistance
-    while (true) {
-      const startSample = this.nextChunkIndex * this.segmentsPerChunk;
+    const minSample = this.getSampleAtDistance(Math.max(0, focusS - 450));
+    const maxSample = this.getSampleAtDistance(focusS + viewDistance);
+    const minChunk = Math.max(0, Math.floor(minSample.index / this.segmentsPerChunk));
+    const maxChunk = Math.max(minChunk, Math.floor(maxSample.index / this.segmentsPerChunk));
+
+    // Build any missing chunks in [minChunk, maxChunk] (handles both forward & backward travel / teleports)
+    for (let idx = minChunk; idx <= maxChunk; idx++) {
+      if (this.builtChunks.has(idx)) continue;
+      const startSample = idx * this.segmentsPerChunk;
       const endSample = startSample + this.segmentsPerChunk;
       if (endSample >= this.samples.length - 2) break;
-      if (this.samples[startSample].s > carS + viewDistance) break;
-
-      this._buildRoadChunk(this.nextChunkIndex, startSample, endSample);
-      this.nextChunkIndex++;
+      this._buildRoadChunk(idx, startSample, endSample);
     }
 
-    // Remove road chunks far behind the car
-    const minKeepS = carS - 450;
+    // Dispose chunks outside [minChunk - 1, maxChunk + 1]
+    const keepFrom = minChunk - 1;
+    const keepTo = maxChunk + 1;
     for (const [chunkIdx, group] of this.builtChunks.entries()) {
-      if (group.userData.endS < minKeepS) {
-        this.scene.remove(group);
-        group.traverse((obj) => {
-          if (obj.geometry) obj.geometry.dispose();
-        });
+      if (chunkIdx < keepFrom || chunkIdx > keepTo) {
+        this._disposeChunkGroup(group);
         this.builtChunks.delete(chunkIdx);
       }
     }
+  }
+
+  _disposeChunkGroup(group) {
+    this.scene.remove(group);
+    group.traverse((obj) => {
+      if (obj.geometry && obj.geometry !== this.reflectorPostGeo && obj.geometry !== this.reflectorCapGeo) {
+        obj.geometry.dispose();
+      }
+      if (obj.isInstancedMesh && typeof obj.dispose === 'function') {
+        obj.dispose();
+      }
+    });
   }
 
   _buildRoadChunk(chunkIdx, startIdx, endIdx) {
@@ -265,12 +331,14 @@ export class RoadSystem {
     const positions = new Float32Array(count * 4 * 3);
     const normals = new Float32Array(count * 4 * 3);
     const colors = new Float32Array(count * 4 * 3);
+    const uvs = new Float32Array(count * 4 * 2);
     const indices = [];
 
     const dashPositions = [];
     const dashIndices = [];
     const edgePositions = [];
     const edgeIndices = [];
+    const reflectorTransforms = [];
 
     let dashVertOffset = 0;
     let edgeVertOffset = 0;
@@ -282,18 +350,19 @@ export class RoadSystem {
       const bankY = Math.sin(samp.bank) * halfW;
 
       // Subtle asphalt color variation
-      const shade = 0.21 + (Math.sin(samp.s * 0.07) * 0.012);
+      const shade = 0.22 + (Math.sin(samp.s * 0.07) * 0.012);
       const shoulderShadeR = 0.36;
       const shoulderShadeG = 0.33;
       const shoulderShadeB = 0.27;
 
       const pts = [
-        { d: -shoulderW, dy: -0.26 - bankY, r: shoulderShadeR, g: shoulderShadeG, b: shoulderShadeB },
-        { d: -halfW, dy: 0.05 - bankY, r: shade * 0.9, g: shade * 0.92, b: shade * 0.96 },
-        { d: halfW, dy: 0.05 + bankY, r: shade * 0.9, g: shade * 0.92, b: shade * 0.96 },
-        { d: shoulderW, dy: -0.26 + bankY, r: shoulderShadeR, g: shoulderShadeG, b: shoulderShadeB }
+        { d: -shoulderW, dy: -0.26 - bankY, r: shoulderShadeR, g: shoulderShadeG, b: shoulderShadeB, u: -0.5 },
+        { d: -halfW, dy: 0.05 - bankY, r: shade * 0.9, g: shade * 0.92, b: shade * 0.96, u: 0.0 },
+        { d: halfW, dy: 0.05 + bankY, r: shade * 0.9, g: shade * 0.92, b: shade * 0.96, u: 1.5 },
+        { d: shoulderW, dy: -0.26 + bankY, r: shoulderShadeR, g: shoulderShadeG, b: shoulderShadeB, u: 2.0 }
       ];
 
+      const vCoord = samp.s * 0.16;
       for (let j = 0; j < 4; j++) {
         const vIdx = (i * 4 + j) * 3;
         positions[vIdx] = samp.x + rx * pts[j].d;
@@ -307,6 +376,10 @@ export class RoadSystem {
         colors[vIdx] = pts[j].r;
         colors[vIdx + 1] = pts[j].g;
         colors[vIdx + 2] = pts[j].b;
+
+        const uvIdx = (i * 4 + j) * 2;
+        uvs[uvIdx] = pts[j].u;
+        uvs[uvIdx + 1] = vCoord;
       }
 
       if (i < count - 1) {
@@ -360,6 +433,18 @@ export class RoadSystem {
           );
           dashVertOffset += 4;
         }
+
+        // Roadside reflector posts every ~39 m (6 segments)
+        if ((startIdx + i) % 6 === 0) {
+          const postYaw = Math.atan2(-samp.tx, -samp.tz);
+          const postDist = halfW + 0.9;
+          for (const side of [-1, 1]) {
+            const px = samp.x + rx * (side * postDist);
+            const pz = samp.z + rz * (side * postDist);
+            const py = samp.y - 0.04 + side * bankY * 0.95;
+            reflectorTransforms.push({ x: px, y: py, z: pz, yaw: postYaw });
+          }
+        }
       }
     }
 
@@ -367,6 +452,7 @@ export class RoadSystem {
     roadGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     roadGeo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
     roadGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    roadGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
     roadGeo.setIndex(indices);
     roadGeo.computeVertexNormals();
     const roadMesh = new THREE.Mesh(roadGeo, this.asphaltMat);
@@ -387,6 +473,26 @@ export class RoadSystem {
       edgeGeo.setIndex(edgeIndices);
       const edgeMesh = new THREE.Mesh(edgeGeo, this.edgeLineMat);
       group.add(edgeMesh);
+    }
+
+    if (reflectorTransforms.length > 0) {
+      const postInst = new THREE.InstancedMesh(this.reflectorPostGeo, this.reflectorPostMat, reflectorTransforms.length);
+      const capInst = new THREE.InstancedMesh(this.reflectorCapGeo, this.reflectorCapMat, reflectorTransforms.length);
+      postInst.castShadow = true;
+      postInst.receiveShadow = true;
+
+      for (let i = 0; i < reflectorTransforms.length; i++) {
+        const t = reflectorTransforms[i];
+        this._dummy.position.set(t.x, t.y, t.z);
+        this._dummy.rotation.set(0, t.yaw, 0);
+        this._dummy.scale.set(1, 1, 1);
+        this._dummy.updateMatrix();
+        postInst.setMatrixAt(i, this._dummy.matrix);
+        capInst.setMatrixAt(i, this._dummy.matrix);
+      }
+      postInst.instanceMatrix.needsUpdate = true;
+      capInst.instanceMatrix.needsUpdate = true;
+      group.add(postInst, capInst);
     }
 
     group.userData.endS = this.samples[endIdx].s;
@@ -489,5 +595,20 @@ export class RoadSystem {
       else hi = mid;
     }
     return this.samples[lo] || this.samples[0];
+  }
+
+  dispose() {
+    for (const group of this.builtChunks.values()) {
+      this._disposeChunkGroup(group);
+    }
+    this.builtChunks.clear();
+    this.asphaltTex?.dispose();
+    this.asphaltMat?.dispose();
+    this.markingMat?.dispose();
+    this.edgeLineMat?.dispose();
+    this.reflectorPostGeo?.dispose();
+    this.reflectorPostMat?.dispose();
+    this.reflectorCapGeo?.dispose();
+    this.reflectorCapMat?.dispose();
   }
 }

@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SlowRoads – Automated Test Runner</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 28px;
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 920px;
+      margin: 0 auto;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    h1 {
+      font-size: 1.45rem;
+      font-weight: 700;
+    }
+    .summary {
+      font-size: 0.95rem;
+      font-weight: 700;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.2);
+      color: #e2e8f0;
+    }
+    .summary.pass {
+      background: rgba(16, 185, 129, 0.22);
+      color: #34d399;
+      border: 1px solid rgba(52, 211, 153, 0.4);
+    }
+    .summary.fail {
+      background: rgba(239, 68, 68, 0.22);
+      color: #f87171;
+      border: 1px solid rgba(248, 113, 113, 0.4);
+    }
+    .test-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .test-row {
+      background: rgba(30, 41, 59, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 12px;
+      padding: 12px 16px;
+    }
+    .test-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      padding: 2px 8px;
+      border-radius: 6px;
+      margin-right: 10px;
+    }
+    .badge.pass { background: rgba(16, 185, 129, 0.25); color: #34d399; }
+    .badge.fail { background: rgba(239, 68, 68, 0.25); color: #f87171; }
+    .test-name {
+      flex: 1;
+      font-weight: 600;
+      font-size: 0.92rem;
+    }
+    .test-time {
+      font-size: 0.8rem;
+      color: #94a3b8;
+      font-variant-numeric: tabular-nums;
+    }
+    .test-error {
+      margin-top: 8px;
+      padding: 10px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.85);
+      color: #fca5a5;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.78rem;
+      white-space: pre-wrap;
+      overflow-x: auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>SlowRoads – Unit &amp; Integration Test Runner</h1>
+      <div id="summary" class="summary">Running tests...</div>
+    </header>
+    <div id="test-list" class="test-list"></div>
+  </div>
+
+  <script type="module">
+    const summaryEl = document.getElementById('summary');
+    const listEl = document.getElementById('test-list');
+
+    async function postReport(payload) {
+      if (!location.protocol.startsWith('http')) return;
+      try {
+        await fetch('/__report', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+      } catch {
+        // Ignore when opened via static server without /__report endpoint
+      }
+    }
+
+    function renderResults(summary) {
+      window.__TEST_RESULTS__ = summary;
+      const allPassed = summary.failed === 0 && summary.total > 0;
+      summaryEl.textContent = `${summary.passed}/${summary.total} passed, ${summary.failed} failed`;
+      summaryEl.className = `summary ${allPassed ? 'pass' : 'fail'}`;
+      document.title = `[${allPassed ? 'PASS' : 'FAIL'}] SlowRoads Tests (${summary.passed}/${summary.total})`;
+
+      listEl.innerHTML = '';
+      for (const item of summary.results) {
+        const row = document.createElement('div');
+        row.className = 'test-row';
+
+        const head = document.createElement('div');
+        head.className = 'test-head';
+
+        const badge = document.createElement('span');
+        badge.className = `badge ${item.status}`;
+        badge.textContent = item.status.toUpperCase();
+
+        const name = document.createElement('span');
+        name.className = 'test-name';
+        name.textContent = item.name;
+
+        const time = document.createElement('span');
+        time.className = 'test-time';
+        time.textContent = `${item.durationMs} ms`;
+
+        head.appendChild(badge);
+        head.appendChild(name);
+        head.appendChild(time);
+        row.appendChild(head);
+
+        if (item.error) {
+          const errPre = document.createElement('pre');
+          errPre.className = 'test-error';
+          errPre.textContent = item.error;
+          row.appendChild(errPre);
+        }
+
+        listEl.appendChild(row);
+      }
+    }
+
+    try {
+      const { runAllTests } = await import('./unit.test.mjs');
+      const summary = await runAllTests();
+      renderResults(summary);
+      await postReport(summary);
+    } catch (err) {
+      const fatal = {
+        passed: 0,
+        failed: 1,
+        total: 1,
+        results: [
+          {
+            name: 'Module Load / Execution',
+            status: 'fail',
+            durationMs: 0,
+            error: err && err.stack ? err.stack : String(err)
+          }
+        ]
+      };
+      renderResults(fatal);
+      await postReport(fatal);
+    }
+  </script>
+</body>
+</html>
