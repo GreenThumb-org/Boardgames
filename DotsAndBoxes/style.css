@@ -1,0 +1,11 @@
+.dots-holder { width: min(94vw, 66vh, 600px); margin: 0 auto; }
+.dots { display: block; width: 100%; background: var(--panel); border: 1px solid var(--panel-line); border-radius: 14px; user-select: none; }
+.dots .pin { fill: var(--text); pointer-events: none; }
+.dots .stroke { stroke: rgba(155, 179, 164, .18); stroke-width: 10; stroke-linecap: round; }
+.dots .hit { fill: transparent; }
+.dots.mine .edge:not(.taken) { cursor: pointer; }
+.dots.mine .edge:not(.taken):hover .stroke,
+.dots.mine .edge:focus-visible .stroke { stroke: var(--accent); }
+.dots .edge:focus { outline: none; }
+.dots .edge.last .stroke { stroke-width: 15; }
+.dots .initial { font: 700 46px 'Fraunces', Georgia, serif; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
