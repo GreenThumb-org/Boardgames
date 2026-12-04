@@ -1,44 +1,20 @@
-/* Chess vs Checkers – Oberfläche und Online-Verbindung (PeerJS / WebRTC, kein eigener Server nötig) */
+/* Chess vs Checkers – Oberfläche und Online-Verbindung (MQTT over WSS + ntfy.sh Port-443 Fallback) */
 (function () {
   'use strict';
   const E = window.CvCEngine;
+  const Net = window.CvCNet;
   const CHESS = E.CHESS, CHECKERS = E.CHECKERS;
-  const PREFIX = 'greenthumb-cvc-';
   const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
   const $ = id => document.getElementById(id);
   const screens = ['menu', 'host', 'wait', 'join', 'game'];
 
-  let peer = null, conn = null;
+  let room = null, peerId = null, sessionId = null;
   let isHost = false, roleChoice = 'random', code = '';
-  let mySide = null, state = null, selected = null, connected = false;
-
-  function peerOptions() {
-    return {
-      secure: true,
-      config: {
-        iceServers: [
-          { urls: 'stun:stun.l.google.com:19302' },
-          { urls: 'stun:stun1.l.google.com:19302' },
-          {
-             urls: 'turn:openrelay.metered.ca:80',
-             username: 'openrelayproject',
-             credential: 'openrelayproject'
-           },
-           {
-             urls: 'turn:openrelay.metered.ca:443',
-             username: 'openrelayproject',
-             credential: 'openrelayproject'
-           },
-           {
-             urls: 'turns:openrelay.metered.ca:443?transport=tcp',
-             username: 'openrelayproject',
-             credential: 'openrelayproject'
-           }
-        ]
-      }
-    };
-  }
+  let mySide = null, lastGuestSide = null;
+  let state = null, selected = null;
+  let connected = false, reconnecting = false, opponentLeft = false;
+  let roundSeq = 0, moveSeq = 0, moveHistory = [];
 
   const GLYPH = { p: '\u265F', n: '\u265E', b: '\u265D', r: '\u265C', q: '\u265B', k: '\u265A' };
   const SIDE_NAME = { chess: 'Schach (weiß)', checkers: 'Checkers (rot)' };
@@ -49,101 +25,191 @@
   }
 
   /* ---------- Verbindung ---------- */
-  function cleanup() {
+  function cleanup(notifyLeave) {
+    if (notifyLeave && room && connected && peerId) {
+      room.send({ type: 'leave', to: peerId, sessionId }, null, true);
+    }
     connected = false;
-    try { if (conn) conn.close(); } catch (e) {}
-    try { if (peer) peer.destroy(); } catch (e) {}
-    conn = null; peer = null; state = null; selected = null; mySide = null;
+    reconnecting = false;
+    opponentLeft = false;
+    try { if (room) room.close(); } catch (e) {}
+    room = null;
+    peerId = null;
+    sessionId = null;
+    state = null;
+    selected = null;
+    mySide = null;
+    lastGuestSide = null;
+    roundSeq = 0;
+    moveSeq = 0;
+    moveHistory = [];
   }
 
-  function randomCode() {
+  function randomCode(len) {
     let c = '';
-    for (let i = 0; i < 5; i++) c += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+    for (let i = 0; i < (len || 5); i++) c += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
     return c;
   }
 
+  function send(msg) {
+    if (room && connected && peerId) {
+      room.send(Object.assign({ to: peerId, sessionId }, msg));
+    }
+  }
+
   function startHosting() {
-    if (typeof Peer === 'undefined') {
+    cleanup(false);
+    if (!Net) {
       show('wait');
       $('host-code').textContent = '–';
-      $('wait-status').textContent = 'Die Online-Bibliothek konnte nicht geladen werden. Bitte Internetverbindung prüfen und Seite neu laden.';
+      $('wait-status').textContent = 'Das Netzwerkmodul konnte nicht geladen werden. Bitte Seite neu laden.';
       return;
     }
     isHost = true;
-    code = randomCode();
+    code = randomCode(5);
+    sessionId = randomCode(8);
     $('host-code').textContent = code;
-    $('wait-status').textContent = 'Code wird erstellt…';
+    $('wait-status').textContent = 'Verbinde mit Spielserver…';
     show('wait');
 
-    peer = new Peer(PREFIX + code, peerOptions());
-    peer.on('open', () => { $('wait-status').textContent = 'Warte auf deinen Freund…'; });
-    peer.on('connection', c => {
-      if (conn) { c.on('open', () => c.close()); return; }
-      conn = c;
-      bindConn();
+    room = Net.createRoomClient({
+      code,
+      isHost: true,
+      onReady() {
+        if (!connected) $('wait-status').textContent = 'Warte auf deinen Freund…';
+      },
+      onMessage(msg, relayId) {
+        if (msg.type === 'hello') {
+          if (!peerId) {
+            peerId = msg.from;
+            connected = true;
+            reconnecting = false;
+            opponentLeft = false;
+            room.lockRelay(relayId);
+            beginRound();
+          } else if (peerId === msg.from && lastGuestSide) {
+            send({ type: 'start', roundSeq, side: lastGuestSide });
+          }
+          return;
+        }
+        handleGameMessage(msg);
+      },
+      onStatus: handleConnStatus,
+      onError(_errType, message) {
+        if (!connected) $('wait-status').textContent = message;
+      }
     });
-    peer.on('error', err => {
-      if (err.type === 'unavailable-id') { cleanup(); startHosting(); return; }
-      $('wait-status').textContent = 'Verbindungsfehler: ' + err.type;
-    });
+    room.start();
   }
 
   function startJoining(inputCode) {
+    cleanup(false);
     const c = inputCode.trim().toUpperCase();
     const errEl = $('join-error');
     errEl.textContent = '';
     if (c.length !== 5) { errEl.textContent = 'Der Code hat 5 Zeichen.'; return; }
-    if (typeof Peer === 'undefined') { errEl.textContent = 'Die Online-Bibliothek konnte nicht geladen werden. Bitte Seite neu laden.'; return; }
+    if (!Net) { errEl.textContent = 'Das Netzwerkmodul konnte nicht geladen werden. Bitte Seite neu laden.'; return; }
     isHost = false;
+    code = c;
     $('join-go').disabled = true;
     errEl.textContent = 'Verbinde…';
 
-    peer = new Peer(undefined, peerOptions());
-    peer.on('open', () => {
-      conn = peer.connect(PREFIX + c, { reliable: true });
-      bindConn();
-      setTimeout(() => {
-        if (!connected && $('screen-join').classList.contains('active')) {
-          errEl.textContent = 'Keine Verbindung. Bleibt der Host auf der Warteseite? Prüfe VPN/Firewall und versuche es erneut.';
-          $('join-go').disabled = false;
+    room = Net.createRoomClient({
+      code: c,
+      isHost: false,
+      onMessage(msg, relayId) {
+        if (msg.type === 'start' && (!sessionId || msg.sessionId === sessionId)) {
+          if (!connected) {
+            connected = true;
+            reconnecting = false;
+            opponentLeft = false;
+            peerId = msg.from;
+            sessionId = msg.sessionId;
+            room.lockRelay(relayId);
+            $('join-go').disabled = false;
+            errEl.textContent = '';
+          }
+          if (typeof msg.roundSeq === 'number' && msg.roundSeq > roundSeq) {
+            roundSeq = msg.roundSeq;
+            startRound(msg.side);
+          }
+          return;
         }
-      }, 20000);
+        handleGameMessage(msg);
+      },
+      onStatus: handleConnStatus,
+      onError(_errType, message) {
+        if (!connected) {
+          $('join-go').disabled = false;
+          errEl.textContent = message;
+        }
+      }
     });
-    peer.on('error', err => {
-      $('join-go').disabled = false;
-      errEl.textContent = err.type === 'peer-unavailable'
-        ? 'Diesen Code gibt es nicht. Bitte prüfen.'
-        : 'Verbindungsfehler: ' + err.type;
-    });
+    room.start();
   }
 
-  function bindConn() {
-    const onOpen = () => {
-      if (connected) return;
-      connected = true;
-      if (isHost) beginRound();
-    };
-    conn.on('open', onOpen);
-    if (conn.open) onOpen();
-    conn.on('data', onData);
-    conn.on('close', () => {
-      if (!connected) return;
-      connected = false;
-      $('notice').textContent = 'Die Verbindung wurde getrennt.';
-      $('btn-rematch').hidden = true;
+  function handleConnStatus(status) {
+    if (!connected || opponentLeft) return;
+    if (status === 'reconnecting') {
+      reconnecting = true;
       render();
-    });
+    } else if (status === 'connected') {
+      const wasReconnecting = reconnecting;
+      reconnecting = false;
+      render();
+      if (wasReconnecting && state && !state.winner) {
+        send({ type: 'sync-req', roundSeq });
+      }
+    }
   }
 
-  function send(msg) { if (conn && connected) conn.send(msg); }
+  function handleGameMessage(msg) {
+    if (!msg || msg.sessionId !== sessionId || msg.from !== peerId) return;
 
-  function onData(msg) {
-    if (!msg || typeof msg !== 'object') return;
-    if (msg.type === 'start') {
-      startRound(msg.side);
-    } else if (msg.type === 'move' && state && !state.winner && state.turn !== mySide) {
-      const next = E.applyMove(state, msg.move);
-      if (next) { state = next; afterMove(); }
+    if (msg.type === 'leave') {
+      opponentLeft = true;
+      connected = false;
+      reconnecting = false;
+      render();
+      return;
+    }
+
+    if (msg.type === 'move') {
+      if (!state || state.winner || msg.roundSeq !== roundSeq) return;
+      if (typeof msg.seq !== 'number' || msg.seq <= moveSeq) return;
+      if (msg.seq === moveSeq + 1 && state.turn !== mySide) {
+        const next = E.applyMove(state, msg.move);
+        if (next) {
+          state = next;
+          moveSeq = msg.seq;
+          moveHistory.push({ from: msg.move.from, to: msg.move.to });
+          afterMove();
+          return;
+        }
+      }
+      send({ type: 'sync-req', roundSeq });
+      return;
+    }
+
+    if (msg.type === 'sync-req') {
+      if (msg.roundSeq === roundSeq) {
+        send({ type: 'sync', roundSeq, moves: moveHistory });
+      }
+      return;
+    }
+
+    if (msg.type === 'sync') {
+      if (msg.roundSeq !== roundSeq || !Array.isArray(msg.moves)) return;
+      if (msg.moves.length <= moveSeq) return;
+      let rebuilt = E.newGame();
+      for (let i = 0; i < msg.moves.length; i++) {
+        rebuilt = E.applyMove(rebuilt, msg.moves[i]);
+        if (!rebuilt) return;
+      }
+      state = rebuilt;
+      moveHistory = msg.moves.slice();
+      moveSeq = moveHistory.length;
+      afterMove();
     }
   }
 
@@ -154,7 +220,9 @@
     else if (roleChoice === 'guest-chess') host = CHECKERS;
     else host = Math.random() < 0.5 ? CHESS : CHECKERS;
     const guest = host === CHESS ? CHECKERS : CHESS;
-    send({ type: 'start', side: guest });
+    roundSeq += 1;
+    lastGuestSide = guest;
+    send({ type: 'start', roundSeq, side: guest });
     startRound(host);
   }
 
@@ -162,6 +230,8 @@
     mySide = side;
     state = E.newGame();
     selected = null;
+    moveSeq = 0;
+    moveHistory = [];
     show('game');
     render();
   }
@@ -171,7 +241,10 @@
     const next = E.applyMove(state, mv);
     if (!next) return;
     state = next;
-    send({ type: 'move', move: { from: mv.from, to: mv.to } });
+    moveSeq += 1;
+    const compact = { from: mv.from, to: mv.to };
+    moveHistory.push(compact);
+    send({ type: 'move', roundSeq, seq: moveSeq, move: compact });
     afterMove();
   }
 
@@ -181,7 +254,7 @@
   }
 
   function onCell(x, y) {
-    if (!state || state.winner || !connected || state.turn !== mySide) return;
+    if (!state || state.winner || !connected || reconnecting || state.turn !== mySide) return;
     const moves = E.getMoves(state);
     const mv = selected && moves.find(m =>
       m.from.x === selected.x && m.from.y === selected.y && m.to.x === x && m.to.y === y);
@@ -198,7 +271,7 @@
     const board = $('board');
     board.innerHTML = '';
 
-    const myTurn = state.turn === mySide && !state.winner && connected;
+    const myTurn = state.turn === mySide && !state.winner && connected && !reconnecting;
     const moves = myTurn ? E.getMoves(state) : [];
     const forced = myTurn && mySide === CHECKERS && moves.some(m => m.cap);
     const targets = selected ? moves.filter(m => m.from.x === selected.x && m.from.y === selected.y) : [];
@@ -247,7 +320,13 @@
     const turn = $('turn-text');
     turn.className = 'turn';
     let text;
-    if (state.winner) {
+    if (opponentLeft) {
+      text = 'Verbindung getrennt';
+      $('notice').textContent = 'Dein Freund hat das Spiel verlassen.';
+    } else if (reconnecting) {
+      text = 'Verbindung unterbrochen…';
+      $('notice').textContent = 'Verbindung wird wiederhergestellt…';
+    } else if (state.winner) {
       turn.classList.add('over');
       if (state.winner === 'draw') text = 'Unentschieden';
       else text = state.winner === mySide ? 'Du hast gewonnen!' : 'Du hast verloren.';
@@ -257,7 +336,7 @@
       text = 'Du bist am Zug';
       if (state.chain) $('notice').textContent = 'Du musst weiterspringen.';
       else if (forced) $('notice').textContent = 'Schlagzwang: Du musst eine Figur schlagen.';
-      else if (connected) $('notice').textContent = '';
+      else $('notice').textContent = '';
     } else {
       text = connected ? 'Dein Freund ist am Zug' : 'Verbindung getrennt';
       if (connected) $('notice').textContent = '';
@@ -267,11 +346,11 @@
     $('counts').textContent =
       'Schach: ' + E.countPieces(state, CHESS) + ' Figuren · Checkers: ' + E.countPieces(state, CHECKERS) + ' Steine';
     $('role-text').textContent = 'Du spielst ' + SIDE_NAME[mySide];
-    $('btn-rematch').hidden = !(isHost && connected && state.winner);
+    $('btn-rematch').hidden = !(isHost && connected && !reconnecting && state.winner);
   }
 
   /* ---------- Bedienung ---------- */
-  function leave() { cleanup(); $('join-go').disabled = false; $('join-error').textContent = ''; show('menu'); }
+  function leave() { cleanup(true); $('join-go').disabled = false; $('join-error').textContent = ''; show('menu'); }
 
   $('btn-host').addEventListener('click', () => show('host'));
   $('btn-join').addEventListener('click', () => { show('join'); $('join-code').focus(); });
@@ -284,6 +363,7 @@
   $('join-go').addEventListener('click', () => startJoining($('join-code').value));
   $('join-code').addEventListener('keydown', e => { if (e.key === 'Enter') startJoining($('join-code').value); });
   $('btn-rematch').addEventListener('click', beginRound);
+  window.addEventListener('pagehide', () => cleanup(true));
 
   function copy(text, btn, label) {
     const done = () => { const old = btn.textContent; btn.textContent = label; setTimeout(() => (btn.textContent = old), 1500); };

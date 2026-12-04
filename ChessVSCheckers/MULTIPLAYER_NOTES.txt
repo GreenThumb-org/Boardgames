@@ -1,0 +1,108 @@
+================================================================================
+Chess vs Checkers – Multiplayer Networking Architecture & Progress Notes
+Date: 2026-12-04
+Hosting: GitHub Pages (100% static frontend, no custom backend server)
+================================================================================
+
+1. PROBLEM ANALYSIS (Why PeerJS / WebRTC Failed Across Devices & VPNs)
+--------------------------------------------------------------------------------
+Previously, online multiplayer used PeerJS (WebRTC DataChannels) with public
+STUN servers (stun.l.google.com, stun.cloudflare.com).
+
+Why it worked on 1 device with 2 browsers:
+- Both browsers were on the same machine, so WebRTC ICE found direct local
+  host/loopback candidates (127.0.0.1 / LAN IP) and connected without NAT.
+
+Why it failed across 2 devices, different networks, and VPNs:
+- WebRTC P2P requires UDP hole-punching or a working TURN relay when devices
+  are behind Symmetric NAT, Carrier-Grade NAT (mobile data), school/corporate
+  firewalls, or VPN tunnels.
+- STUN only discovers an external IP/port; it cannot relay traffic or punch
+  through symmetric NAT / VPN routing / strict firewalls.
+- Free shared TURN credentials (e.g. openrelay.metered.ca with static
+  "openrelayproject" credentials) are heavily rate-limited/throttled/blocked
+  and unreliable for production use.
+- Additionally, WebRTC connections drop permanently on brief mobile sleep or
+  VPN reconnects, and privacy browsers/extensions often restrict WebRTC.
+
+
+2. SOLUTION IMPLEMENTED (Multi-Relay WSS + Port-443 HTTPS Fallback)
+--------------------------------------------------------------------------------
+Because Chess vs Checkers is a turn-based board game sending tiny JSON moves
+(~60-120 bytes per turn), WebRTC P2P is unnecessary. Standard outbound TLS
+(wss:// and https://) works reliably across:
+- Different networks (Home Wi-Fi <-> Mobile 4G/5G <-> School/Work Wi-Fi)
+- VPNs (NordVPN, Mullvad, ProtonVPN, WireGuard, OpenVPN, iCloud Private Relay)
+- Strict firewalls that only allow HTTPS on port 443
+- Static GitHub Pages hosting (no backend required)
+
+Implemented Files:
+- ChessVSCheckers/net.js
+  Reusable transport layer (window.CvCNet.createRoomClient) with two tiers:
+  * Tier 1 (Primary - MQTT over Secure WebSockets via mqtt@5 CDN):
+      - wss://broker.emqx.io:8084/mqtt
+      - wss://broker.hivemq.com:8884/mqtt
+      - wss://test.mosquitto.org:8081  (root path, no /mqtt)
+    Fast, low-latency, no strict daily message caps, automatic reconnect.
+  * Tier 2 (Port-443 Fallback - ntfy.sh over HTTPS SSE + POST):
+      - Subscribe: EventSource("https://ntfy.sh/<topic>/sse")
+      - Publish:   fetch("https://ntfy.sh/<topic>", { method: "POST", ... })
+    Uses standard port 443 only (works even if ports 8081/8084/8884 or the
+    jsDelivr CDN are blocked).
+    Note: Public ntfy.sh unauthenticated limit is ~250 messages/day per IP,
+    so Tier 2 is only used when Tier 1 MQTT relays are unreachable or timed out
+    (2.5s guest fallback).
+
+- ChessVSCheckers/app.js
+  * Replaced PeerJS connection logic with CvCNet.createRoomClient.
+  * Added sessionId + roundSeq + per-move sequence numbers (seq) + moveHistory.
+  * Added automatic state recovery (sync-req / sync): if a player briefly
+    loses connection (VPN hiccup / mobile sleep), the client reconnects and
+    replays any missed moves deterministically through CvCEngine.
+  * Added clean leave notifications (including pagehide with keepalive).
+
+- ChessVSCheckers/index.html
+  * Replaced peerjs@1.5.4 with mqtt@5/dist/mqtt.min.js.
+  * Loaded net.js before app.js with cache-busting query (?v=20261204).
+
+
+3. PROTOCOL FLOW (v2)
+--------------------------------------------------------------------------------
+Topic format: greenthumb-cvc-v2-<5-CHAR-CODE>
+
+1. Host opens room:
+   - Generates 5-char room code + 8-char sessionId.
+   - Subscribes on all available relays (MQTT Tier 1 + ntfy Tier 2 SSE).
+   - Listening on ntfy SSE consumes 0 publish quota until used.
+
+2. Guest joins room:
+   - Connects to Tier 1 MQTT brokers in parallel and sends { type: "hello" }.
+   - If no host response arrives within 2.5s (or if mqtt CDN is blocked),
+     automatically activates Tier 2 (ntfy.sh on port 443) and sends "hello".
+
+3. Lock-in & Start:
+   - Host receives "hello" on relay R, locks onto R (closes unused relays),
+     assigns sides, increments roundSeq, and sends:
+     { type: "start", sessionId, roundSeq, side: guestSide }
+   - Guest receives "start", locks onto R (closes unused relays), and starts.
+
+4. Gameplay & Resync:
+   - Each move sends { type: "move", sessionId, roundSeq, seq, move }.
+   - Duplicate message IDs (seenIds) and already-applied seq numbers are
+     ignored.
+   - If seq > expectedSeq (missed move during reconnect), client sends
+     { type: "sync-req", roundSeq } and receives { type: "sync", moves }.
+
+
+4. REUSING THIS IN FUTURE BOARDGAMES
+--------------------------------------------------------------------------------
+To reuse ChessVSCheckers/net.js in another static game:
+1. Change TOPIC_PREFIX in net.js (e.g. "greenthumb-<gamename>-v1-") so rooms
+   never collide across different games.
+2. Keep game engines deterministic (like CvCEngine.newGame / applyMove) so
+   syncing via moveHistory is tiny and tamper-resistant.
+3. For real-time action games (>2 msgs/sec), avoid ntfy.sh's 250/day limit or
+   self-host a small WebSocket relay (e.g. Cloudflare Workers free tier).
+   For turn-based board/card games, this dual-tier MQTT + ntfy.sh setup works
+   out of the box with zero server maintenance.
+================================================================================
