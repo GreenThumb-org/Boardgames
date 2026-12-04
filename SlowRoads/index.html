@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SlowRoads – Entspanntes Fahren (1–4 Spieler)</title>
+  <link rel="stylesheet" href="style.css?v=20261204" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+  <script src="https://unpkg.com/mqtt@5/dist/mqtt.min.js"></script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- In-Game HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-top-left">
+      <button id="btn-menu" class="hud-pill">Menü</button>
+      <button id="btn-camera" class="hud-pill">Kamera: Verfolger</button>
+      <button id="btn-reset" class="hud-pill" title="Zurück auf die Straße (R)">Straße (R)</button>
+      <button id="btn-lights" class="hud-pill" title="Scheinwerfer (L)">Licht (L)</button>
+      <select id="hud-sky-select" class="hud-pill hud-select" title="Tageszeit"></select>
+      <button id="btn-mute" class="hud-pill" title="Ton an/aus">🔊</button>
+    </div>
+
+    <div class="hud-top-right">
+      <div id="hud-room-badge" class="hidden">
+        <button id="btn-copy-code" class="hud-pill room-badge" title="Code kopieren">Code: -----</button>
+      </div>
+      <div id="players-panel" class="players-panel hidden">
+        <div class="players-header">
+          <span>Fahrer</span>
+          <span id="player-count">1/4</span>
+        </div>
+        <div id="players-list" class="players-list"></div>
+      </div>
+    </div>
+
+    <div class="hud-bottom-left">
+      <div class="speed-box">
+        <span id="hud-speed" class="speed-val">0</span>
+        <span class="speed-unit">km/h</span>
+      </div>
+      <div class="dist-box">
+        <span id="hud-dist">0.00</span> km
+      </div>
+    </div>
+
+    <div class="hud-bottom-right">
+      WASD / Pfeile: Fahren &middot; Leertaste: Handbremse &middot; C: Kamera &middot; R: Straße &middot; L: Licht
+    </div>
+
+    <div class="touch-controls">
+      <div class="touch-group">
+        <button id="touch-left" class="touch-btn">&larr;</button>
+        <button id="touch-right" class="touch-btn">&rarr;</button>
+      </div>
+      <div class="touch-group">
+        <button id="touch-brake" class="touch-btn">&darr;</button>
+        <button id="touch-gas" class="touch-btn">&uarr;</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Lobby / Pause Overlay -->
+  <div id="lobby-overlay">
+    <div class="lobby-card">
+      <h1 class="lobby-title">Slow<span>Roads</span></h1>
+      <p class="lobby-sub">Endlose prozedurale Straßen &middot; Solo oder bis zu 4 Spieler online</p>
+
+      <div class="field">
+        <label for="player-name">Dein Name</label>
+        <input id="player-name" type="text" maxlength="14" placeholder="Fahrer" />
+      </div>
+
+      <div class="field">
+        <label>Autofarbe</label>
+        <div id="color-swatches" class="color-swatches"></div>
+      </div>
+
+      <div class="row-inline">
+        <div class="field" style="flex: 1;">
+          <label for="world-seed">Welt-Seed</label>
+          <div class="row-inline">
+            <input id="world-seed" type="text" maxlength="24" />
+            <button id="btn-random-seed" type="button" class="btn btn-secondary btn-small" title="Zufälliger Seed">🎲</button>
+          </div>
+        </div>
+        <div class="field" style="width: 140px;">
+          <label for="lobby-sky">Tageszeit</label>
+          <select id="lobby-sky">
+            <option value="morning">Morgen</option>
+            <option value="noon">Mittag</option>
+            <option value="golden" selected>Golden Hour</option>
+            <option value="sunset">Abendrot</option>
+            <option value="night">Nacht</option>
+          </select>
+        </div>
+      </div>
+
+      <button id="btn-resume" class="btn btn-secondary hidden" style="margin-bottom: 10px;">Weiterfahren</button>
+      <button id="btn-solo" class="btn btn-primary">Solo fahren</button>
+
+      <div class="divider">Multiplayer (Max. 4 Spieler)</div>
+
+      <button id="btn-host" class="btn btn-secondary" style="margin-bottom: 10px;">Neuen Raum erstellen</button>
+      <div class="row-inline">
+        <input id="join-code" type="text" maxlength="6" placeholder="Raum-Code (z.B. A7K2M)" style="flex:1; background: rgba(30,41,59,0.8); border:1px solid rgba(255,255,255,0.14); color:#fff; border-radius:10px; padding:10px 12px; text-transform:uppercase;" />
+        <button id="btn-join" class="btn btn-primary btn-small">Beitreten</button>
+      </div>
+
+      <div id="net-status" class="net-status"></div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js?v=20261204"></script>
+</body>
+</html>

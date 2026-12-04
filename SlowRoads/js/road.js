@@ -1,0 +1,487 @@
+import * as THREE from 'three';
+import { createAlea } from './alea.js';
+import { SimplexNoise } from './noise.js';
+
+export const ROAD_WIDTH = 9.0;         // Asphalt width (2 lanes)
+export const SHOULDER_WIDTH = 3.5;     // Smooth gravel/grass shoulder
+export const BLEND_RADIUS = 24.0;      // Terrain blend radius from road center
+
+export class WorldNoise {
+  constructor(seed = 'slowroads') {
+    this.seed = String(seed);
+    const rng = createAlea(this.seed);
+    this.elevNoise = new SimplexNoise(rng);
+    this.detailNoise = new SimplexNoise(rng);
+    this.roadCurveNoise = new SimplexNoise(rng);
+    this.moistureNoise = new SimplexNoise(rng);
+  }
+
+  getBaseHeight(x, z) {
+    // Large rolling hills + medium valleys + subtle micro-undulation
+    const macro = this.elevNoise.fbm2D(x * 0.0012, z * 0.0012, 4, 2.05, 0.5) * 42.0;
+    const ridge = (this.elevNoise.ridged2D(x * 0.00055 + 17.3, z * 0.00055 - 9.1, 3, 2.0, 0.52) - 0.35) * 58.0;
+    const detail = this.detailNoise.fbm2D(x * 0.008, z * 0.008, 2, 2.0, 0.5) * 2.2;
+
+    // Combine: gentle valleys with dramatic distant peaks
+    const mountainMask = Math.max(0, Math.min(1, (this.elevNoise.noise2D(x * 0.00035 - 5.2, z * 0.00035 + 3.7) + 0.35) * 1.1));
+    return macro + ridge * mountainMask + detail;
+  }
+
+  getMoisture(x, z) {
+    return this.moistureNoise.fbm2D(x * 0.0015 + 41.2, z * 0.0015 - 23.8, 3, 2.0, 0.5) * 0.5 + 0.5;
+  }
+}
+
+function smoothstep(edge0, edge1, x) {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+// Catmull-Rom 1D interpolation
+function catmullRom(p0, p1, p2, p3, t) {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return 0.5 * (
+    (2 * p1) +
+    (-p0 + p2) * t +
+    (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
+    (-p0 + 3 * p1 - 3 * p2 + p3) * t3
+  );
+}
+
+export class RoadSystem {
+  constructor(worldNoise, scene) {
+    this.worldNoise = worldNoise;
+    this.scene = scene;
+
+    // Control points spaced ~65m apart
+    this.cpSpacing = 65;
+    this.samplesPerCp = 10; // ~6.5m per sample -> very smooth curves
+    this.controlPoints = [];
+    this.samples = [];
+    this.totalDistance = 0;
+
+    // Spatial hash grid for fast O(1) nearest-road lookup
+    this.cellSize = 36;
+    this.grid = new Map();
+
+    // Road mesh chunks
+    this.segmentsPerChunk = 30;
+    this.builtChunks = new Map();
+    this.nextChunkIndex = 0;
+
+    // Shared materials
+    this.asphaltMat = new THREE.MeshLambertMaterial({
+      vertexColors: true,
+    });
+    this.markingMat = new THREE.MeshBasicMaterial({
+      color: 0xf4f1e6,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2
+    });
+    this.edgeLineMat = new THREE.MeshBasicMaterial({
+      color: 0xe7c66b,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2
+    });
+
+    // Heading state for procedural road generation (starts heading -Z)
+    this._heading = -Math.PI / 2; // -Z in (cos, sin) -> (0, -1)
+    this._curX = 0;
+    this._curZ = 0;
+    this._curY = this.worldNoise.getBaseHeight(0, 0);
+    this._cpIndex = 0;
+
+    // Initialize first control points so spline has history
+    this._initRoad();
+  }
+
+  _initRoad() {
+    // Add 2 points behind origin for Catmull-Rom tangent continuity
+    for (let i = -2; i <= 0; i++) {
+      const z = -i * this.cpSpacing;
+      const y = this.worldNoise.getBaseHeight(0, z);
+      this.controlPoints.push({ x: 0, y, z, bank: 0 });
+    }
+    this._curX = 0;
+    this._curZ = 0;
+    this._curY = this.controlPoints[2].y;
+    this._cpIndex = 1;
+
+    // Generate initial 1600m of road
+    this.ensureGeneratedAhead(1600);
+  }
+
+  _addNextControlPoint() {
+    const idx = this._cpIndex++;
+    // Smooth meandering turn using 1D noise along road index
+    const turnNoise = this.worldNoise.roadCurveNoise.fbm2D(idx * 0.085, 11.7, 3, 2.0, 0.55);
+    const sharpTurn = this.worldNoise.roadCurveNoise.noise2D(idx * 0.025 + 50, 3.1);
+
+    // Keep overall heading generally within +/- 75 deg of -Z so road never loops back
+    const baseHeading = -Math.PI / 2;
+    const targetHeading = baseHeading + turnNoise * 1.15 + sharpTurn * 0.55;
+    // Smoothly steer heading toward target
+    const diff = targetHeading - this._heading;
+    const maxTurn = 0.24; // radians per 65m
+    const deltaHeading = Math.max(-maxTurn, Math.min(maxTurn, diff * 0.55));
+    this._heading += deltaHeading;
+
+    const nx = this._curX + Math.cos(this._heading) * this.cpSpacing;
+    const nz = this._curZ + Math.sin(this._heading) * this.cpSpacing;
+
+    // Sample terrain height and apply max grade limit (smooth hills)
+    const rawY = this.worldNoise.getBaseHeight(nx, nz);
+    const maxClimb = this.cpSpacing * 0.11; // max ~11% grade
+    const dy = Math.max(-maxClimb, Math.min(maxClimb, rawY - this._curY));
+    const ny = this._curY + dy * 0.85;
+
+    // Gentle banking into curves
+    const bank = Math.max(-0.07, Math.min(0.07, -deltaHeading * 0.25));
+
+    this._curX = nx;
+    this._curZ = nz;
+    this._curY = ny;
+
+    this.controlPoints.push({ x: nx, y: ny, z: nz, bank });
+
+    // Once we have at least 4 control points, sample the segment between cp[n-3] and cp[n-2]
+    const n = this.controlPoints.length;
+    if (n >= 4) {
+      this._sampleSegment(n - 3);
+    }
+  }
+
+  _sampleSegment(cpIdx) {
+    const p0 = this.controlPoints[cpIdx - 1];
+    const p1 = this.controlPoints[cpIdx];
+    const p2 = this.controlPoints[cpIdx + 1];
+    const p3 = this.controlPoints[cpIdx + 2];
+
+    const steps = this.samplesPerCp;
+    for (let i = 0; i < steps; i++) {
+      const t = i / steps;
+      const x = catmullRom(p0.x, p1.x, p2.x, p3.x, t);
+      const y = catmullRom(p0.y, p1.y, p2.y, p3.y, t);
+      const z = catmullRom(p0.z, p1.z, p2.z, p3.z, t);
+      const bank = p1.bank + (p2.bank - p1.bank) * t;
+
+      let s = this.totalDistance;
+      if (this.samples.length > 0) {
+        const prev = this.samples[this.samples.length - 1];
+        const dx = x - prev.x;
+        const dy = y - prev.y;
+        const dz = z - prev.z;
+        const segLen = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        s += segLen;
+        this.totalDistance = s;
+
+        // Compute tangent & right vector on XZ plane for previous sample
+        const lenXZ = Math.hypot(dx, dz) || 1;
+        prev.tx = dx / lenXZ;
+        prev.tz = dz / lenXZ;
+        prev.rx = -prev.tz; // right = cross(forward, up)
+        prev.rz = prev.tx;
+      }
+
+      const sample = {
+        index: this.samples.length,
+        s,
+        x,
+        y,
+        z,
+        bank,
+        tx: 0,
+        tz: -1,
+        rx: 1,
+        rz: 0
+      };
+      this.samples.push(sample);
+      this._insertIntoGrid(sample);
+    }
+  }
+
+  _insertIntoGrid(sample) {
+    const cx = Math.floor(sample.x / this.cellSize);
+    const cz = Math.floor(sample.z / this.cellSize);
+    const key = `${cx},${cz}`;
+    let list = this.grid.get(key);
+    if (!list) {
+      list = [];
+      this.grid.set(key, list);
+    }
+    list.push(sample);
+  }
+
+  ensureGeneratedAhead(targetDistance) {
+    while (this.totalDistance < targetDistance) {
+      this._addNextControlPoint();
+    }
+  }
+
+  updateChunks(carS, viewDistance = 950) {
+    // Ensure road spline is generated far ahead of the car
+    this.ensureGeneratedAhead(carS + viewDistance + 400);
+
+    // Build any newly needed road mesh chunks up to carS + viewDistance
+    while (true) {
+      const startSample = this.nextChunkIndex * this.segmentsPerChunk;
+      const endSample = startSample + this.segmentsPerChunk;
+      if (endSample >= this.samples.length - 2) break;
+      if (this.samples[startSample].s > carS + viewDistance) break;
+
+      this._buildRoadChunk(this.nextChunkIndex, startSample, endSample);
+      this.nextChunkIndex++;
+    }
+
+    // Remove road chunks far behind the car
+    const minKeepS = carS - 450;
+    for (const [chunkIdx, group] of this.builtChunks.entries()) {
+      if (group.userData.endS < minKeepS) {
+        this.scene.remove(group);
+        group.traverse((obj) => {
+          if (obj.geometry) obj.geometry.dispose();
+        });
+        this.builtChunks.delete(chunkIdx);
+      }
+    }
+  }
+
+  _buildRoadChunk(chunkIdx, startIdx, endIdx) {
+    const group = new THREE.Group();
+    const count = endIdx - startIdx + 1;
+    const halfW = ROAD_WIDTH * 0.5;
+    const shoulderW = halfW + SHOULDER_WIDTH;
+
+    // 4 vertices per cross-section: [leftShoulder, leftEdge, rightEdge, rightShoulder]
+    const positions = new Float32Array(count * 4 * 3);
+    const normals = new Float32Array(count * 4 * 3);
+    const colors = new Float32Array(count * 4 * 3);
+    const indices = [];
+
+    const dashPositions = [];
+    const dashIndices = [];
+    const edgePositions = [];
+    const edgeIndices = [];
+
+    let dashVertOffset = 0;
+    let edgeVertOffset = 0;
+
+    for (let i = 0; i < count; i++) {
+      const samp = this.samples[startIdx + i];
+      const rx = samp.rx;
+      const rz = samp.rz;
+      const bankY = Math.sin(samp.bank) * halfW;
+
+      // Subtle asphalt color variation
+      const shade = 0.21 + (Math.sin(samp.s * 0.07) * 0.012);
+      const shoulderShadeR = 0.36;
+      const shoulderShadeG = 0.33;
+      const shoulderShadeB = 0.27;
+
+      const pts = [
+        { d: -shoulderW, dy: -0.26 - bankY, r: shoulderShadeR, g: shoulderShadeG, b: shoulderShadeB },
+        { d: -halfW, dy: 0.05 - bankY, r: shade * 0.9, g: shade * 0.92, b: shade * 0.96 },
+        { d: halfW, dy: 0.05 + bankY, r: shade * 0.9, g: shade * 0.92, b: shade * 0.96 },
+        { d: shoulderW, dy: -0.26 + bankY, r: shoulderShadeR, g: shoulderShadeG, b: shoulderShadeB }
+      ];
+
+      for (let j = 0; j < 4; j++) {
+        const vIdx = (i * 4 + j) * 3;
+        positions[vIdx] = samp.x + rx * pts[j].d;
+        positions[vIdx + 1] = samp.y + pts[j].dy;
+        positions[vIdx + 2] = samp.z + rz * pts[j].d;
+
+        normals[vIdx] = 0;
+        normals[vIdx + 1] = 1;
+        normals[vIdx + 2] = 0;
+
+        colors[vIdx] = pts[j].r;
+        colors[vIdx + 1] = pts[j].g;
+        colors[vIdx + 2] = pts[j].b;
+      }
+
+      if (i < count - 1) {
+        const a0 = i * 4;
+        const b0 = (i + 1) * 4;
+        for (let quad = 0; quad < 3; quad++) {
+          const v0 = a0 + quad;
+          const v1 = a0 + quad + 1;
+          const v2 = b0 + quad;
+          const v3 = b0 + quad + 1;
+          indices.push(v0, v1, v2, v1, v3, v2);
+        }
+
+        const nextSamp = this.samples[startIdx + i + 1];
+
+        // Edge yellow/cream lines (continuous)
+        const edgeOffset = halfW - 0.32;
+        const lineHalfW = 0.08;
+        for (const side of [-1, 1]) {
+          const d0 = side * edgeOffset;
+          const y0 = samp.y + 0.065 + side * bankY;
+          const y1 = nextSamp.y + 0.065 + side * Math.sin(nextSamp.bank) * halfW;
+
+          edgePositions.push(
+            samp.x + rx * (d0 - lineHalfW), y0, samp.z + rz * (d0 - lineHalfW),
+            samp.x + rx * (d0 + lineHalfW), y0, samp.z + rz * (d0 + lineHalfW),
+            nextSamp.x + nextSamp.rx * (d0 - lineHalfW), y1, nextSamp.z + nextSamp.rz * (d0 - lineHalfW),
+            nextSamp.x + nextSamp.rx * (d0 + lineHalfW), y1, nextSamp.z + nextSamp.rz * (d0 + lineHalfW)
+          );
+          edgeIndices.push(
+            edgeVertOffset, edgeVertOffset + 1, edgeVertOffset + 2,
+            edgeVertOffset + 1, edgeVertOffset + 3, edgeVertOffset + 2
+          );
+          edgeVertOffset += 4;
+        }
+
+        // Dashed center line (every other segment)
+        if ((startIdx + i) % 2 === 0) {
+          const cw = 0.1;
+          const y0 = samp.y + 0.07;
+          const y1 = nextSamp.y + 0.07;
+          dashPositions.push(
+            samp.x - rx * cw, y0, samp.z - rz * cw,
+            samp.x + rx * cw, y0, samp.z + rz * cw,
+            nextSamp.x - nextSamp.rx * cw, y1, nextSamp.z - nextSamp.rz * cw,
+            nextSamp.x + nextSamp.rx * cw, y1, nextSamp.z + nextSamp.rz * cw
+          );
+          dashIndices.push(
+            dashVertOffset, dashVertOffset + 1, dashVertOffset + 2,
+            dashVertOffset + 1, dashVertOffset + 3, dashVertOffset + 2
+          );
+          dashVertOffset += 4;
+        }
+      }
+    }
+
+    const roadGeo = new THREE.BufferGeometry();
+    roadGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    roadGeo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+    roadGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    roadGeo.setIndex(indices);
+    roadGeo.computeVertexNormals();
+    const roadMesh = new THREE.Mesh(roadGeo, this.asphaltMat);
+    roadMesh.receiveShadow = true;
+    group.add(roadMesh);
+
+    if (dashPositions.length > 0) {
+      const dashGeo = new THREE.BufferGeometry();
+      dashGeo.setAttribute('position', new THREE.Float32BufferAttribute(dashPositions, 3));
+      dashGeo.setIndex(dashIndices);
+      const dashMesh = new THREE.Mesh(dashGeo, this.markingMat);
+      group.add(dashMesh);
+    }
+
+    if (edgePositions.length > 0) {
+      const edgeGeo = new THREE.BufferGeometry();
+      edgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(edgePositions, 3));
+      edgeGeo.setIndex(edgeIndices);
+      const edgeMesh = new THREE.Mesh(edgeGeo, this.edgeLineMat);
+      group.add(edgeMesh);
+    }
+
+    group.userData.endS = this.samples[endIdx].s;
+    this.scene.add(group);
+    this.builtChunks.set(chunkIdx, group);
+  }
+
+  getNearestRoadInfo(x, z) {
+    const cx = Math.floor(x / this.cellSize);
+    const cz = Math.floor(z / this.cellSize);
+
+    let bestDistSq = Infinity;
+    let bestSample = null;
+
+    for (let ox = -1; ox <= 1; ox++) {
+      for (let oz = -1; oz <= 1; oz++) {
+        const list = this.grid.get(`${cx + ox},${cz + oz}`);
+        if (!list) continue;
+        for (let i = 0; i < list.length; i++) {
+          const s = list[i];
+          const dx = x - s.x;
+          const dz = z - s.z;
+          const dSq = dx * dx + dz * dz;
+          if (dSq < bestDistSq) {
+            bestDistSq = dSq;
+            bestSample = s;
+          }
+        }
+      }
+    }
+
+    if (!bestSample) {
+      return { dist: 999, sample: null, roadY: 0, s: 0, lateral: 0 };
+    }
+
+    // Refine along the segment [bestSample, nextSample] for exact continuous projection
+    const idx = bestSample.index;
+    const next = this.samples[Math.min(this.samples.length - 1, idx + 1)];
+    const prev = this.samples[Math.max(0, idx - 1)];
+
+    // Choose segment that best brackets (x, z)
+    let a = bestSample;
+    let b = next;
+    const dotNext = (x - bestSample.x) * bestSample.tx + (z - bestSample.z) * bestSample.tz;
+    if (dotNext < 0 && prev !== bestSample) {
+      a = prev;
+      b = bestSample;
+    }
+
+    const abx = b.x - a.x;
+    const abz = b.z - a.z;
+    const abLenSq = abx * abx + abz * abz || 1;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * abx + (z - a.z) * abz) / abLenSq));
+
+    const px = a.x + abx * t;
+    const pz = a.z + abz * t;
+    const py = a.y + (b.y - a.y) * t;
+    const ps = a.s + (b.s - a.s) * t;
+    const pBank = a.bank + (b.bank - a.bank) * t;
+
+    const dx = x - px;
+    const dz = z - pz;
+    const dist = Math.sqrt(dx * dx + dz * dz);
+    const lateral = dx * a.rx + dz * a.rz;
+
+    return {
+      dist,
+      lateral,
+      roadY: py + Math.sin(pBank) * Math.max(-ROAD_WIDTH * 0.5, Math.min(ROAD_WIDTH * 0.5, lateral)),
+      s: ps,
+      sample: a
+    };
+  }
+
+  getTerrainHeight(x, z) {
+    const base = this.worldNoise.getBaseHeight(x, z);
+    const info = this.getNearestRoadInfo(x, z);
+    if (!info.sample || info.dist >= BLEND_RADIUS) {
+      return base;
+    }
+
+    const halfRoad = ROAD_WIDTH * 0.5;
+    if (info.dist <= halfRoad) {
+      // Slightly below asphalt to avoid any z-fighting
+      return info.roadY - 0.06;
+    }
+
+    // Smooth cubic blend from road shoulder to natural terrain
+    const blend = smoothstep(halfRoad, BLEND_RADIUS, info.dist);
+    return info.roadY * (1 - blend) + base * blend - (1 - blend) * 0.08;
+  }
+
+  getSampleAtDistance(targetS) {
+    // Binary search on monotonic samples.s
+    let lo = 0;
+    let hi = this.samples.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this.samples[mid].s < targetS) lo = mid + 1;
+      else hi = mid;
+    }
+    return this.samples[lo] || this.samples[0];
+  }
+}
