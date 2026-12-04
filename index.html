@@ -1,180 +1,203 @@
 <!DOCTYPE html>
 <html lang="de">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>GreenThumbGames</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <style>
-        body { font-family: 'Inter', sans-serif; }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>GreenThumbGames</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    /* gleiche Grundfarben wie in den Spielen */
+    :root { --bg: #0f1d17; --panel: #17291f; --line: #2a4435; --text: #eaf2ec; --muted: #9bb3a4; --green: #6ee7b7; }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background: radial-gradient(circle at 50% -10%, #1d3a2b 0%, var(--bg) 60%) var(--bg);
+      color: var(--text);
+      min-height: 100vh; display: flex; flex-direction: column;
+    }
+    ::selection { background: #a7f3d0; color: #064e3b; }
+    .wrap { width: 100%; max-width: 1280px; margin: 0 auto; padding-left: clamp(16px, 3vw, 32px); padding-right: clamp(16px, 3vw, 32px); }
+
+    header { border-bottom: 1px solid var(--line); background: linear-gradient(100deg, rgba(6, 78, 59, .55), rgba(19, 78, 74, .25)); }
+    header .wrap { display: flex; align-items: center; gap: 16px; padding-top: clamp(28px, 5vw, 48px); padding-bottom: clamp(28px, 5vw, 48px); }
+    .logo { padding: 16px; border-radius: 16px; background: rgba(4, 120, 87, .45); border: 1px solid rgba(16, 185, 129, .3); color: var(--green); font-size: clamp(28px, 4vw, 36px); line-height: 1; }
+    h1 { font-size: clamp(28px, 6vw, 48px); font-weight: 800; letter-spacing: -.025em; line-height: 1.1; }
+    h1 span { color: var(--green); }
+    header p { margin-top: 8px; color: var(--muted); }
+
+    main { flex: 1; padding-top: clamp(32px, 5vw, 56px); padding-bottom: clamp(32px, 5vw, 56px); }
+    h2 { font-size: 24px; padding-bottom: 16px; margin-bottom: 24px; border-bottom: 1px solid var(--line); }
+    .grid { display: grid; gap: clamp(20px, 3vw, 32px); grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+
+    /* ---------- Spielekarten: Farben kommen aus --c1, --c2 und --accent ---------- */
+    .card {
+      display: flex; flex-direction: column; overflow: hidden; text-decoration: none; color: inherit;
+      border-radius: 24px; background: var(--panel);
+      background: color-mix(in srgb, var(--c2) 38%, var(--panel));
+      border: 1px solid var(--line);
+      border-color: color-mix(in srgb, var(--accent) 22%, transparent);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, .25);
+      transition: transform .3s, box-shadow .3s, border-color .3s;
+    }
+    .card:hover, .card:focus-visible {
+      transform: translateY(-4px); border-color: var(--accent);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, .45);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, .4), 0 8px 32px color-mix(in srgb, var(--c1) 40%, transparent);
+    }
+    .card:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+    .cover {
+      position: relative; height: 176px; padding: 24px; overflow: hidden;
+      display: flex; flex-direction: column; justify-content: space-between;
+      background: linear-gradient(135deg, var(--c1), var(--c2));
+    }
+    .art { position: absolute; inset: 0; width: 100%; height: 100%; transition: transform .5s; transform-origin: 75% 50%; }
+    /* Verlauf von links, damit der Titel immer lesbar bleibt */
+    .cover::after { content: ''; position: absolute; inset: 0; background: linear-gradient(80deg, var(--c2) 8%, transparent 68%); opacity: .85; }
+    .bubble { position: absolute; right: -32px; bottom: -32px; width: 128px; height: 128px; border-radius: 50%; background: rgba(255, 255, 255, .07); z-index: 1; transition: transform .5s; }
+    .card:hover .bubble, .card:focus-visible .bubble { transform: scale(1.25); }
+    .card:hover .art, .card:focus-visible .art { transform: scale(1.07); }
+
+    .row { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; }
+    .badge { padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; background: rgba(0, 0, 0, .4); border: 1px solid rgba(255, 255, 255, .12); }
+    .icon { width: 36px; height: 36px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .35); transition: background .3s, color .3s; }
+    .card:hover .icon, .card:focus-visible .icon { background: var(--accent); color: var(--bg); }
+    h3 { position: relative; z-index: 2; font-size: 24px; font-weight: 700; color: #fff; text-shadow: 0 2px 10px rgba(0, 0, 0, .65); transition: color .3s; }
+    .card:hover h3, .card:focus-visible h3 { color: var(--accent); }
+    .card p { padding: 24px; font-size: 14px; line-height: 1.65; color: #c3d3c9; }
+
+    footer { border-top: 1px solid var(--line); background: #0a140f; }
+    footer .wrap { display: flex; align-items: center; gap: 8px; padding-top: 32px; padding-bottom: 32px; font-size: 14px; font-weight: 600; color: var(--muted); }
+    footer i { color: #10b981; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .card, .art, .bubble { transition: none; }
+      .card:hover, .card:hover .art, .card:hover .bubble { transform: none; }
+    }
+  </style>
 </head>
-<body class="bg-stone-50 text-stone-800 min-h-screen flex flex-col selection:bg-emerald-200 selection:text-emerald-900">
+<body>
+  <header>
+    <div class="wrap">
+      <div class="logo"><i class="fa-solid fa-seedling"></i></div>
+      <div>
+        <h1>GreenThumb<span>Games</span></h1>
+        <p>Brettspiele zum Online-Spielen mit Freunden.</p>
+      </div>
+    </div>
+  </header>
 
-    <header class="bg-gradient-to-r from-emerald-900 via-emerald-800 to-teal-900 text-white shadow-lg">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-            <div class="flex items-center gap-4 text-center md:text-left">
-                <div class="bg-emerald-700/60 p-4 rounded-2xl border border-emerald-500/30 shadow-inner">
-                    <i class="fa-solid fa-seedling text-3xl sm:text-4xl text-emerald-300"></i>
-                </div>
-                <div>
-                    <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-white">
-                        GreenThumb<span class="text-emerald-300">Games</span>
-                    </h1>
-                    <p class="mt-2 text-emerald-100/90 text-sm sm:text-base max-w-xl">
-                        Brettspiele zum Online-Spielen mit Freunden.
-                    </p>
-                </div>
-            </div>
+  <main class="wrap">
+    <h2>Spiele</h2>
+    <div class="grid">
+      <!-- Chess vs Checkers -->
+      <a class="card" href="ChessVSCheckers/index.html" style="--c1:#a93a47; --c2:#3f141c; --accent:#ff8a80">
+        <div class="cover">
+          <svg class="art" viewBox="0 0 400 176" preserveAspectRatio="xMaxYMid slice" aria-hidden="true" focusable="false"><g transform="rotate(-10 300 90)"><rect x="200" y="-6" width="32" height="32" rx="0" fill="#fff" opacity="0.09"/><rect x="264" y="-6" width="32" height="32" rx="0" fill="#fff" opacity="0.09"/><rect x="328" y="-6" width="32" height="32" rx="0" fill="#fff" opacity="0.09"/><rect x="392" y="-6" width="32" height="32" rx="0" fill="#fff" opacity="0.09"/><rect x="232" y="26" width="32" height="32" rx="0" fill="#fff" opacity="0.09"/><rect x="296" y="26" width="32" height="32" rx="0" fill="#fff" opacity="0.09"/><rect x="360" y="26" width="32" height="32" rx="0" fill="#fff" opacity="0.09"/><rect x="200" y="58" width="32" height="32" rx="0" fill="#fff" opacity="0.09"/><rect x="264" y="58" width="32" height="32" rx="0" fill="#fff" opacity="0.09"/><rect x="328" y="58" width="32" height="32" rx="0" fill="#fff" opacity="0.09"/><rect x="392" y="58" width="32" height="32" rx="0" fill="#fff" opacity="0.09"/><rect x="232" y="90" width="32" height="32" rx="0" fill="#fff" opacity="0.09"/><rect x="296" y="90" width="32" height="32" rx="0" fill="#fff" opacity="0.09"/><rect x="360" y="90" width="32" height="32" rx="0" fill="#fff" opacity="0.09"/><rect x="200" y="122" width="32" height="32" rx="0" fill="#fff" opacity="0.09"/><rect x="264" y="122" width="32" height="32" rx="0" fill="#fff" opacity="0.09"/><rect x="328" y="122" width="32" height="32" rx="0" fill="#fff" opacity="0.09"/><rect x="392" y="122" width="32" height="32" rx="0" fill="#fff" opacity="0.09"/><rect x="232" y="154" width="32" height="32" rx="0" fill="#fff" opacity="0.09"/><rect x="296" y="154" width="32" height="32" rx="0" fill="#fff" opacity="0.09"/><rect x="360" y="154" width="32" height="32" rx="0" fill="#fff" opacity="0.09"/></g><g transform="translate(-53 -19)"><g transform="translate(250 54) scale(1.15)"><path d="M0 62 H46 V52 H41 C41 38 47 33 45 20 C43 7 32 1 21 2 L18 -6 L13 4 C7 9 2 18 -3 27 L3 35 L12 30 L20 28 C17 37 8 40 7 52 H0 Z" fill="#fbeee6" opacity="0.92"/><circle cx="15" cy="15" r="2.4" fill="#8f2f3a" opacity="1"/></g><ellipse cx="340" cy="119" rx="23" ry="15" fill="#3d0d14" opacity=".55"/><ellipse cx="340" cy="112" rx="23" ry="15" fill="#ff7a6e"/><ellipse cx="340" cy="112" rx="13" ry="8" fill="none" stroke="#ffd2cb" stroke-width="2"/><ellipse cx="362" cy="73" rx="23" ry="15" fill="#3d0d14" opacity=".55"/><ellipse cx="362" cy="66" rx="23" ry="15" fill="#ff7a6e"/><ellipse cx="362" cy="66" rx="13" ry="8" fill="none" stroke="#ffd2cb" stroke-width="2"/></g></svg>
+          <div class="bubble"></div>
+          <div class="row">
+            <span class="badge">Online &middot; 2 Spieler</span>
+            <span class="icon"><i class="fa-solid fa-chess-knight"></i></span>
+          </div>
+          <h3>Chess vs Checkers</h3>
         </div>
-    </header>
+        <p>Schach gegen Dame auf einem Brett. Checkers hat einen Ring um das Schachbrett, den nur es betreten darf. Spiele mit einem Freund über einen Code.</p>
+      </a>
 
-    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
-        <h2 class="text-xl sm:text-2xl font-bold text-stone-800 mb-6 pb-4 border-b border-stone-200">Spiele</h2>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
-            <a href="ChessVSCheckers/index.html"
-               class="group bg-white rounded-3xl border border-stone-200/80 shadow-sm hover:shadow-xl hover:border-emerald-400/70 transition-all duration-300 overflow-hidden flex flex-col focus:outline-none focus:ring-4 focus:ring-emerald-300">
-                <div class="h-44 bg-gradient-to-br from-emerald-800 to-teal-900 p-6 flex flex-col justify-between relative overflow-hidden">
-                    <div class="w-32 h-32 rounded-full bg-white/5 absolute -right-8 -bottom-8 group-hover:scale-125 transition-transform duration-500"></div>
-                    <div class="flex items-center justify-between z-10">
-                        <span class="px-3 py-1 rounded-full text-xs font-semibold bg-black/25 text-emerald-100 border border-white/10">Online &middot; 2 Spieler</span>
-                        <span class="w-9 h-9 rounded-xl bg-white/15 text-white flex items-center justify-center group-hover:bg-emerald-400 group-hover:text-emerald-950 transition-colors">
-                            <i class="fa-solid fa-chess-knight"></i>
-                        </span>
-                    </div>
-                    <h3 class="text-2xl font-bold text-white z-10 group-hover:text-emerald-200 transition-colors">Chess vs Checkers</h3>
-                </div>
-                <div class="p-6">
-                    <p class="text-stone-600 text-sm leading-relaxed">
-                        Schach gegen Dame auf einem Brett. Checkers hat einen Ring um das Schachbrett, den nur es betreten darf. Spiele mit einem Freund über einen Code.
-                    </p>
-                </div>
-            </a>
-
-            <a href="UltimateTTT/index.html"
-               class="group bg-white rounded-3xl border border-stone-200/80 shadow-sm hover:shadow-xl hover:border-emerald-400/70 transition-all duration-300 overflow-hidden flex flex-col focus:outline-none focus:ring-4 focus:ring-emerald-300">
-                <div class="h-44 bg-gradient-to-br from-teal-800 to-emerald-900 p-6 flex flex-col justify-between relative overflow-hidden">
-                    <div class="w-32 h-32 rounded-full bg-white/5 absolute -right-8 -bottom-8 group-hover:scale-125 transition-transform duration-500"></div>
-                    <div class="flex items-center justify-between z-10">
-                        <span class="px-3 py-1 rounded-full text-xs font-semibold bg-black/25 text-emerald-100 border border-white/10">Online &middot; 2 Spieler</span>
-                        <span class="w-9 h-9 rounded-xl bg-white/15 text-white flex items-center justify-center group-hover:bg-emerald-400 group-hover:text-emerald-950 transition-colors">
-                            <i class="fa-solid fa-hashtag"></i>
-                        </span>
-                    </div>
-                    <h3 class="text-2xl font-bold text-white z-10 group-hover:text-emerald-200 transition-colors">Ultimate Tic Tac Toe</h3>
-                </div>
-                <div class="p-6">
-                    <p class="text-stone-600 text-sm leading-relaxed">
-                        Neun Tic-Tac-Toe-Felder in einem großen Feld. Dein Zug bestimmt, wo dein Gegner als Nächstes spielen muss. Spiele mit einem Freund über einen Code.
-                    </p>
-                </div>
-            </a>
-
-            <a href="Battleship/index.html"
-               class="group bg-white rounded-3xl border border-stone-200/80 shadow-sm hover:shadow-xl hover:border-emerald-400/70 transition-all duration-300 overflow-hidden flex flex-col focus:outline-none focus:ring-4 focus:ring-emerald-300">
-                <div class="h-44 bg-gradient-to-br from-emerald-800 to-teal-900 p-6 flex flex-col justify-between relative overflow-hidden">
-                    <div class="w-32 h-32 rounded-full bg-white/5 absolute -right-8 -bottom-8 group-hover:scale-125 transition-transform duration-500"></div>
-                    <div class="flex items-center justify-between z-10">
-                        <span class="px-3 py-1 rounded-full text-xs font-semibold bg-black/25 text-emerald-100 border border-white/10">Online &middot; 2 Spieler</span>
-                        <span class="w-9 h-9 rounded-xl bg-white/15 text-white flex items-center justify-center group-hover:bg-emerald-400 group-hover:text-emerald-950 transition-colors">
-                            <i class="fa-solid fa-ship"></i>
-                        </span>
-                    </div>
-                    <h3 class="text-2xl font-bold text-white z-10 group-hover:text-emerald-200 transition-colors">Schiffe versenken</h3>
-                </div>
-                <div class="p-6">
-                    <p class="text-stone-600 text-sm leading-relaxed">
-                        Battleship auf zwei 10&times;10-Feldern. Stell deine Flotte auf und versenke die deines Gegners.
-                    </p>
-                </div>
-            </a>
-
-            <a href="DotsAndBoxes/index.html"
-               class="group bg-white rounded-3xl border border-stone-200/80 shadow-sm hover:shadow-xl hover:border-emerald-400/70 transition-all duration-300 overflow-hidden flex flex-col focus:outline-none focus:ring-4 focus:ring-emerald-300">
-                <div class="h-44 bg-gradient-to-br from-teal-800 to-emerald-900 p-6 flex flex-col justify-between relative overflow-hidden">
-                    <div class="w-32 h-32 rounded-full bg-white/5 absolute -right-8 -bottom-8 group-hover:scale-125 transition-transform duration-500"></div>
-                    <div class="flex items-center justify-between z-10">
-                        <span class="px-3 py-1 rounded-full text-xs font-semibold bg-black/25 text-emerald-100 border border-white/10">Online &middot; 2–4 Spieler</span>
-                        <span class="w-9 h-9 rounded-xl bg-white/15 text-white flex items-center justify-center group-hover:bg-emerald-400 group-hover:text-emerald-950 transition-colors">
-                            <i class="fa-solid fa-border-all"></i>
-                        </span>
-                    </div>
-                    <h3 class="text-2xl font-bold text-white z-10 group-hover:text-emerald-200 transition-colors">Käsekästchen</h3>
-                </div>
-                <div class="p-6">
-                    <p class="text-stone-600 text-sm leading-relaxed">
-                        Dots and Boxes: Zieht Striche zwischen den Punkten und sichert euch die meisten Kästchen.
-                    </p>
-                </div>
-            </a>
-
-            <a href="Ubongo/index.html"
-               class="group bg-white rounded-3xl border border-stone-200/80 shadow-sm hover:shadow-xl hover:border-emerald-400/70 transition-all duration-300 overflow-hidden flex flex-col focus:outline-none focus:ring-4 focus:ring-emerald-300">
-                <div class="h-44 bg-gradient-to-br from-emerald-800 to-teal-900 p-6 flex flex-col justify-between relative overflow-hidden">
-                    <div class="w-32 h-32 rounded-full bg-white/5 absolute -right-8 -bottom-8 group-hover:scale-125 transition-transform duration-500"></div>
-                    <div class="flex items-center justify-between z-10">
-                        <span class="px-3 py-1 rounded-full text-xs font-semibold bg-black/25 text-emerald-100 border border-white/10">Online &middot; 1–4 Spieler</span>
-                        <span class="w-9 h-9 rounded-xl bg-white/15 text-white flex items-center justify-center group-hover:bg-emerald-400 group-hover:text-emerald-950 transition-colors">
-                            <i class="fa-solid fa-puzzle-piece"></i>
-                        </span>
-                    </div>
-                    <h3 class="text-2xl font-bold text-white z-10 group-hover:text-emerald-200 transition-colors">Ubongo</h3>
-                </div>
-                <div class="p-6">
-                    <p class="text-stone-600 text-sm leading-relaxed">
-                        Puzzle gegen die Uhr: Fülle die Figur mit deinen Teilen. Drei Schwierigkeiten, Rundenzahl frei wählbar.
-                    </p>
-                </div>
-            </a>
-
-            <a href="3ManChess/index.html"
-               class="group bg-white rounded-3xl border border-stone-200/80 shadow-sm hover:shadow-xl hover:border-emerald-400/70 transition-all duration-300 overflow-hidden flex flex-col focus:outline-none focus:ring-4 focus:ring-emerald-300">
-                <div class="h-44 bg-gradient-to-br from-emerald-900 to-stone-900 p-6 flex flex-col justify-between relative overflow-hidden">
-                    <div class="w-32 h-32 rounded-full bg-white/5 absolute -right-8 -bottom-8 group-hover:scale-125 transition-transform duration-500"></div>
-                    <div class="flex items-center justify-between z-10">
-                        <span class="px-3 py-1 rounded-full text-xs font-semibold bg-black/25 text-emerald-100 border border-white/10">Online &middot; 3 Spieler</span>
-                        <span class="w-9 h-9 rounded-xl bg-white/15 text-white flex items-center justify-center group-hover:bg-emerald-400 group-hover:text-emerald-950 transition-colors">
-                            <i class="fa-solid fa-chess-king"></i>
-                        </span>
-                    </div>
-                    <h3 class="text-2xl font-bold text-white z-10 group-hover:text-emerald-200 transition-colors">3-Man Chess</h3>
-                </div>
-                <div class="p-6">
-                    <p class="text-stone-600 text-sm leading-relaxed">
-                        Schach zu dritt auf einem runden 24-Felder-Brett mit Gräben, Bächen und offenem Zentrum. Spiele online zu dritt über einen Code.
-                    </p>
-                </div>
-            </a>
-
-            <a href="SlowRoads/index.html"
-               class="group bg-white rounded-3xl border border-stone-200/80 shadow-sm hover:shadow-xl hover:border-emerald-400/70 transition-all duration-300 overflow-hidden flex flex-col focus:outline-none focus:ring-4 focus:ring-emerald-300">
-                <div class="h-44 bg-gradient-to-br from-amber-700 via-emerald-800 to-teal-900 p-6 flex flex-col justify-between relative overflow-hidden">
-                    <div class="w-32 h-32 rounded-full bg-white/5 absolute -right-8 -bottom-8 group-hover:scale-125 transition-transform duration-500"></div>
-                    <div class="flex items-center justify-between z-10">
-                        <span class="px-3 py-1 rounded-full text-xs font-semibold bg-black/25 text-emerald-100 border border-white/10">Online &middot; 1–4 Spieler</span>
-                        <span class="w-9 h-9 rounded-xl bg-white/15 text-white flex items-center justify-center group-hover:bg-emerald-400 group-hover:text-emerald-950 transition-colors">
-                            <i class="fa-solid fa-car-side"></i>
-                        </span>
-                    </div>
-                    <h3 class="text-2xl font-bold text-white z-10 group-hover:text-emerald-200 transition-colors">SlowRoads</h3>
-                </div>
-                <div class="p-6">
-                    <p class="text-stone-600 text-sm leading-relaxed">
-                        Entspanntes Fahren auf endlosen prozeduralen Straßen durch Hügel und Wälder. Solo oder mit bis zu 4 Freunden über einen Raum-Code.
-                    </p>
-                </div>
-            </a>
+      <!-- Ultimate Tic Tac Toe -->
+      <a class="card" href="UltimateTTT/index.html" style="--c1:#6b4bb5; --c2:#241743; --accent:#bfa4ff">
+        <div class="cover">
+          <svg class="art" viewBox="0 0 400 176" preserveAspectRatio="xMaxYMid slice" aria-hidden="true" focusable="false"><g transform="translate(46.6 -1.2) scale(.76)"><path d="M282.0 20 V158 M236 66.0 H374" fill="none" opacity="0.6" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M328.0 20 V158 M236 112.0 H374" fill="none" opacity="0.6" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M253.33333333333334 26 V60 M242 37.333333333333336 H276" fill="none" opacity="0.28" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M264.6666666666667 26 V60 M242 48.66666666666667 H276" fill="none" opacity="0.28" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M299.3333333333333 26 V60 M288 37.333333333333336 H322" fill="none" opacity="0.28" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M310.6666666666667 26 V60 M288 48.66666666666667 H322" fill="none" opacity="0.28" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M345.3333333333333 26 V60 M334 37.333333333333336 H368" fill="none" opacity="0.28" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M356.6666666666667 26 V60 M334 48.66666666666667 H368" fill="none" opacity="0.28" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M253.33333333333334 72 V106 M242 83.33333333333333 H276" fill="none" opacity="0.28" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M264.6666666666667 72 V106 M242 94.66666666666667 H276" fill="none" opacity="0.28" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M299.3333333333333 72 V106 M288 83.33333333333333 H322" fill="none" opacity="0.28" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M310.6666666666667 72 V106 M288 94.66666666666667 H322" fill="none" opacity="0.28" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M345.3333333333333 72 V106 M334 83.33333333333333 H368" fill="none" opacity="0.28" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M356.6666666666667 72 V106 M334 94.66666666666667 H368" fill="none" opacity="0.28" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M253.33333333333334 118 V152 M242 129.33333333333334 H276" fill="none" opacity="0.28" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M264.6666666666667 118 V152 M242 140.66666666666666 H276" fill="none" opacity="0.28" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M299.3333333333333 118 V152 M288 129.33333333333334 H322" fill="none" opacity="0.28" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M310.6666666666667 118 V152 M288 140.66666666666666 H322" fill="none" opacity="0.28" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M345.3333333333333 118 V152 M334 129.33333333333334 H368" fill="none" opacity="0.28" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M356.6666666666667 118 V152 M334 140.66666666666666 H368" fill="none" opacity="0.28" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M249 33 l20 20 M269 33 l-20 20" fill="none" opacity="1" stroke="#ffb4a6" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="305" cy="89" r="11" fill="none" opacity="1" stroke="#9fe6f5" stroke-width="5"/><path d="M341 125 l20 20 M361 125 l-20 20" fill="none" opacity="1" stroke="#ffb4a6" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="351" cy="43" r="11" fill="none" opacity="1" stroke="#9fe6f5" stroke-width="5"/><path d="M249 79 l20 20 M269 79 l-20 20" fill="none" opacity="0.55" stroke="#ffb4a6" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="305" cy="135" r="11" fill="none" opacity="0.55" stroke="#9fe6f5" stroke-width="5"/></g></svg>
+          <div class="bubble"></div>
+          <div class="row">
+            <span class="badge">Online &middot; 2 Spieler</span>
+            <span class="icon"><i class="fa-solid fa-hashtag"></i></span>
+          </div>
+          <h3>Ultimate Tic Tac Toe</h3>
         </div>
-    </main>
+        <p>Neun Tic-Tac-Toe-Felder in einem großen Feld. Dein Zug bestimmt, wo dein Gegner als Nächstes spielen muss. Spiele mit einem Freund über einen Code.</p>
+      </a>
 
-    <footer class="bg-stone-900 text-stone-400 py-8 mt-auto border-t border-stone-800">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center gap-2 text-sm text-stone-300 font-semibold">
-            <i class="fa-solid fa-leaf text-emerald-500"></i>
-            <span>GreenThumbGames &copy; 2026</span>
+      <!-- Schiffe versenken -->
+      <a class="card" href="Battleship/index.html" style="--c1:#2275a8; --c2:#0b2a45; --accent:#6fcbff">
+        <div class="cover">
+          <svg class="art" viewBox="0 0 400 176" preserveAspectRatio="xMaxYMid slice" aria-hidden="true" focusable="false"><g transform="translate(-44 -24)"><circle cx="318" cy="64" r="26" fill="none" opacity="0.4" stroke="#bfe9ff" stroke-width="1.5"/><circle cx="318" cy="64" r="52" fill="none" opacity="0.26" stroke="#bfe9ff" stroke-width="1.5"/><circle cx="318" cy="64" r="80" fill="none" opacity="0.17" stroke="#bfe9ff" stroke-width="1.5"/><circle cx="318" cy="64" r="110" fill="none" opacity="0.1" stroke="#bfe9ff" stroke-width="1.5"/><path d="M318 64 L398 20 A92 92 0 0 1 408 70 Z" fill="#bfe9ff" opacity="0.14"/><circle cx="356" cy="40" r="4" fill="#ffd76a" opacity="1"/><circle cx="280" cy="36" r="3" fill="#ffd76a" opacity="0.7"/><path d="M232 118 H372 L354 142 H252 Z" fill="#e8f6ff" opacity="0.95"/><rect x="268" y="100" width="62" height="18" rx="2" fill="#e8f6ff" opacity="0.95"/><rect x="284" y="84" width="26" height="16" rx="2" fill="#e8f6ff" opacity="0.95"/><rect x="295" y="64" width="4" height="20" rx="0" fill="#e8f6ff" opacity="1"/><rect x="336" y="108" width="20" height="10" rx="2" fill="#e8f6ff" opacity="0.95"/><path d="M356 112 l20 -6" fill="none" opacity="1" stroke="#e8f6ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="270" cy="128" r="3" fill="#1d5f8a" opacity="1"/><circle cx="292" cy="128" r="3" fill="#1d5f8a" opacity="1"/><circle cx="314" cy="128" r="3" fill="#1d5f8a" opacity="1"/><circle cx="336" cy="128" r="3" fill="#1d5f8a" opacity="1"/><path d="M170 148 q 15 -9 30 0 t 30 0 q 15 -9 30 0 t 30 0 q 15 -9 30 0 t 30 0 q 15 -9 30 0 t 30 0 " fill="none" opacity="0.5" stroke="#bfe9ff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M170 162 q 15 -9 30 0 t 30 0 q 15 -9 30 0 t 30 0 q 15 -9 30 0 t 30 0 q 15 -9 30 0 t 30 0 " fill="none" opacity="0.3" stroke="#bfe9ff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M170 174 q 15 -9 30 0 t 30 0 q 15 -9 30 0 t 30 0 q 15 -9 30 0 t 30 0 q 15 -9 30 0 t 30 0 " fill="none" opacity="0.18" stroke="#bfe9ff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></g></svg>
+          <div class="bubble"></div>
+          <div class="row">
+            <span class="badge">Online &middot; 2 Spieler</span>
+            <span class="icon"><i class="fa-solid fa-ship"></i></span>
+          </div>
+          <h3>Schiffe versenken</h3>
         </div>
-    </footer>
+        <p>Battleship auf zwei 10&times;10-Feldern. Stell deine Flotte auf und versenke die deines Gegners.</p>
+      </a>
+
+      <!-- Käsekästchen -->
+      <a class="card" href="DotsAndBoxes/index.html" style="--c1:#b04585; --c2:#42143a; --accent:#ff9fd4">
+        <div class="cover">
+          <svg class="art" viewBox="0 0 400 176" preserveAspectRatio="xMaxYMid slice" aria-hidden="true" focusable="false"><g transform="translate(47.6 1.9) scale(.74)"><rect x="242" y="28" width="34" height="34" rx="6" fill="#ffd1ea" opacity="0.45"/><rect x="284" y="70" width="34" height="34" rx="6" fill="#9fe6f5" opacity="0.45"/><rect x="242" y="70" width="34" height="34" rx="6" fill="#ffd1ea" opacity="0.45"/><path d="M238 24 h42" fill="none" opacity="0.85" stroke="#ffe3f2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M238 66 h42" fill="none" opacity="0.85" stroke="#ffe3f2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M238 108 h42" fill="none" opacity="0.85" stroke="#ffe3f2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M280 24 h42" fill="none" opacity="0.85" stroke="#ffe3f2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M280 66 h42" fill="none" opacity="0.85" stroke="#ffe3f2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M280 108 h42" fill="none" opacity="0.85" stroke="#ffe3f2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M322 66 h42" fill="none" opacity="0.85" stroke="#ffe3f2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M322 24 h42" fill="none" opacity="0.85" stroke="#ffe3f2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M322 150 h42" fill="none" opacity="0.85" stroke="#ffe3f2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M238 24 v42" fill="none" opacity="0.85" stroke="#ffe3f2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M238 66 v42" fill="none" opacity="0.85" stroke="#ffe3f2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M280 24 v42" fill="none" opacity="0.85" stroke="#ffe3f2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M280 66 v42" fill="none" opacity="0.85" stroke="#ffe3f2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M322 66 v42" fill="none" opacity="0.85" stroke="#ffe3f2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M364 24 v42" fill="none" opacity="0.85" stroke="#ffe3f2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M322 108 v42" fill="none" opacity="0.85" stroke="#ffe3f2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M364 108 v42" fill="none" opacity="0.85" stroke="#ffe3f2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="238" cy="24" r="5" fill="#fff" opacity="1"/><circle cx="280" cy="24" r="5" fill="#fff" opacity="1"/><circle cx="322" cy="24" r="5" fill="#fff" opacity="1"/><circle cx="364" cy="24" r="5" fill="#fff" opacity="1"/><circle cx="238" cy="66" r="5" fill="#fff" opacity="1"/><circle cx="280" cy="66" r="5" fill="#fff" opacity="1"/><circle cx="322" cy="66" r="5" fill="#fff" opacity="1"/><circle cx="364" cy="66" r="5" fill="#fff" opacity="1"/><circle cx="238" cy="108" r="5" fill="#fff" opacity="1"/><circle cx="280" cy="108" r="5" fill="#fff" opacity="1"/><circle cx="322" cy="108" r="5" fill="#fff" opacity="1"/><circle cx="364" cy="108" r="5" fill="#fff" opacity="1"/><circle cx="238" cy="150" r="5" fill="#fff" opacity="1"/><circle cx="280" cy="150" r="5" fill="#fff" opacity="1"/><circle cx="322" cy="150" r="5" fill="#fff" opacity="1"/><circle cx="364" cy="150" r="5" fill="#fff" opacity="1"/></g></svg>
+          <div class="bubble"></div>
+          <div class="row">
+            <span class="badge">Online &middot; 2–4 Spieler</span>
+            <span class="icon"><i class="fa-solid fa-border-all"></i></span>
+          </div>
+          <h3>Käsekästchen</h3>
+        </div>
+        <p>Dots and Boxes: Zieht Striche zwischen den Punkten und sichert euch die meisten Kästchen.</p>
+      </a>
+
+      <!-- Ubongo -->
+      <a class="card" href="Ubongo/index.html" style="--c1:#cf6a24; --c2:#4d220c; --accent:#ffad66">
+        <div class="cover">
+          <svg class="art" viewBox="0 0 400 176" preserveAspectRatio="xMaxYMid slice" aria-hidden="true" focusable="false"><g transform="translate(20 16) scale(.78)"><rect x="246" y="84" width="20" height="20" rx="4" fill="#fff" opacity="0.14"/><rect x="246" y="106" width="20" height="20" rx="4" fill="#fff" opacity="0.14"/><rect x="268" y="62" width="20" height="20" rx="4" fill="#fff" opacity="0.14"/><rect x="268" y="84" width="20" height="20" rx="4" fill="#fff" opacity="0.14"/><rect x="268" y="106" width="20" height="20" rx="4" fill="#fff" opacity="0.14"/><rect x="290" y="62" width="20" height="20" rx="4" fill="#fff" opacity="0.14"/><rect x="290" y="84" width="20" height="20" rx="4" fill="#fff" opacity="0.14"/><rect x="290" y="106" width="20" height="20" rx="4" fill="#fff" opacity="0.14"/><rect x="312" y="84" width="20" height="20" rx="4" fill="#fff" opacity="0.14"/><rect x="312" y="106" width="20" height="20" rx="4" fill="#fff" opacity="0.14"/><rect x="334" y="106" width="20" height="20" rx="4" fill="#fff" opacity="0.14"/><g transform="translate(246 84) rotate(0)" opacity="1"><rect x="0" y="0" width="20" height="20" rx="4" fill="#ffd166" opacity="1"/><rect x="0" y="22" width="20" height="20" rx="4" fill="#ffd166" opacity="1"/><rect x="22" y="22" width="20" height="20" rx="4" fill="#ffd166" opacity="1"/><rect x="22" y="0" width="20" height="20" rx="4" fill="#ffd166" opacity="1"/></g><g transform="translate(290 62) rotate(0)" opacity="0.95"><rect x="0" y="0" width="20" height="20" rx="4" fill="#6fd0ff" opacity="1"/><rect x="0" y="22" width="20" height="20" rx="4" fill="#6fd0ff" opacity="1"/><rect x="0" y="44" width="20" height="20" rx="4" fill="#6fd0ff" opacity="1"/><rect x="22" y="44" width="20" height="20" rx="4" fill="#6fd0ff" opacity="1"/></g><g transform="translate(352 22) rotate(24)" opacity="1"><rect x="0" y="0" width="20" height="20" rx="4" fill="#b6e36b" opacity="1"/><rect x="22" y="0" width="20" height="20" rx="4" fill="#b6e36b" opacity="1"/><rect x="44" y="0" width="20" height="20" rx="4" fill="#b6e36b" opacity="1"/><rect x="22" y="22" width="20" height="20" rx="4" fill="#b6e36b" opacity="1"/></g><g transform="translate(214 20) rotate(-18)" opacity="0.85"><rect x="0" y="0" width="20" height="20" rx="4" fill="#e2b3ff" opacity="1"/><rect x="22" y="0" width="20" height="20" rx="4" fill="#e2b3ff" opacity="1"/><rect x="22" y="22" width="20" height="20" rx="4" fill="#e2b3ff" opacity="1"/><rect x="44" y="22" width="20" height="20" rx="4" fill="#e2b3ff" opacity="1"/></g></g></svg>
+          <div class="bubble"></div>
+          <div class="row">
+            <span class="badge">Online &middot; 1–4 Spieler</span>
+            <span class="icon"><i class="fa-solid fa-puzzle-piece"></i></span>
+          </div>
+          <h3>Ubongo</h3>
+        </div>
+        <p>Puzzle gegen die Uhr: Fülle die Figur mit deinen Teilen. Drei Schwierigkeiten, Rundenzahl frei wählbar.</p>
+      </a>
+
+      <!-- 3-Man Chess -->
+      <a class="card" href="3ManChess/index.html" style="--c1:#97762f; --c2:#362a0e; --accent:#ebca6e">
+        <div class="cover">
+          <svg class="art" viewBox="0 0 400 176" preserveAspectRatio="xMaxYMid slice" aria-hidden="true" focusable="false"><g transform="translate(66 10) scale(.66)"><path d="M312.0 48.0 A40 40 0 0 1 322.4 49.4 L318.2 64.8 A24 24 0 0 0 312.0 64.0 Z" fill="#3b2a0c" opacity="0.45"/><path d="M322.4 49.4 A40 40 0 0 1 332.0 53.4 L324.0 67.2 A24 24 0 0 0 318.2 64.8 Z" fill="#fff3d1" opacity="0.55"/><path d="M332.0 53.4 A40 40 0 0 1 340.3 59.7 L329.0 71.0 A24 24 0 0 0 324.0 67.2 Z" fill="#3b2a0c" opacity="0.45"/><path d="M340.3 59.7 A40 40 0 0 1 346.6 68.0 L332.8 76.0 A24 24 0 0 0 329.0 71.0 Z" fill="#fff3d1" opacity="0.55"/><path d="M346.6 68.0 A40 40 0 0 1 350.6 77.6 L335.2 81.8 A24 24 0 0 0 332.8 76.0 Z" fill="#3b2a0c" opacity="0.45"/><path d="M350.6 77.6 A40 40 0 0 1 352.0 88.0 L336.0 88.0 A24 24 0 0 0 335.2 81.8 Z" fill="#fff3d1" opacity="0.55"/><path d="M352.0 88.0 A40 40 0 0 1 350.6 98.4 L335.2 94.2 A24 24 0 0 0 336.0 88.0 Z" fill="#3b2a0c" opacity="0.45"/><path d="M350.6 98.4 A40 40 0 0 1 346.6 108.0 L332.8 100.0 A24 24 0 0 0 335.2 94.2 Z" fill="#fff3d1" opacity="0.55"/><path d="M346.6 108.0 A40 40 0 0 1 340.3 116.3 L329.0 105.0 A24 24 0 0 0 332.8 100.0 Z" fill="#3b2a0c" opacity="0.45"/><path d="M340.3 116.3 A40 40 0 0 1 332.0 122.6 L324.0 108.8 A24 24 0 0 0 329.0 105.0 Z" fill="#fff3d1" opacity="0.55"/><path d="M332.0 122.6 A40 40 0 0 1 322.4 126.6 L318.2 111.2 A24 24 0 0 0 324.0 108.8 Z" fill="#3b2a0c" opacity="0.45"/><path d="M322.4 126.6 A40 40 0 0 1 312.0 128.0 L312.0 112.0 A24 24 0 0 0 318.2 111.2 Z" fill="#fff3d1" opacity="0.55"/><path d="M312.0 128.0 A40 40 0 0 1 301.6 126.6 L305.8 111.2 A24 24 0 0 0 312.0 112.0 Z" fill="#3b2a0c" opacity="0.45"/><path d="M301.6 126.6 A40 40 0 0 1 292.0 122.6 L300.0 108.8 A24 24 0 0 0 305.8 111.2 Z" fill="#fff3d1" opacity="0.55"/><path d="M292.0 122.6 A40 40 0 0 1 283.7 116.3 L295.0 105.0 A24 24 0 0 0 300.0 108.8 Z" fill="#3b2a0c" opacity="0.45"/><path d="M283.7 116.3 A40 40 0 0 1 277.4 108.0 L291.2 100.0 A24 24 0 0 0 295.0 105.0 Z" fill="#fff3d1" opacity="0.55"/><path d="M277.4 108.0 A40 40 0 0 1 273.4 98.4 L288.8 94.2 A24 24 0 0 0 291.2 100.0 Z" fill="#3b2a0c" opacity="0.45"/><path d="M273.4 98.4 A40 40 0 0 1 272.0 88.0 L288.0 88.0 A24 24 0 0 0 288.8 94.2 Z" fill="#fff3d1" opacity="0.55"/><path d="M272.0 88.0 A40 40 0 0 1 273.4 77.6 L288.8 81.8 A24 24 0 0 0 288.0 88.0 Z" fill="#3b2a0c" opacity="0.45"/><path d="M273.4 77.6 A40 40 0 0 1 277.4 68.0 L291.2 76.0 A24 24 0 0 0 288.8 81.8 Z" fill="#fff3d1" opacity="0.55"/><path d="M277.4 68.0 A40 40 0 0 1 283.7 59.7 L295.0 71.0 A24 24 0 0 0 291.2 76.0 Z" fill="#3b2a0c" opacity="0.45"/><path d="M283.7 59.7 A40 40 0 0 1 292.0 53.4 L300.0 67.2 A24 24 0 0 0 295.0 71.0 Z" fill="#fff3d1" opacity="0.55"/><path d="M292.0 53.4 A40 40 0 0 1 301.6 49.4 L305.8 64.8 A24 24 0 0 0 300.0 67.2 Z" fill="#3b2a0c" opacity="0.45"/><path d="M301.6 49.4 A40 40 0 0 1 312.0 48.0 L312.0 64.0 A24 24 0 0 0 305.8 64.8 Z" fill="#fff3d1" opacity="0.55"/><path d="M312.0 32.0 A56 56 0 0 1 326.5 33.9 L322.4 49.4 A40 40 0 0 0 312.0 48.0 Z" fill="#fff3d1" opacity="0.55"/><path d="M326.5 33.9 A56 56 0 0 1 340.0 39.5 L332.0 53.4 A40 40 0 0 0 322.4 49.4 Z" fill="#3b2a0c" opacity="0.45"/><path d="M340.0 39.5 A56 56 0 0 1 351.6 48.4 L340.3 59.7 A40 40 0 0 0 332.0 53.4 Z" fill="#fff3d1" opacity="0.55"/><path d="M351.6 48.4 A56 56 0 0 1 360.5 60.0 L346.6 68.0 A40 40 0 0 0 340.3 59.7 Z" fill="#3b2a0c" opacity="0.45"/><path d="M360.5 60.0 A56 56 0 0 1 366.1 73.5 L350.6 77.6 A40 40 0 0 0 346.6 68.0 Z" fill="#fff3d1" opacity="0.55"/><path d="M366.1 73.5 A56 56 0 0 1 368.0 88.0 L352.0 88.0 A40 40 0 0 0 350.6 77.6 Z" fill="#3b2a0c" opacity="0.45"/><path d="M368.0 88.0 A56 56 0 0 1 366.1 102.5 L350.6 98.4 A40 40 0 0 0 352.0 88.0 Z" fill="#fff3d1" opacity="0.55"/><path d="M366.1 102.5 A56 56 0 0 1 360.5 116.0 L346.6 108.0 A40 40 0 0 0 350.6 98.4 Z" fill="#3b2a0c" opacity="0.45"/><path d="M360.5 116.0 A56 56 0 0 1 351.6 127.6 L340.3 116.3 A40 40 0 0 0 346.6 108.0 Z" fill="#fff3d1" opacity="0.55"/><path d="M351.6 127.6 A56 56 0 0 1 340.0 136.5 L332.0 122.6 A40 40 0 0 0 340.3 116.3 Z" fill="#3b2a0c" opacity="0.45"/><path d="M340.0 136.5 A56 56 0 0 1 326.5 142.1 L322.4 126.6 A40 40 0 0 0 332.0 122.6 Z" fill="#fff3d1" opacity="0.55"/><path d="M326.5 142.1 A56 56 0 0 1 312.0 144.0 L312.0 128.0 A40 40 0 0 0 322.4 126.6 Z" fill="#3b2a0c" opacity="0.45"/><path d="M312.0 144.0 A56 56 0 0 1 297.5 142.1 L301.6 126.6 A40 40 0 0 0 312.0 128.0 Z" fill="#fff3d1" opacity="0.55"/><path d="M297.5 142.1 A56 56 0 0 1 284.0 136.5 L292.0 122.6 A40 40 0 0 0 301.6 126.6 Z" fill="#3b2a0c" opacity="0.45"/><path d="M284.0 136.5 A56 56 0 0 1 272.4 127.6 L283.7 116.3 A40 40 0 0 0 292.0 122.6 Z" fill="#fff3d1" opacity="0.55"/><path d="M272.4 127.6 A56 56 0 0 1 263.5 116.0 L277.4 108.0 A40 40 0 0 0 283.7 116.3 Z" fill="#3b2a0c" opacity="0.45"/><path d="M263.5 116.0 A56 56 0 0 1 257.9 102.5 L273.4 98.4 A40 40 0 0 0 277.4 108.0 Z" fill="#fff3d1" opacity="0.55"/><path d="M257.9 102.5 A56 56 0 0 1 256.0 88.0 L272.0 88.0 A40 40 0 0 0 273.4 98.4 Z" fill="#3b2a0c" opacity="0.45"/><path d="M256.0 88.0 A56 56 0 0 1 257.9 73.5 L273.4 77.6 A40 40 0 0 0 272.0 88.0 Z" fill="#fff3d1" opacity="0.55"/><path d="M257.9 73.5 A56 56 0 0 1 263.5 60.0 L277.4 68.0 A40 40 0 0 0 273.4 77.6 Z" fill="#3b2a0c" opacity="0.45"/><path d="M263.5 60.0 A56 56 0 0 1 272.4 48.4 L283.7 59.7 A40 40 0 0 0 277.4 68.0 Z" fill="#fff3d1" opacity="0.55"/><path d="M272.4 48.4 A56 56 0 0 1 284.0 39.5 L292.0 53.4 A40 40 0 0 0 283.7 59.7 Z" fill="#3b2a0c" opacity="0.45"/><path d="M284.0 39.5 A56 56 0 0 1 297.5 33.9 L301.6 49.4 A40 40 0 0 0 292.0 53.4 Z" fill="#fff3d1" opacity="0.55"/><path d="M297.5 33.9 A56 56 0 0 1 312.0 32.0 L312.0 48.0 A40 40 0 0 0 301.6 49.4 Z" fill="#3b2a0c" opacity="0.45"/><path d="M312.0 16.0 A72 72 0 0 1 330.6 18.5 L326.5 33.9 A56 56 0 0 0 312.0 32.0 Z" fill="#3b2a0c" opacity="0.45"/><path d="M330.6 18.5 A72 72 0 0 1 348.0 25.6 L340.0 39.5 A56 56 0 0 0 326.5 33.9 Z" fill="#fff3d1" opacity="0.55"/><path d="M348.0 25.6 A72 72 0 0 1 362.9 37.1 L351.6 48.4 A56 56 0 0 0 340.0 39.5 Z" fill="#3b2a0c" opacity="0.45"/><path d="M362.9 37.1 A72 72 0 0 1 374.4 52.0 L360.5 60.0 A56 56 0 0 0 351.6 48.4 Z" fill="#fff3d1" opacity="0.55"/><path d="M374.4 52.0 A72 72 0 0 1 381.5 69.4 L366.1 73.5 A56 56 0 0 0 360.5 60.0 Z" fill="#3b2a0c" opacity="0.45"/><path d="M381.5 69.4 A72 72 0 0 1 384.0 88.0 L368.0 88.0 A56 56 0 0 0 366.1 73.5 Z" fill="#fff3d1" opacity="0.55"/><path d="M384.0 88.0 A72 72 0 0 1 381.5 106.6 L366.1 102.5 A56 56 0 0 0 368.0 88.0 Z" fill="#3b2a0c" opacity="0.45"/><path d="M381.5 106.6 A72 72 0 0 1 374.4 124.0 L360.5 116.0 A56 56 0 0 0 366.1 102.5 Z" fill="#fff3d1" opacity="0.55"/><path d="M374.4 124.0 A72 72 0 0 1 362.9 138.9 L351.6 127.6 A56 56 0 0 0 360.5 116.0 Z" fill="#3b2a0c" opacity="0.45"/><path d="M362.9 138.9 A72 72 0 0 1 348.0 150.4 L340.0 136.5 A56 56 0 0 0 351.6 127.6 Z" fill="#fff3d1" opacity="0.55"/><path d="M348.0 150.4 A72 72 0 0 1 330.6 157.5 L326.5 142.1 A56 56 0 0 0 340.0 136.5 Z" fill="#3b2a0c" opacity="0.45"/><path d="M330.6 157.5 A72 72 0 0 1 312.0 160.0 L312.0 144.0 A56 56 0 0 0 326.5 142.1 Z" fill="#fff3d1" opacity="0.55"/><path d="M312.0 160.0 A72 72 0 0 1 293.4 157.5 L297.5 142.1 A56 56 0 0 0 312.0 144.0 Z" fill="#3b2a0c" opacity="0.45"/><path d="M293.4 157.5 A72 72 0 0 1 276.0 150.4 L284.0 136.5 A56 56 0 0 0 297.5 142.1 Z" fill="#fff3d1" opacity="0.55"/><path d="M276.0 150.4 A72 72 0 0 1 261.1 138.9 L272.4 127.6 A56 56 0 0 0 284.0 136.5 Z" fill="#3b2a0c" opacity="0.45"/><path d="M261.1 138.9 A72 72 0 0 1 249.6 124.0 L263.5 116.0 A56 56 0 0 0 272.4 127.6 Z" fill="#fff3d1" opacity="0.55"/><path d="M249.6 124.0 A72 72 0 0 1 242.5 106.6 L257.9 102.5 A56 56 0 0 0 263.5 116.0 Z" fill="#3b2a0c" opacity="0.45"/><path d="M242.5 106.6 A72 72 0 0 1 240.0 88.0 L256.0 88.0 A56 56 0 0 0 257.9 102.5 Z" fill="#fff3d1" opacity="0.55"/><path d="M240.0 88.0 A72 72 0 0 1 242.5 69.4 L257.9 73.5 A56 56 0 0 0 256.0 88.0 Z" fill="#3b2a0c" opacity="0.45"/><path d="M242.5 69.4 A72 72 0 0 1 249.6 52.0 L263.5 60.0 A56 56 0 0 0 257.9 73.5 Z" fill="#fff3d1" opacity="0.55"/><path d="M249.6 52.0 A72 72 0 0 1 261.1 37.1 L272.4 48.4 A56 56 0 0 0 263.5 60.0 Z" fill="#3b2a0c" opacity="0.45"/><path d="M261.1 37.1 A72 72 0 0 1 276.0 25.6 L284.0 39.5 A56 56 0 0 0 272.4 48.4 Z" fill="#fff3d1" opacity="0.55"/><path d="M276.0 25.6 A72 72 0 0 1 293.4 18.5 L297.5 33.9 A56 56 0 0 0 284.0 39.5 Z" fill="#3b2a0c" opacity="0.45"/><path d="M293.4 18.5 A72 72 0 0 1 312.0 16.0 L312.0 32.0 A56 56 0 0 0 297.5 33.9 Z" fill="#fff3d1" opacity="0.55"/><path d="M312.0 0.0 A88 88 0 0 1 334.8 3.0 L330.6 18.5 A72 72 0 0 0 312.0 16.0 Z" fill="#fff3d1" opacity="0.55"/><path d="M334.8 3.0 A88 88 0 0 1 356.0 11.8 L348.0 25.6 A72 72 0 0 0 330.6 18.5 Z" fill="#3b2a0c" opacity="0.45"/><path d="M356.0 11.8 A88 88 0 0 1 374.2 25.8 L362.9 37.1 A72 72 0 0 0 348.0 25.6 Z" fill="#fff3d1" opacity="0.55"/><path d="M374.2 25.8 A88 88 0 0 1 388.2 44.0 L374.4 52.0 A72 72 0 0 0 362.9 37.1 Z" fill="#3b2a0c" opacity="0.45"/><path d="M388.2 44.0 A88 88 0 0 1 397.0 65.2 L381.5 69.4 A72 72 0 0 0 374.4 52.0 Z" fill="#fff3d1" opacity="0.55"/><path d="M397.0 65.2 A88 88 0 0 1 400.0 88.0 L384.0 88.0 A72 72 0 0 0 381.5 69.4 Z" fill="#3b2a0c" opacity="0.45"/><path d="M400.0 88.0 A88 88 0 0 1 397.0 110.8 L381.5 106.6 A72 72 0 0 0 384.0 88.0 Z" fill="#fff3d1" opacity="0.55"/><path d="M397.0 110.8 A88 88 0 0 1 388.2 132.0 L374.4 124.0 A72 72 0 0 0 381.5 106.6 Z" fill="#3b2a0c" opacity="0.45"/><path d="M388.2 132.0 A88 88 0 0 1 374.2 150.2 L362.9 138.9 A72 72 0 0 0 374.4 124.0 Z" fill="#fff3d1" opacity="0.55"/><path d="M374.2 150.2 A88 88 0 0 1 356.0 164.2 L348.0 150.4 A72 72 0 0 0 362.9 138.9 Z" fill="#3b2a0c" opacity="0.45"/><path d="M356.0 164.2 A88 88 0 0 1 334.8 173.0 L330.6 157.5 A72 72 0 0 0 348.0 150.4 Z" fill="#fff3d1" opacity="0.55"/><path d="M334.8 173.0 A88 88 0 0 1 312.0 176.0 L312.0 160.0 A72 72 0 0 0 330.6 157.5 Z" fill="#3b2a0c" opacity="0.45"/><path d="M312.0 176.0 A88 88 0 0 1 289.2 173.0 L293.4 157.5 A72 72 0 0 0 312.0 160.0 Z" fill="#fff3d1" opacity="0.55"/><path d="M289.2 173.0 A88 88 0 0 1 268.0 164.2 L276.0 150.4 A72 72 0 0 0 293.4 157.5 Z" fill="#3b2a0c" opacity="0.45"/><path d="M268.0 164.2 A88 88 0 0 1 249.8 150.2 L261.1 138.9 A72 72 0 0 0 276.0 150.4 Z" fill="#fff3d1" opacity="0.55"/><path d="M249.8 150.2 A88 88 0 0 1 235.8 132.0 L249.6 124.0 A72 72 0 0 0 261.1 138.9 Z" fill="#3b2a0c" opacity="0.45"/><path d="M235.8 132.0 A88 88 0 0 1 227.0 110.8 L242.5 106.6 A72 72 0 0 0 249.6 124.0 Z" fill="#fff3d1" opacity="0.55"/><path d="M227.0 110.8 A88 88 0 0 1 224.0 88.0 L240.0 88.0 A72 72 0 0 0 242.5 106.6 Z" fill="#3b2a0c" opacity="0.45"/><path d="M224.0 88.0 A88 88 0 0 1 227.0 65.2 L242.5 69.4 A72 72 0 0 0 240.0 88.0 Z" fill="#fff3d1" opacity="0.55"/><path d="M227.0 65.2 A88 88 0 0 1 235.8 44.0 L249.6 52.0 A72 72 0 0 0 242.5 69.4 Z" fill="#3b2a0c" opacity="0.45"/><path d="M235.8 44.0 A88 88 0 0 1 249.8 25.8 L261.1 37.1 A72 72 0 0 0 249.6 52.0 Z" fill="#fff3d1" opacity="0.55"/><path d="M249.8 25.8 A88 88 0 0 1 268.0 11.8 L276.0 25.6 A72 72 0 0 0 261.1 37.1 Z" fill="#3b2a0c" opacity="0.45"/><path d="M268.0 11.8 A88 88 0 0 1 289.2 3.0 L293.4 18.5 A72 72 0 0 0 276.0 25.6 Z" fill="#fff3d1" opacity="0.55"/><path d="M289.2 3.0 A88 88 0 0 1 312.0 0.0 L312.0 16.0 A72 72 0 0 0 293.4 18.5 Z" fill="#3b2a0c" opacity="0.45"/><path d="M312.0 32.0 L312.0 0.0" fill="none" opacity="1" stroke="#8df0b8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M360.5 116.0 L388.2 132.0" fill="none" opacity="1" stroke="#8df0b8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M263.5 116.0 L235.8 132.0" fill="none" opacity="1" stroke="#8df0b8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(377.8 126.0)"><circle cx="0" cy="-7" r="5.5" fill="#ffffff" opacity="1"/><path d="M-4 -3 L-8 11 H8 L4 -3 Z" fill="#ffffff" opacity="1"/><rect x="-10" y="9" width="20" height="5" rx="2" fill="#ffffff" opacity="1"/></g><g transform="translate(246.2 126.0)"><circle cx="0" cy="-7" r="5.5" fill="#a9cbe0" opacity="1"/><path d="M-4 -3 L-8 11 H8 L4 -3 Z" fill="#a9cbe0" opacity="1"/><rect x="-10" y="9" width="20" height="5" rx="2" fill="#a9cbe0" opacity="1"/></g><g transform="translate(312.0 12.0)"><circle cx="0" cy="-7" r="5.5" fill="#1b1f24" opacity="1"/><path d="M-4 -3 L-8 11 H8 L4 -3 Z" fill="#1b1f24" opacity="1"/><rect x="-10" y="9" width="20" height="5" rx="2" fill="#1b1f24" opacity="1"/></g></g></svg>
+          <div class="bubble"></div>
+          <div class="row">
+            <span class="badge">Online &middot; 3 Spieler</span>
+            <span class="icon"><i class="fa-solid fa-chess-king"></i></span>
+          </div>
+          <h3>3-Man Chess</h3>
+        </div>
+        <p>Schach zu dritt auf einem runden 24-Felder-Brett mit Gräben, Bächen und offenem Zentrum. Spiele online zu dritt über einen Code.</p>
+      </a>
+
+      <!-- SlowRoads -->
+      <a class="card" href="SlowRoads/index.html" style="--c1:#23877f; --c2:#10363a; --accent:#78e3b4">
+        <div class="cover">
+          <svg class="art" viewBox="0 0 400 176" preserveAspectRatio="xMaxYMid slice" aria-hidden="true" focusable="false"><circle cx="274" cy="64" r="30" fill="#ffd27a" opacity="0.95"/><circle cx="274" cy="64" r="45" fill="#ffd27a" opacity="0.18"/><path d="M150 112 Q215 60 285 100 T420 82 V180 H150 Z" fill="#5aa86a" opacity="0.75"/><path d="M120 138 Q220 98 300 124 T420 116 V180 H120 Z" fill="#2f7a4b" opacity="1"/><path d="M262 180 C300 158 362 154 338 138 C320 127 292 126 306 111 L311 111 C305 122 340 124 361 135 C396 154 352 166 352 180 Z" fill="#26343a" opacity="1"/><path d="M307 180 C327 160 382 154 347 136 C326 124 301 124 308 112" fill="none" opacity="1" stroke="#ffe9b0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 8"/><g transform="translate(252 126) scale(1)"><path d="M0 -26 L11 -4 H5 L14 14 H-14 L-5 -4 H-11 Z" fill="#14432c" opacity="1"/><rect x="-2" y="14" width="4" height="6" rx="0" fill="#14432c" opacity="1"/></g><g transform="translate(268 134) scale(0.7)"><path d="M0 -26 L11 -4 H5 L14 14 H-14 L-5 -4 H-11 Z" fill="#14432c" opacity="1"/><rect x="-2" y="14" width="4" height="6" rx="0" fill="#14432c" opacity="1"/></g><g transform="translate(378 120) scale(1.1)"><path d="M0 -26 L11 -4 H5 L14 14 H-14 L-5 -4 H-11 Z" fill="#14432c" opacity="1"/><rect x="-2" y="14" width="4" height="6" rx="0" fill="#14432c" opacity="1"/></g><g transform="translate(394 132) scale(0.8)"><path d="M0 -26 L11 -4 H5 L14 14 H-14 L-5 -4 H-11 Z" fill="#14432c" opacity="1"/><rect x="-2" y="14" width="4" height="6" rx="0" fill="#14432c" opacity="1"/></g><g transform="translate(232 142) scale(0.8)"><path d="M0 -26 L11 -4 H5 L14 14 H-14 L-5 -4 H-11 Z" fill="#14432c" opacity="1"/><rect x="-2" y="14" width="4" height="6" rx="0" fill="#14432c" opacity="1"/></g></svg>
+          <div class="bubble"></div>
+          <div class="row">
+            <span class="badge">Online &middot; 1–4 Spieler</span>
+            <span class="icon"><i class="fa-solid fa-car-side"></i></span>
+          </div>
+          <h3>SlowRoads</h3>
+        </div>
+        <p>Entspanntes Fahren auf endlosen prozeduralen Straßen durch Hügel und Wälder. Solo oder mit bis zu 4 Freunden über einen Raum-Code.</p>
+      </a>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <i class="fa-solid fa-leaf"></i>
+      <span>GreenThumbGames &copy; 2026</span>
+    </div>
+  </footer>
 </body>
 </html>
