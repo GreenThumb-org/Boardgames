@@ -295,7 +295,6 @@ export class MultiplayerClient {
   }
 
   sendSky(skyKey) {
-    if (!this.isHost) return;
     this.sky = skyKey;
     this._send({ type: 'sky', sky: skyKey });
   }

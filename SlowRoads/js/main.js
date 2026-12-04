@@ -165,7 +165,7 @@ class SlowRoadsApp {
       const key = skySelect.value;
       this.sky.applyPreset(key);
       if (this.car) this.car.setHeadlights(this.sky.isNight());
-      if (this.net && this.net.isHost) {
+      if (this.net) {
         this.net.sendSky(key);
       }
     });
@@ -486,7 +486,7 @@ class SlowRoadsApp {
         this.accumulator += rawDt;
         let steps = 0;
         while (this.accumulator >= this.fixedDt && steps < 4) {
-          this.car.step(this.fixedDt, input);
+          this.car.step(this.fixedDt, input, this.terrain, this.remoteCars);
           this.accumulator -= this.fixedDt;
           steps++;
         }

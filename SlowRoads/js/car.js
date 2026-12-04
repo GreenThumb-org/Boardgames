@@ -152,16 +152,21 @@ export function createCarMesh(colorHex = '#d9534f', withLights = false) {
 
   let spotLeft = null;
   let spotRight = null;
+  let beamGlow = null;
   if (withLights) {
-    spotLeft = new THREE.SpotLight(0xfff4d6, 0, 75, Math.PI / 5, 0.5, 1.4);
-    spotLeft.position.set(-0.6, 0.7, -2.1);
-    spotLeft.target.position.set(-0.6, 0.2, -18);
+    spotLeft = new THREE.SpotLight(0xfff5dc, 0, 165, Math.PI / 4.2, 0.45, 1.0);
+    spotLeft.position.set(-0.62, 0.72, -2.12);
+    spotLeft.target.position.set(-0.7, -0.2, -26);
     root.add(spotLeft, spotLeft.target);
 
-    spotRight = new THREE.SpotLight(0xfff4d6, 0, 75, Math.PI / 5, 0.5, 1.4);
-    spotRight.position.set(0.6, 0.7, -2.1);
-    spotRight.target.position.set(0.6, 0.2, -18);
+    spotRight = new THREE.SpotLight(0xfff5dc, 0, 165, Math.PI / 4.2, 0.45, 1.0);
+    spotRight.position.set(0.62, 0.72, -2.12);
+    spotRight.target.position.set(0.7, -0.2, -26);
     root.add(spotRight, spotRight.target);
+
+    beamGlow = new THREE.PointLight(0xfff3d1, 0, 36, 1.1);
+    beamGlow.position.set(0, 0.9, -3.2);
+    root.add(beamGlow);
   }
 
   return {
@@ -173,7 +178,8 @@ export function createCarMesh(colorHex = '#d9534f', withLights = false) {
     wheels,
     steerPivots,
     spotLeft,
-    spotRight
+    spotRight,
+    beamGlow
   };
 }
 
@@ -226,9 +232,9 @@ export class CarController {
 
   setHeadlights(on) {
     this.headlightsOn = !!on;
-    const intensity = this.headlightsOn ? 3.2 : 0;
-    if (this.mesh.spotLeft) this.mesh.spotLeft.intensity = intensity;
-    if (this.mesh.spotRight) this.mesh.spotRight.intensity = intensity;
+    if (this.mesh.spotLeft) this.mesh.spotLeft.intensity = this.headlightsOn ? 120 : 0;
+    if (this.mesh.spotRight) this.mesh.spotRight.intensity = this.headlightsOn ? 120 : 0;
+    if (this.mesh.beamGlow) this.mesh.beamGlow.intensity = this.headlightsOn ? 14 : 0;
     this.mesh.headMat.color.setHex(this.headlightsOn ? 0xffffff : 0xfff8dc);
   }
 
@@ -259,7 +265,7 @@ export class CarController {
     this.syncMesh();
   }
 
-  step(dt, input) {
+  step(dt, input, terrain = null, remoteCars = null) {
     const throttle = input.throttle; // -1..1
     const steerInput = input.steer;  // -1..1 (positive = left)
     const handbrake = input.handbrake;
@@ -358,8 +364,9 @@ export class CarController {
 
     const targetY = (hCenter + hFront + hRear) / 3 + 0.06;
 
-    // Gravity & ground contact
-    if (this.position.y > targetY + 0.08) {
+    // Gravity & natural ramp launch / ground contact
+    const prevY = this.position.y;
+    if (this.position.y > targetY + 0.14) {
       this.verticalVel -= 22.0 * dt;
       this.position.y += this.verticalVel * dt;
       this.grounded = false;
@@ -369,8 +376,9 @@ export class CarController {
         this.grounded = true;
       }
     } else {
-      this.position.y += (targetY - this.position.y) * Math.min(1, 22 * dt);
-      this.verticalVel = 0;
+      const nextY = this.position.y + (targetY - this.position.y) * Math.min(1, 22 * dt);
+      this.verticalVel = (nextY - prevY) / Math.max(dt, 0.0001);
+      this.position.y = nextY;
       this.grounded = true;
     }
 
@@ -386,10 +394,108 @@ export class CarController {
     this.pitch += (targetBodyPitch - this.pitch) * Math.min(1, 10 * dt);
     this.roll += (targetBodyRoll - this.roll) * Math.min(1, 10 * dt);
 
+    // Environment & car-to-car collisions
+    this._resolveCollisions(terrain, remoteCars);
+
     // Spin wheels
     this.wheelSpin -= (vForward / 0.36) * dt;
 
     this.syncMesh();
+  }
+
+  _resolveCollisions(terrain, remoteCars) {
+    const fx = -Math.sin(this.heading);
+    const fz = -Math.cos(this.heading);
+    const sphereOffsets = [1.1, -1.1];
+    const carRadius = 1.05;
+
+    // 1. Environment props (trees & rocks)
+    if (terrain) {
+      const colliders = terrain.getNearbyColliders(this.position.x, this.position.z);
+      for (let c = 0; c < colliders.length; c++) {
+        const col = colliders[c];
+        if (this.position.y > col.y + 4.5) continue; // flying over
+        const minDist = carRadius + col.r;
+        const minDistSq = minDist * minDist;
+
+        for (let s = 0; s < 2; s++) {
+          const sx = this.position.x + fx * sphereOffsets[s];
+          const sz = this.position.z + fz * sphereOffsets[s];
+          const dx = sx - col.x;
+          const dz = sz - col.z;
+          const dSq = dx * dx + dz * dz;
+
+          if (dSq < minDistSq && dSq > 0.0001) {
+            const d = Math.sqrt(dSq);
+            const nx = dx / d;
+            const nz = dz / d;
+            const pen = minDist - d;
+
+            this.position.x += nx * pen;
+            this.position.z += nz * pen;
+
+            const vn = this.velocity.x * nx + this.velocity.z * nz;
+            if (vn < 0) {
+              const restitution = 0.35;
+              this.velocity.x -= (1 + restitution) * vn * nx;
+              this.velocity.z -= (1 + restitution) * vn * nz;
+              // Slight impact damping & suspension jolt
+              this.velocity.multiplyScalar(0.82);
+              this.pitch += Math.min(0.08, Math.abs(vn) * 0.004);
+            }
+          }
+        }
+      }
+    }
+
+    // 2. Car-to-car collisions with RemoteCars
+    if (remoteCars) {
+      for (const rc of remoteCars.values()) {
+        if (!rc.hasState) continue;
+        if (Math.abs(this.position.y - rc.pos.y) > 2.6) continue;
+
+        const rfx = -Math.sin(rc.heading);
+        const rfz = -Math.cos(rc.heading);
+        const minDist = carRadius * 2;
+        const minDistSq = minDist * minDist;
+
+        for (let s1 = 0; s1 < 2; s1++) {
+          const ax = this.position.x + fx * sphereOffsets[s1];
+          const az = this.position.z + fz * sphereOffsets[s1];
+
+          for (let s2 = 0; s2 < 2; s2++) {
+            const bx = rc.pos.x + rfx * sphereOffsets[s2];
+            const bz = rc.pos.z + rfz * sphereOffsets[s2];
+            const dx = ax - bx;
+            const dz = az - bz;
+            const dSq = dx * dx + dz * dz;
+
+            if (dSq < minDistSq && dSq > 0.0001) {
+              const d = Math.sqrt(dSq);
+              const nx = dx / d;
+              const nz = dz / d;
+              const pen = (minDist - d) * 0.75;
+
+              this.position.x += nx * pen;
+              this.position.z += nz * pen;
+
+              const rvx = rfx * rc.speed;
+              const rvz = rfz * rc.speed;
+              const relVx = this.velocity.x - rvx;
+              const relVz = this.velocity.z - rvz;
+              const relVn = relVx * nx + relVz * nz;
+
+              if (relVn < 0) {
+                const restitution = 0.5;
+                this.velocity.x -= (1 + restitution) * relVn * nx * 0.65;
+                this.velocity.z -= (1 + restitution) * relVn * nz * 0.65;
+                this.roll += (nx * Math.cos(this.heading) - nz * Math.sin(this.heading)) * 0.04;
+              }
+            }
+          }
+        }
+      }
+    }
   }
 
   syncMesh() {

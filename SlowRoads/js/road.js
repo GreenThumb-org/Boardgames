@@ -17,14 +17,18 @@ export class WorldNoise {
   }
 
   getBaseHeight(x, z) {
-    // Large rolling hills + medium valleys + subtle micro-undulation
-    const macro = this.elevNoise.fbm2D(x * 0.0012, z * 0.0012, 4, 2.05, 0.5) * 42.0;
-    const ridge = (this.elevNoise.ridged2D(x * 0.00055 + 17.3, z * 0.00055 - 9.1, 3, 2.0, 0.52) - 0.35) * 58.0;
-    const detail = this.detailNoise.fbm2D(x * 0.008, z * 0.008, 2, 2.0, 0.5) * 2.2;
+    // Large rolling hills + dramatic ridges + natural ramp swells
+    const macro = this.elevNoise.fbm2D(x * 0.0013, z * 0.0013, 4, 2.08, 0.52) * 52.0;
+    const ridge = (this.elevNoise.ridged2D(x * 0.00062 + 17.3, z * 0.00062 - 9.1, 3, 2.05, 0.54) - 0.32) * 78.0;
+    const mediumHills = this.detailNoise.fbm2D(x * 0.0042, z * 0.0042, 3, 2.1, 0.5) * 9.5;
+    const detail = this.detailNoise.fbm2D(x * 0.014, z * 0.014, 2, 2.0, 0.5) * 2.4;
 
-    // Combine: gentle valleys with dramatic distant peaks
-    const mountainMask = Math.max(0, Math.min(1, (this.elevNoise.noise2D(x * 0.00035 - 5.2, z * 0.00035 + 3.7) + 0.35) * 1.1));
-    return macro + ridge * mountainMask + detail;
+    // Natural off-road ramp/berm swells
+    const swellWave = this.detailNoise.noise2D(x * 0.011 - 12.4, z * 0.011 + 8.7);
+    const rampBoost = Math.pow(Math.max(0, swellWave), 2.0) * 6.5;
+
+    const mountainMask = Math.max(0, Math.min(1, (this.elevNoise.noise2D(x * 0.0004 - 5.2, z * 0.0004 + 3.7) + 0.4) * 1.15));
+    return macro + ridge * mountainMask + mediumHills + rampBoost + detail;
   }
 
   getMoisture(x, z) {
@@ -132,14 +136,16 @@ export class RoadSystem {
     const nx = this._curX + Math.cos(this._heading) * this.cpSpacing;
     const nz = this._curZ + Math.sin(this._heading) * this.cpSpacing;
 
-    // Sample terrain height and apply max grade limit (smooth hills)
+    // Sample terrain height and add natural road crests/dips
     const rawY = this.worldNoise.getBaseHeight(nx, nz);
-    const maxClimb = this.cpSpacing * 0.11; // max ~11% grade
-    const dy = Math.max(-maxClimb, Math.min(maxClimb, rawY - this._curY));
-    const ny = this._curY + dy * 0.85;
+    const crestMask = Math.max(0, this.worldNoise.roadCurveNoise.noise2D(idx * 0.14, 71.3));
+    const crestWave = Math.sin(idx * 0.65) * crestMask * 4.5;
+    const maxClimb = this.cpSpacing * 0.17; // up to ~17% grade for fun crests & dips
+    const dy = Math.max(-maxClimb, Math.min(maxClimb, (rawY + crestWave) - this._curY));
+    const ny = this._curY + dy * 0.88;
 
     // Gentle banking into curves
-    const bank = Math.max(-0.07, Math.min(0.07, -deltaHeading * 0.25));
+    const bank = Math.max(-0.09, Math.min(0.09, -deltaHeading * 0.32));
 
     this._curX = nx;
     this._curZ = nz;

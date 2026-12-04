@@ -108,6 +108,7 @@ export class TerrainManager {
     this.worldNoise = worldNoise;
     this.scene = scene;
     this.chunks = new Map();
+    this.chunkColliders = new Map();
 
     this.terrainMat = new THREE.MeshLambertMaterial({
       vertexColors: true
@@ -160,6 +161,7 @@ export class TerrainManager {
           }
         });
         this.chunks.delete(key);
+        this.chunkColliders.delete(key);
       }
     }
 
@@ -258,16 +260,32 @@ export class TerrainManager {
     group.add(mesh);
 
     // Populate instanced trees & rocks deterministically
-    this._populateChunkProps(group, cx, cz, startX, startZ);
+    this._populateChunkProps(group, cx, cz, key, startX, startZ);
 
     this.scene.add(group);
     this.chunks.set(key, group);
   }
 
-  _populateChunkProps(group, cx, cz, startX, startZ) {
+  getNearbyColliders(x, z) {
+    const cx = Math.floor(x / CHUNK_SIZE);
+    const cz = Math.floor(z / CHUNK_SIZE);
+    const out = [];
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const list = this.chunkColliders.get(`${cx + dx},${cz + dz}`);
+        if (list) {
+          for (let i = 0; i < list.length; i++) out.push(list[i]);
+        }
+      }
+    }
+    return out;
+  }
+
+  _populateChunkProps(group, cx, cz, key, startX, startZ) {
     const pines = [];
     const broadleafs = [];
     const rocks = [];
+    const colliders = [];
 
     const cellGrid = 6; // 6x6 candidates per 120m chunk (every ~20m)
     const subStep = CHUNK_SIZE / cellGrid;
@@ -289,7 +307,7 @@ export class TerrainManager {
         if (info.dist < minClearDist) continue;
 
         const wy = this.road.getTerrainHeight(wx, wz);
-        if (wy > 38) continue; // above treeline
+        if (wy > 48) continue; // above treeline
 
         const typeRnd = hash2D(ix * 3, iz * 7, this.seedInt + 99);
         const scale = 0.75 + hash2D(ix + 7, iz + 13, this.seedInt + 42) * 0.75;
@@ -297,14 +315,19 @@ export class TerrainManager {
 
         if (typeRnd < 0.55) {
           pines.push({ x: wx, y: wy - 0.15, z: wz, scale, rot });
-        } else if (typeRnd < 0.85 && wy < 24) {
+          colliders.push({ x: wx, y: wy, z: wz, r: 0.55 * scale });
+        } else if (typeRnd < 0.85 && wy < 28) {
           broadleafs.push({ x: wx, y: wy - 0.15, z: wz, scale, rot });
+          colliders.push({ x: wx, y: wy, z: wz, r: 0.55 * scale });
         } else {
-          rocks.push({ x: wx, y: wy - 0.1, z: wz, scale: scale * 0.85, rot });
+          const rockScale = scale * 0.9;
+          rocks.push({ x: wx, y: wy - 0.1, z: wz, scale: rockScale, rot });
+          colliders.push({ x: wx, y: wy, z: wz, r: 0.95 * rockScale });
         }
       }
     }
 
+    this.chunkColliders.set(key, colliders);
     this._addInstances(group, this.pineGeo, pines, true);
     this._addInstances(group, this.broadleafGeo, broadleafs, true);
     this._addInstances(group, this.rockGeo, rocks, false);
