@@ -10,7 +10,8 @@ public enum MachineCategory
     Processor,
     Workbench,
     Storage,
-    Hub
+    Hub,
+    Rocket
 }
 
 public sealed record BiomeDef(

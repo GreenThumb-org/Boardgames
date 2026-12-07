@@ -38,6 +38,7 @@ public static class SimulationEngine
     public const double MaxMineReach = 3.2;
     public const double WorkbenchRange = 4.5;
     public const double HubInteractRange = WorkbenchRange;
+    public const double RocketInteractRange = 5.5;
     public const int HandMineCooldownMs = 350;
     public const int MaxMachineBufferPerOutput = 10;
     public const int MaxProcessorInputPerItem = 10;
@@ -52,6 +53,10 @@ public static class SimulationEngine
     public const string ErrorHubAlreadyPlaced = "HUB_ALREADY_PLACED";
     public const string ErrorHubNotPlaced = "HUB_NOT_PLACED";
     public const string ErrorHubOutOfRange = "HUB_OUT_OF_RANGE";
+    public const string ErrorMountainBlocked = "MOUNTAIN_BLOCKED";
+    public const string ErrorNoTntPlaced = "NO_TNT_PLACED";
+    public const string ErrorRocketNotInRange = "ROCKET_NOT_IN_RANGE";
+    public const string ErrorInvalidPlanet = "INVALID_PLANET";
 
     private static readonly string[] Cardinals = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 
@@ -68,8 +73,9 @@ public static class SimulationEngine
 
     public static bool IsPlayerNearWorkbench(GameState state, PlayerEntity player)
     {
+        var planet = state.GetPlayerPlanet(player);
         double maxDistSq = WorkbenchRange * WorkbenchRange + 1e-9;
-        foreach (var machine in state.Machines.Values)
+        foreach (var machine in planet.Machines.Values)
         {
             if (state.Registry.TryGetMachine(machine.MachineId, out var def) &&
                 (def.Category == MachineCategory.Workbench || def.Category == MachineCategory.Hub))
@@ -87,18 +93,39 @@ public static class SimulationEngine
 
     public static bool IsPlayerNearHub(GameState state, PlayerEntity player)
     {
-        if (!state.HubPlaced || !state.World.HubX.HasValue || !state.World.HubY.HasValue)
+        var planet = state.GetPlayerPlanet(player);
+        var world = planet.World;
+        if (world is null || !planet.HubPlaced || !world.HubX.HasValue || !world.HubY.HasValue)
             return false;
 
         double maxDistSq = HubInteractRange * HubInteractRange + 1e-9;
-        double cx = state.World.HubX.Value + 0.5;
-        double cy = state.World.HubY.Value + 0.5;
+        double cx = world.HubX.Value + 0.5;
+        double cy = world.HubY.Value + 0.5;
         double dx = player.X - cx;
         double dy = player.Y - cy;
         return dx * dx + dy * dy <= maxDistSq;
     }
 
-    public static ScanResult ScanNearestResource(GameState state, double playerX, double playerY, string? oreId)
+    public static bool IsPlayerNearRocketPad(GameState state, PlayerEntity player)
+    {
+        var planet = state.GetPlayerPlanet(player);
+        double maxDistSq = RocketInteractRange * RocketInteractRange + 1e-9;
+        foreach (var machine in planet.Machines.Values)
+        {
+            if (string.Equals(machine.MachineId, "rocket_pad", StringComparison.Ordinal))
+            {
+                double cx = machine.X + machine.W * 0.5;
+                double cy = machine.Y + machine.H * 0.5;
+                double dx = player.X - cx;
+                double dy = player.Y - cy;
+                if (dx * dx + dy * dy <= maxDistSq)
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    public static ScanResult ScanNearestResource(GameState state, double playerX, double playerY, string? oreId, string? planetId = null)
     {
         ArgumentNullException.ThrowIfNull(state);
 
@@ -107,10 +134,14 @@ public static class SimulationEngine
             return new ScanResult(false, oreId ?? string.Empty, 0, 0, null, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, "N");
         }
 
+        var world = (!string.IsNullOrWhiteSpace(planetId) && state.Planets.ContainsKey(planetId))
+            ? state.EnsurePlanetLoaded(planetId).World!
+            : state.World;
+
         OreMine? best = null;
         double bestDistSq = double.PositiveInfinity;
 
-        foreach (var mine in state.World.Mines)
+        foreach (var mine in world.Mines)
         {
             if (!string.Equals(mine.OreId, oreId, StringComparison.Ordinal))
                 continue;
@@ -199,6 +230,9 @@ public static class SimulationEngine
         if (!double.IsFinite(dx) || !double.IsFinite(dy))
             return ActionOutcome.Fail("move", ErrorInvalidAction, "Movement delta must be finite.");
 
+        var planet = state.GetPlayerPlanet(player);
+        var world = planet.World!;
+
         double stepX = dx;
         double stepY = dy;
         double mag = Math.Sqrt(stepX * stepX + stepY * stepY);
@@ -209,19 +243,38 @@ public static class SimulationEngine
             stepY *= scale;
         }
 
-        int tileX = Math.Clamp((int)Math.Floor(player.X), 0, state.World.Width - 1);
-        int tileY = Math.Clamp((int)Math.Floor(player.Y), 0, state.World.Height - 1);
-        byte biomeIdx = state.World.GetBiomeIndex(tileX, tileY);
+        int tileX = Math.Clamp((int)Math.Floor(player.X), 0, world.Width - 1);
+        int tileY = Math.Clamp((int)Math.Floor(player.Y), 0, world.Height - 1);
+        byte biomeIdx = world.GetBiomeIndex(tileX, tileY);
         double speedMul = state.Registry.GetBiomeByIndex(biomeIdx).MoveSpeedMul;
 
-        double newX = Math.Clamp(player.X + stepX * speedMul, 0.5, state.World.Width - 0.5);
-        double newY = Math.Clamp(player.Y + stepY * speedMul, 0.5, state.World.Height - 0.5);
+        double targetX = Math.Clamp(player.X + stepX * speedMul, 0.5, world.Width - 0.5);
+        double targetY = Math.Clamp(player.Y + stepY * speedMul, 0.5, world.Height - 0.5);
+
+        double newX = targetX;
+        double newY = targetY;
+        if (world.IsMountain((int)Math.Floor(targetX), (int)Math.Floor(targetY)))
+        {
+            if (!world.IsMountain((int)Math.Floor(targetX), (int)Math.Floor(player.Y)))
+            {
+                newY = player.Y;
+            }
+            else if (!world.IsMountain((int)Math.Floor(player.X), (int)Math.Floor(targetY)))
+            {
+                newX = player.X;
+            }
+            else
+            {
+                newX = player.X;
+                newY = player.Y;
+            }
+        }
 
         bool moved = Math.Abs(newX - player.X) > 1e-12 || Math.Abs(newY - player.Y) > 1e-12;
         player.X = newX;
         player.Y = newY;
 
-        bool revealed = state.World.RevealAround((int)Math.Floor(newX), (int)Math.Floor(newY), VisionRadius);
+        bool revealed = world.RevealAround((int)Math.Floor(newX), (int)Math.Floor(newY), VisionRadius);
 
         if (moved || revealed)
         {
@@ -239,7 +292,8 @@ public static class SimulationEngine
         if (!state.TryGetPlayer(playerId, out var player) || player is null)
             return ActionOutcome.Fail("mine", ErrorInvalidAction, "Player not found.");
 
-        var mine = state.World.GetMineAt(x, y);
+        var planet = state.GetPlayerPlanet(player);
+        var mine = planet.World!.GetMineAt(x, y);
         if (mine is null)
             return ActionOutcome.Fail("mine", ErrorInvalidAction, "No ore mine at target tile.");
 
@@ -335,13 +389,16 @@ public static class SimulationEngine
         if (!state.IsMachineUnlocked(machineDef))
             return ActionOutcome.Fail("place_machine", ErrorMachineTierTooLow, $"Machine '{machineDef.Name}' is not unlocked yet.");
 
+        var planet = state.GetPlayerPlanet(player);
+        var world = planet.World!;
+
         int w = machineDef.FootprintW;
         int h = machineDef.FootprintH;
         int normalizedDir = ((dir % 4) + 4) % 4;
 
         if (machineDef.Category == MachineCategory.Hub)
         {
-            if (state.HubPlaced)
+            if (planet.HubPlaced)
                 return ActionOutcome.Fail("place_machine", ErrorHubAlreadyPlaced, "Expedition Hub has already been placed.");
 
             if (!string.IsNullOrWhiteSpace(recipeId))
@@ -353,11 +410,13 @@ public static class SimulationEngine
                 {
                     int tx = x + dx;
                     int ty = y + dy;
-                    if (!state.World.InBounds(tx, ty))
+                    if (!world.InBounds(tx, ty))
                         return ActionOutcome.Fail("place_machine", ErrorInvalidAction, "Target footprint is out of bounds.");
-                    if (state.OccupiedMap.ContainsKey((tx, ty)))
+                    if (world.IsMountain(tx, ty))
+                        return ActionOutcome.Fail("place_machine", ErrorMountainBlocked, "Cannot place the Expedition Hub on a mountain.");
+                    if (planet.OccupiedMap.ContainsKey((tx, ty)))
                         return ActionOutcome.Fail("place_machine", ErrorInvalidAction, "Target footprint overlaps an existing machine.");
-                    if (state.World.GetMineAt(tx, ty) is not null)
+                    if (world.GetMineAt(tx, ty) is not null)
                         return ActionOutcome.Fail("place_machine", ErrorInvalidAction, "Cannot place the Expedition Hub on an ore mine.");
                 }
             }
@@ -368,10 +427,10 @@ public static class SimulationEngine
             player.TryConsumeItems(machineDef.BuildCost);
 
             var hubInstance = new MachineInstance(x, y, machineId, normalizedDir, null, null, w, h);
-            state.RegisterMachine(hubInstance);
-            state.HubPlaced = true;
-            state.World.SetHubPosition(x + 1, y + 1);
-            state.World.RevealAround(x + 1, y + 1, WorldGenerator.InitialHubRevealRadius);
+            planet.RegisterMachine(hubInstance);
+            planet.HubPlaced = true;
+            world.SetHubPosition(x + 1, y + 1);
+            world.RevealAround(x + 1, y + 1, WorldGenerator.InitialHubRevealRadius);
             state.Revision++;
             return ActionOutcome.Success("place_machine");
         }
@@ -382,21 +441,37 @@ public static class SimulationEngine
             {
                 int tx = x + dx;
                 int ty = y + dy;
-                if (!state.World.InBounds(tx, ty))
+                if (!world.InBounds(tx, ty))
                     return ActionOutcome.Fail("place_machine", ErrorInvalidAction, "Target footprint is out of bounds.");
-                if (state.World.IsHubPad(tx, ty))
+                if (world.IsMountain(tx, ty))
+                    return ActionOutcome.Fail("place_machine", ErrorMountainBlocked, "Cannot build on a mountain. Use TNT to clear mountains first.");
+                if (world.IsHubPad(tx, ty))
                     return ActionOutcome.Fail("place_machine", ErrorInvalidAction, "Cannot place a machine on the 3x3 Hub pad.");
             }
+        }
+
+        // In-place reorient for same conveyor belt when dragging around corners (only when direction differs)
+        if (w == 1 && h == 1 &&
+            machineId.StartsWith("conveyor_", StringComparison.Ordinal) &&
+            planet.TryGetMachineAtTile(x, y, out var sameBelt) &&
+            sameBelt is not null &&
+            string.Equals(sameBelt.MachineId, machineId, StringComparison.Ordinal) &&
+            sameBelt.Dir != normalizedDir)
+        {
+            sameBelt.Dir = normalizedDir;
+            state.Revision++;
+            return ActionOutcome.Success("place_machine");
         }
 
         // In-place upgrade for 1x1 Transport (belts) or 1x1 Extractor (drills)
         if (w == 1 && h == 1 &&
             (machineDef.Category == MachineCategory.Transport || machineDef.Category == MachineCategory.Extractor) &&
-            state.TryGetMachineAtTile(x, y, out var existing) &&
+            planet.TryGetMachineAtTile(x, y, out var existing) &&
             existing is not null &&
             state.Registry.TryGetMachine(existing.MachineId, out var existingDef) &&
             existingDef.Category == machineDef.Category &&
-            !string.Equals(existing.MachineId, machineId, StringComparison.Ordinal))
+            !string.Equals(existing.MachineId, machineId, StringComparison.Ordinal) &&
+            existing.MachineId.StartsWith("conveyor_", StringComparison.Ordinal) == machineId.StartsWith("conveyor_", StringComparison.Ordinal))
         {
             if (!player.HasItems(machineDef.BuildCost))
                 return ActionOutcome.Fail("place_machine", ErrorInvalidAction, "Insufficient resources in personal inventory.");
@@ -405,12 +480,12 @@ public static class SimulationEngine
             foreach (var (itemId, amount) in existingDef.BuildCost)
                 player.AddInventory(itemId, amount);
 
-            state.UnregisterMachine(existing);
+            planet.UnregisterMachine(existing);
 
             string? upgradeStalled = null;
             if (machineDef.Category == MachineCategory.Extractor)
             {
-                var mineAtTile = state.World.GetMineAt(x, y);
+                var mineAtTile = world.GetMineAt(x, y);
                 if (mineAtTile is not null)
                 {
                     var ore = state.Registry.GetOre(mineAtTile.OreId);
@@ -426,7 +501,7 @@ public static class SimulationEngine
             foreach (var (k, v) in existing.OutputBuffer)
                 upgraded.OutputBuffer[k] = v;
 
-            state.RegisterMachine(upgraded);
+            planet.RegisterMachine(upgraded);
             state.Revision++;
             return ActionOutcome.Success("place_machine");
         }
@@ -435,12 +510,12 @@ public static class SimulationEngine
         {
             for (int dx = 0; dx < w; dx++)
             {
-                if (state.OccupiedMap.ContainsKey((x + dx, y + dy)))
+                if (planet.OccupiedMap.ContainsKey((x + dx, y + dy)))
                     return ActionOutcome.Fail("place_machine", ErrorInvalidAction, "Target footprint overlaps an existing machine.");
             }
         }
 
-        var mine = state.World.GetMineAt(x, y);
+        var mine = world.GetMineAt(x, y);
         if (machineDef.Category == MachineCategory.Extractor)
         {
             if (mine is null)
@@ -452,7 +527,7 @@ public static class SimulationEngine
             {
                 for (int dx = 0; dx < w; dx++)
                 {
-                    if (state.World.GetMineAt(x + dx, y + dy) is not null)
+                    if (world.GetMineAt(x + dx, y + dy) is not null)
                         return ActionOutcome.Fail("place_machine", ErrorInvalidAction, "Cannot place a non-extractor machine on an ore mine.");
                 }
             }
@@ -488,7 +563,7 @@ public static class SimulationEngine
         }
 
         var instance = new MachineInstance(x, y, machineId, normalizedDir, normalizedRecipeId, stalledReason, w, h);
-        state.RegisterMachine(instance);
+        planet.RegisterMachine(instance);
         state.Revision++;
         return ActionOutcome.Success("place_machine");
     }
@@ -500,13 +575,14 @@ public static class SimulationEngine
         if (!state.TryGetPlayer(playerId, out var player) || player is null)
             return ActionOutcome.Fail("remove_machine", ErrorInvalidAction, "Player not found.");
 
-        if (!state.TryGetMachineAtTile(x, y, out var machine) || machine is null)
+        var planet = state.GetPlayerPlanet(player);
+        if (!planet.TryGetMachineAtTile(x, y, out var machine) || machine is null)
             return ActionOutcome.Fail("remove_machine", ErrorInvalidAction, "No machine at target tile.");
 
         if (string.Equals(machine.MachineId, "hub", StringComparison.Ordinal))
             return ActionOutcome.Fail("remove_machine", ErrorInvalidAction, "Cannot dismantle the Expedition Hub.");
 
-        state.UnregisterMachine(machine);
+        planet.UnregisterMachine(machine);
 
         if (state.Registry.TryGetMachine(machine.MachineId, out var machineDef))
         {
@@ -537,7 +613,8 @@ public static class SimulationEngine
         if (!state.TryGetPlayer(playerId, out var player) || player is null)
             return ActionOutcome.Fail("set_recipe", ErrorInvalidAction, "Player not found.");
 
-        if (!state.TryGetMachineAtTile(x, y, out var machine) || machine is null)
+        var planet = state.GetPlayerPlanet(player);
+        if (!planet.TryGetMachineAtTile(x, y, out var machine) || machine is null)
             return ActionOutcome.Fail("set_recipe", ErrorInvalidAction, "No machine at target tile.");
 
         var machineDef = state.Registry.GetMachine(machine.MachineId);
@@ -596,7 +673,8 @@ public static class SimulationEngine
         if (string.IsNullOrWhiteSpace(itemId) || !state.Registry.TryGetItem(itemId, out _))
             return ActionOutcome.Fail("deposit_machine", ErrorInvalidAction, $"Unknown item '{itemId}'.");
 
-        if (!state.TryGetMachineAtTile(x, y, out var machine) || machine is null)
+        var planet = state.GetPlayerPlanet(player);
+        if (!planet.TryGetMachineAtTile(x, y, out var machine) || machine is null)
             return ActionOutcome.Fail("deposit_machine", ErrorInvalidAction, "No machine at target tile.");
 
         var machineDef = state.Registry.GetMachine(machine.MachineId);
@@ -652,7 +730,8 @@ public static class SimulationEngine
         if (amount.HasValue && amount.Value <= 0)
             return ActionOutcome.Fail("collect_machine", ErrorInvalidAction, "Collect amount must be positive.");
 
-        if (!state.TryGetMachineAtTile(x, y, out var machine) || machine is null)
+        var planet = state.GetPlayerPlanet(player);
+        if (!planet.TryGetMachineAtTile(x, y, out var machine) || machine is null)
             return ActionOutcome.Fail("collect_machine", ErrorInvalidAction, "No machine at target tile.");
 
         if (!string.IsNullOrWhiteSpace(itemId))
@@ -795,6 +874,88 @@ public static class SimulationEngine
         return ActionOutcome.Success("deliver_goal");
     }
 
+    public static ActionOutcome PlaceTnt(GameState state, string playerId, int x, int y)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+
+        if (!state.TryGetPlayer(playerId, out var player) || player is null)
+            return ActionOutcome.Fail("place_tnt", ErrorInvalidAction, "Player not found.");
+
+        if (player.GetInventoryCount("tnt") < 1)
+            return ActionOutcome.Fail("place_tnt", ErrorInvalidAction, "No TNT available in personal inventory.");
+
+        var planet = state.GetPlayerPlanet(player);
+        var world = planet.World!;
+        if (!world.InBounds(x, y))
+            return ActionOutcome.Fail("place_tnt", ErrorInvalidAction, "Target tile is out of bounds.");
+
+        if (world.IsMountain(x, y))
+            return ActionOutcome.Fail("place_tnt", ErrorMountainBlocked, "Cannot place TNT directly on a mountain tile.");
+
+        if (planet.OccupiedMap.ContainsKey((x, y)) || world.GetMineAt(x, y) is not null || world.IsHubPad(x, y))
+            return ActionOutcome.Fail("place_tnt", ErrorInvalidAction, "Target tile is occupied.");
+
+        if (planet.TntCharges.Any(c => c.X == x && c.Y == y))
+            return ActionOutcome.Fail("place_tnt", ErrorInvalidAction, "TNT is already placed on that tile.");
+
+        player.ConsumeInventory("tnt", 1);
+        planet.TntCharges.Add(new TntCharge($"tnt_{++state.NextTntSeq}", x, y, player.PlayerId));
+        state.Revision++;
+        return ActionOutcome.Success("place_tnt");
+    }
+
+    public static ActionOutcome DetonateTnt(GameState state, string playerId)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+
+        if (!state.TryGetPlayer(playerId, out var player) || player is null)
+            return ActionOutcome.Fail("detonate_tnt", ErrorInvalidAction, "Player not found.");
+
+        var planet = state.GetPlayerPlanet(player);
+        var world = planet.World!;
+        var owned = planet.TntCharges.Where(c => string.Equals(c.OwnerPlayerId, player.PlayerId, StringComparison.Ordinal)).ToList();
+        if (owned.Count == 0)
+            return ActionOutcome.Fail("detonate_tnt", ErrorNoTntPlaced, "You have no TNT placed on this planet.");
+
+        planet.TntCharges.RemoveAll(c => string.Equals(c.OwnerPlayerId, player.PlayerId, StringComparison.Ordinal));
+        foreach (var charge in owned)
+        {
+            world.ClearMountainBox(charge.X, charge.Y, 2);
+            planet.Explosions.Add(new ExplosionEffect(charge.X, charge.Y, state.TickCount));
+        }
+
+        state.Revision++;
+        return ActionOutcome.Success("detonate_tnt");
+    }
+
+    public static ActionOutcome TravelPlanet(GameState state, string playerId, string planetId)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+
+        if (!state.TryGetPlayer(playerId, out var player) || player is null)
+            return ActionOutcome.Fail("travel_planet", ErrorInvalidAction, "Player not found.");
+
+        if (string.IsNullOrWhiteSpace(planetId) || !state.Planets.ContainsKey(planetId.Trim()))
+            return ActionOutcome.Fail("travel_planet", ErrorInvalidPlanet, $"Unknown planet '{planetId}'.");
+
+        string targetId = planetId.Trim();
+        if (string.Equals(player.PlanetId, targetId, StringComparison.Ordinal))
+            return ActionOutcome.Success("travel_planet", stateChanged: false);
+
+        if (!IsPlayerNearRocketPad(state, player))
+            return ActionOutcome.Fail("travel_planet", ErrorRocketNotInRange, "Move within 5.5 tiles of a Rocket Launchpad to travel.");
+
+        var targetPlanet = state.EnsurePlanetLoaded(targetId);
+        var targetWorld = targetPlanet.World!;
+
+        player.PlanetId = targetId;
+        player.X = targetWorld.SpawnX + 0.5;
+        player.Y = targetWorld.SpawnY + 0.5;
+        targetWorld.RevealAround(targetWorld.SpawnX, targetWorld.SpawnY, VisionRadius);
+        state.Revision++;
+        return ActionOutcome.Success("travel_planet");
+    }
+
     public static bool Tick(GameState state, double dtMs)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -804,7 +965,42 @@ public static class SimulationEngine
         state.TickCount++;
         bool stateChanged = false;
 
-        var orderedMachines = state.Machines.Values
+        // Only simulate planets that currently have at least one player (or "home" if no players yet)
+        var activePlanetIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var p in state.Players.Values)
+        {
+            if (state.Planets.ContainsKey(p.PlanetId))
+                activePlanetIds.Add(p.PlanetId);
+        }
+        if (activePlanetIds.Count == 0)
+            activePlanetIds.Add("home");
+
+        foreach (string planetId in activePlanetIds)
+        {
+            var planet = state.EnsurePlanetLoaded(planetId);
+            if (TickPlanet(state, planet, dtMs))
+                stateChanged = true;
+        }
+
+        if (stateChanged)
+            state.Revision++;
+
+        return stateChanged;
+    }
+
+    private static bool TickPlanet(GameState state, PlanetRuntime planet, double dtMs)
+    {
+        var world = planet.World!;
+        bool stateChanged = false;
+
+        if (planet.Explosions.Count > 0)
+        {
+            int removed = planet.Explosions.RemoveAll(e => state.TickCount - e.Tick > 20);
+            if (removed > 0)
+                stateChanged = true;
+        }
+
+        var orderedMachines = planet.Machines.Values
             .OrderBy(m => m.Y)
             .ThenBy(m => m.X)
             .ToList();
@@ -816,7 +1012,7 @@ public static class SimulationEngine
             if (machineDef.Category != MachineCategory.Extractor)
                 continue;
 
-            var mine = state.World.GetMineAt(machine.X, machine.Y);
+            var mine = world.GetMineAt(machine.X, machine.Y);
             if (mine is null)
             {
                 if (!string.Equals(machine.StalledReason, "NO_MINE", StringComparison.Ordinal))
@@ -993,12 +1189,12 @@ public static class SimulationEngine
             bool pushed = false;
             foreach (var (fx, fy) in GetFrontOutputTiles(machine))
             {
-                if (!state.World.InBounds(fx, fy))
+                if (!world.InBounds(fx, fy))
                     continue;
 
                 foreach (string itemId in candidateItems)
                 {
-                    if (TryPushItemToTile(state, fx, fy, itemId, movedConveyors))
+                    if (TryPushItemToTile(state, planet, fx, fy, itemId, movedConveyors))
                     {
                         machine.RemoveOutput(itemId, 1);
                         stateChanged = true;
@@ -1011,7 +1207,7 @@ public static class SimulationEngine
             }
         }
 
-        // Phase 3b: Advance conveyor timers once, then relax downstream-first
+        // Phase 3b: Advance transport (belts, splitters, mergers) timers once, then relax downstream-first
         var readyConveyors = new List<MachineInstance>();
         foreach (var machine in orderedMachines)
         {
@@ -1051,31 +1247,57 @@ public static class SimulationEngine
             for (int i = readyConveyors.Count - 1; i >= 0; i--)
             {
                 var belt = readyConveyors[i];
-                var (dx, dy) = GetDirectionDelta(belt.Dir);
-                int fx = belt.X + dx;
-                int fy = belt.Y + dy;
-
                 string? itemId = belt.OutputBuffer
                     .Where(kv => kv.Value > 0)
                     .Select(kv => kv.Key)
                     .OrderBy(k => k, StringComparer.Ordinal)
                     .FirstOrDefault();
 
-                if (itemId is not null &&
-                    state.World.InBounds(fx, fy) &&
-                    TryPushItemToTile(state, fx, fy, itemId, movedConveyors))
+                if (itemId is null)
+                    continue;
+
+                if (string.Equals(belt.MachineId, "splitter", StringComparison.Ordinal))
                 {
-                    belt.RemoveOutput(itemId, 1);
-                    belt.ProgressMs = 0;
-                    readyConveyors.RemoveAt(i);
-                    relaxed = true;
-                    stateChanged = true;
+                    int[] dirs = [belt.Dir, (belt.Dir + 1) % 4, (belt.Dir + 3) % 4];
+                    bool splitPushed = false;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int outIdx = (belt.RoundRobinIndex + k) % 3;
+                        var (dx, dy) = GetDirectionDelta(dirs[outIdx]);
+                        int fx = belt.X + dx;
+                        int fy = belt.Y + dy;
+                        if (world.InBounds(fx, fy) && TryPushItemToTile(state, planet, fx, fy, itemId, movedConveyors))
+                        {
+                            belt.RemoveOutput(itemId, 1);
+                            belt.ProgressMs = 0;
+                            belt.RoundRobinIndex = (outIdx + 1) % 3;
+                            readyConveyors.RemoveAt(i);
+                            relaxed = true;
+                            stateChanged = true;
+                            splitPushed = true;
+                            break;
+                        }
+                    }
+                    if (splitPushed) continue;
+                }
+                else
+                {
+                    var (dx, dy) = GetDirectionDelta(belt.Dir);
+                    int fx = belt.X + dx;
+                    int fy = belt.Y + dy;
+
+                    if (world.InBounds(fx, fy) &&
+                        TryPushItemToTile(state, planet, fx, fy, itemId, movedConveyors))
+                    {
+                        belt.RemoveOutput(itemId, 1);
+                        belt.ProgressMs = 0;
+                        readyConveyors.RemoveAt(i);
+                        relaxed = true;
+                        stateChanged = true;
+                    }
                 }
             }
         }
-
-        if (stateChanged)
-            state.Revision++;
 
         return stateChanged;
     }
@@ -1105,14 +1327,15 @@ public static class SimulationEngine
 
     private static bool TryPushItemToTile(
         GameState state,
+        PlanetRuntime planet,
         int fx,
         int fy,
         string itemId,
         HashSet<(int X, int Y)> movedConveyors)
     {
-        if (state.World.IsHubPad(fx, fy))
+        if (planet.World!.IsHubPad(fx, fy))
         {
-            if (state.TryGetMachineAtTile(fx, fy, out var hubMachine) &&
+            if (planet.TryGetMachineAtTile(fx, fy, out var hubMachine) &&
                 hubMachine is not null &&
                 string.Equals(hubMachine.MachineId, "hub", StringComparison.Ordinal))
             {
@@ -1127,14 +1350,15 @@ public static class SimulationEngine
             return false;
         }
 
-        if (!state.TryGetMachineAtTile(fx, fy, out var target) || target is null)
+        if (!planet.TryGetMachineAtTile(fx, fy, out var target) || target is null)
             return false;
 
         var targetDef = state.Registry.GetMachine(target.MachineId);
 
         if (targetDef.Category == MachineCategory.Transport)
         {
-            if (target.GetTotalOutputCount() == 0)
+            int cap = targetDef.StorageCapacity > 0 ? targetDef.StorageCapacity : 1;
+            if (target.GetTotalOutputCount() < cap)
             {
                 target.AddOutput(itemId, 1);
                 target.ProgressMs = 0;

@@ -7,6 +7,7 @@ import {
     MILESTONES,
     FINAL_GOAL,
     DEFAULT_CATALOG,
+    PLANET_CATALOG,
     buildCatalogIndex,
     getEndlessWaveGoal,
     encodeUint8ArrayToBase64,
@@ -23,6 +24,7 @@ export const MAX_MOVE_STEP = 1.35;
 export const MAX_MINE_REACH = 3.2;
 export const WORKBENCH_RANGE = 4.5;
 export const HUB_INTERACT_RANGE = 4.5;
+export const ROCKET_INTERACT_RANGE = 5.5;
 export const MAX_MACHINE_BUFFER_PER_OUTPUT = 10;
 export const MAX_PROCESSOR_INPUT_PER_ITEM = 24;
 export const MAX_HUB_BUFFER = 200;
@@ -37,6 +39,10 @@ export const ERROR_STORAGE_FULL = "STORAGE_FULL";
 export const ERROR_HUB_ALREADY_PLACED = "HUB_ALREADY_PLACED";
 export const ERROR_HUB_NOT_PLACED = "HUB_NOT_PLACED";
 export const ERROR_HUB_OUT_OF_RANGE = "HUB_OUT_OF_RANGE";
+export const ERROR_MOUNTAIN_BLOCKED = "MOUNTAIN_BLOCKED";
+export const ERROR_NO_TNT_PLACED = "NO_TNT_PLACED";
+export const ERROR_ROCKET_NOT_IN_RANGE = "ROCKET_NOT_IN_RANGE";
+export const ERROR_INVALID_PLANET = "INVALID_PLANET";
 
 const SPLITMIX_GAMMA = 0x9E3779B97F4A7C15n;
 const SPLITMIX_MUL1 = 0xBF58476D1CE4E5B9n;
@@ -213,6 +219,66 @@ function resolveWorldShape(worldOrState) {
         };
     }
     return null;
+}
+
+export function isTileMountain(worldOrState, x, y) {
+    if (!worldOrState || typeof worldOrState !== "object") return false;
+    const w = worldOrState.world ? worldOrState.world : worldOrState;
+    const bitset = w.mountainBitset || null;
+    if (!bitset) return false;
+    const width = (w.width !== undefined ? w.width : w.mapWidth) | 0;
+    const height = (w.height !== undefined ? w.height : w.mapHeight) | 0;
+    const ix = x | 0;
+    const iy = y | 0;
+    if (ix < 0 || ix >= width || iy < 0 || iy >= height) return false;
+    const idx = iy * width + ix;
+    const byteIdx = idx >> 3;
+    if (byteIdx >= bitset.length) return false;
+    return (bitset[byteIdx] & (1 << (idx & 7))) !== 0;
+}
+
+export function setTileMountain(world, x, y, value) {
+    if (!world || !world.mountainBitset) return false;
+    const ix = x | 0;
+    const iy = y | 0;
+    if (ix < 0 || ix >= world.width || iy < 0 || iy >= world.height) return false;
+    const idx = iy * world.width + ix;
+    const byteIdx = idx >> 3;
+    const mask = 1 << (idx & 7);
+    const has = (world.mountainBitset[byteIdx] & mask) !== 0;
+    if (has === Boolean(value)) return false;
+    if (value) {
+        world.mountainBitset[byteIdx] |= mask;
+    } else {
+        world.mountainBitset[byteIdx] &= ~mask;
+    }
+    world.mountainRev = (world.mountainRev || 0) + 1;
+    return true;
+}
+
+export function clearMountainBox(world, cx, cy, halfExtent = 2) {
+    if (!world || !world.mountainBitset || halfExtent < 0) return 0;
+    const minX = Math.max(0, (cx | 0) - halfExtent);
+    const maxX = Math.min(world.width - 1, (cx | 0) + halfExtent);
+    const minY = Math.max(0, (cy | 0) - halfExtent);
+    const maxY = Math.min(world.height - 1, (cy | 0) + halfExtent);
+    let cleared = 0;
+    for (let y = minY; y <= maxY; y++) {
+        const rowOffset = y * world.width;
+        for (let x = minX; x <= maxX; x++) {
+            const idx = rowOffset + x;
+            const byteIdx = idx >> 3;
+            const mask = 1 << (idx & 7);
+            if ((world.mountainBitset[byteIdx] & mask) !== 0) {
+                world.mountainBitset[byteIdx] &= ~mask;
+                cleared++;
+            }
+        }
+    }
+    if (cleared > 0) {
+        world.mountainRev = (world.mountainRev || 0) + 1;
+    }
+    return cleared;
 }
 
 export function isTileExplored(worldOrState, x, y) {
@@ -483,8 +549,8 @@ function generateScarceMines(width, height, spawnX, spawnY, biomeParams, catalog
         });
     }
 
-    // Step 1: Guarantee at least 1 iron_ore, 1 copper_ore, and 1 limestone within radius 8..34 of spawn (clamped for tiny maps)
-    const starterOres = ["iron_ore", "copper_ore", "limestone"];
+    // Step 1: Guarantee at least 1 iron_ore, 1 copper_ore, 1 limestone, and 1 sulfur_ore within radius 8..34 of spawn (clamped for tiny maps)
+    const starterOres = ["iron_ore", "copper_ore", "limestone", "sulfur_ore"];
     const maxStarterRadius = Math.min(34, Math.max(6, Math.floor(Math.min(width, height) / 2) - 1));
     const minStarterRadius = Math.min(8, Math.max(3, Math.floor(maxStarterRadius * 0.4)));
     const starterSpacing = Math.max(3, Math.min(profile.minSpacing, Math.floor(maxStarterRadius * 0.45)));
@@ -635,6 +701,7 @@ export function generateWorld(seed, catalogIndex = buildCatalogIndex(), width = 
 
     const totalTiles = width * height;
     const exploredBitset = new Uint8Array(Math.ceil(totalTiles / 8));
+    const mountainBitset = new Uint8Array(Math.ceil(totalTiles / 8));
     const minesByTile = new Map();
     for (const mine of mines) {
         minesByTile.set(mine.y * width + mine.x, mine);
@@ -653,12 +720,159 @@ export function generateWorld(seed, catalogIndex = buildCatalogIndex(), width = 
         exploredBitset,
         exploredCount: 0,
         exploredRev: 0,
+        mountainBitset,
+        mountainRev: 0,
         mines,
         minesByTile
     };
 
+    generateMountains(world, rng);
     revealAround(world, spawnX, spawnY, INITIAL_SPAWN_REVEAL_RADIUS);
     return world;
+}
+
+function generateMountains(world, rng) {
+    const width = world.width;
+    const height = world.height;
+    const totalTiles = width * height;
+    const targetClusters = clamp(Math.floor(totalTiles / 180), 12, 160);
+
+    const mineBuffer = new Set();
+    for (const mine of world.mines) {
+        for (let dy = -2; dy <= 2; dy++) {
+            for (let dx = -2; dx <= 2; dx++) {
+                const nx = mine.x + dx;
+                const ny = mine.y + dy;
+                if (nx >= 0 && nx < width && ny >= 0 && ny < height) {
+                    mineBuffer.add(ny * width + nx);
+                }
+            }
+        }
+    }
+
+    const spawnSafeRadiusSq = 10 * 10;
+    for (let c = 0; c < targetClusters; c++) {
+        const cx = rng.nextInt(2, Math.max(3, width - 2));
+        const cy = rng.nextInt(2, Math.max(3, height - 2));
+        const rx = rng.nextInt(2, 6);
+        const ry = rng.nextInt(2, 6);
+        const rot = rng.nextDouble() * Math.PI;
+        const cosR = Math.cos(rot);
+        const sinR = Math.sin(rot);
+
+        const bound = Math.max(rx, ry) + 1;
+        const minX = Math.max(0, cx - bound);
+        const maxX = Math.min(width - 1, cx + bound);
+        const minY = Math.max(0, cy - bound);
+        const maxY = Math.min(height - 1, cy + bound);
+
+        for (let y = minY; y <= maxY; y++) {
+            for (let x = minX; x <= maxX; x++) {
+                const sdx = x - world.spawnX;
+                const sdy = y - world.spawnY;
+                if (sdx * sdx + sdy * sdy <= spawnSafeRadiusSq) continue;
+                if (mineBuffer.has(y * width + x)) continue;
+
+                const ox = x - cx;
+                const oy = y - cy;
+                const lx = ox * cosR + oy * sinR;
+                const ly = -ox * sinR + oy * cosR;
+                const norm = (lx * lx) / (rx * rx) + (ly * ly) / (ry * ry);
+                const jitter = 0.15 * Math.sin(x * 0.7 + y * 0.5 + c);
+                if (norm + jitter <= 1.0) {
+                    setTileMountain(world, x, y, true);
+                }
+            }
+        }
+    }
+    world.mountainRev = 0;
+}
+
+export function createDestinationPlanetSpecs(homeSeed) {
+    const rng = new DeterministicRng((homeSeed ^ 0x51F7A39B) | 0);
+    const defs = PLANET_CATALOG.filter((p) => !p.isHome);
+    return defs.map((def) => ({
+        id: def.id,
+        name: def.name,
+        seed: rng.nextInt(1, 0x7FFFFFFF),
+        width: rng.nextInt(150, 601),
+        height: rng.nextInt(150, 601),
+        isHome: false
+    }));
+}
+
+export function createPlanetRuntime(spec, world = null) {
+    return {
+        id: spec.id,
+        name: spec.name,
+        seed: spec.seed,
+        width: spec.width,
+        height: spec.height,
+        isHome: Boolean(spec.isHome),
+        world,
+        hubPlaced: world ? Boolean(world.hubX !== null && world.hubY !== null) : false,
+        visited: Boolean(spec.isHome || world),
+        machines: new Map(),
+        occupiedMap: new Map(),
+        tntCharges: [],
+        explosions: []
+    };
+}
+
+export function ensurePlanetLoaded(state, planetId) {
+    const planets = state.planets;
+    if (!planets || !planets.has(planetId)) {
+        return state.planets ? state.planets.get("home") : null;
+    }
+    const planet = planets.get(planetId);
+    if (!planet.world) {
+        const generated = generateWorld(planet.seed, state.catalog, planet.width, planet.height);
+        planet.world = generated;
+        planet.visited = true;
+
+        let padX = clamp(generated.spawnX - 1, 0, Math.max(0, generated.width - 3));
+        let padY = clamp(generated.spawnY - 4, 0, Math.max(0, generated.height - 3));
+        if (padY + 2 >= generated.spawnY - 1 && padY <= generated.spawnY + 1) {
+            padY = clamp(generated.spawnY + 2, 0, Math.max(0, generated.height - 3));
+        }
+        for (let dy = 0; dy < 3; dy++) {
+            for (let dx = 0; dx < 3; dx++) {
+                setTileMountain(generated, padX + dx, padY + dy, false);
+            }
+        }
+        const padKey = tileKey(padX, padY);
+        planet.machines.set(padKey, {
+            x: padX,
+            y: padY,
+            w: 3,
+            h: 3,
+            machineId: "rocket_pad",
+            dir: 0,
+            recipeId: null,
+            inputBuffer: {},
+            outputBuffer: {},
+            progressMs: 0,
+            activeCraftRemainingMs: 0,
+            activeCraftRecipeId: null,
+            activeCraftConsumedInputs: {},
+            stalledReason: null,
+            roundRobinIndex: 0
+        });
+        for (let dy = 0; dy < 3; dy++) {
+            for (let dx = 0; dx < 3; dx++) {
+                planet.occupiedMap.set(tileKey(padX + dx, padY + dy), padKey);
+            }
+        }
+        revealAround(generated, generated.spawnX, generated.spawnY, INITIAL_SPAWN_REVEAL_RADIUS);
+    }
+    return planet;
+}
+
+export function getPlayerPlanet(state, player) {
+    if (state.planets && player && typeof player.planetId === "string" && state.planets.has(player.planetId)) {
+        return ensurePlanetLoaded(state, player.planetId);
+    }
+    return state.planets ? state.planets.get("home") : null;
 }
 
 export function createGameState(seed, catalogIndex = buildCatalogIndex(), width = 200, height = 200) {
@@ -675,8 +889,19 @@ export function createGameState(seed, catalogIndex = buildCatalogIndex(), width 
         goalProgress[itemId] = 0;
     }
 
+    const homePlanet = createPlanetRuntime(
+        { id: "home", name: "Terra Prime", seed: world.seed, width: world.width, height: world.height, isHome: true },
+        world
+    );
+    const planets = new Map();
+    planets.set("home", homePlanet);
+    for (const spec of createDestinationPlanetSpecs(world.seed)) {
+        planets.set(spec.id, createPlanetRuntime(spec, null));
+    }
+
     return {
         world,
+        planets,
         catalog: catalogIndex,
         tickCount: 0,
         revision: 0,
@@ -691,10 +916,11 @@ export function createGameState(seed, catalogIndex = buildCatalogIndex(), width 
         goalProgress,
         goalCompleted: false,
         hubPlaced: false,
-        machines: new Map(),
-        occupiedMap: new Map(),
+        machines: homePlanet.machines,
+        occupiedMap: homePlanet.occupiedMap,
         players: new Map(),
-        savedPlayerStates: new Map()
+        savedPlayerStates: new Map(),
+        nextTntSeq: 0
     };
 }
 
@@ -726,6 +952,42 @@ export function sanitizePlayerName(rawName, seat = 0) {
     return trimmed.length > 24 ? trimmed.slice(0, 24) : trimmed;
 }
 
+function applyBibUnlock(state, player, grantTestItems) {
+    if (!player || player.name.trim() !== "BiB") return;
+    const raw = (state.catalog && state.catalog.raw) || DEFAULT_CATALOG;
+    const milestones = Array.isArray(raw.milestones) && raw.milestones.length > 0 ? raw.milestones : MILESTONES;
+    state.currentTier = MAX_TIER;
+    state.drillTier = MAX_TIER;
+    state.machineTier = MAX_TIER;
+    state.currentStageIndex = milestones.length;
+    state.goalCompleted = true;
+    const unlockedSet = new Set(Array.isArray(state.unlockedIds) ? state.unlockedIds : []);
+    for (const ms of milestones) {
+        unlockedSet.add(ms.id);
+        if (Array.isArray(ms.unlocks)) {
+            for (const u of ms.unlocks) unlockedSet.add(u);
+        }
+    }
+    unlockedSet.add("final_goal");
+    unlockedSet.add("rocket_pad");
+    state.unlockedIds = Array.from(unlockedSet);
+
+    if (grantTestItems) {
+        const kit = {
+            iron_plate: 500, iron_rod: 300, copper_wire: 500, concrete: 500,
+            cable: 200, steel_ingot: 200, reinforced_plate: 200, rotor: 200,
+            stator: 200, modular_frame: 200, circuit_board: 200,
+            heavy_modular_frame: 200, computer: 200, motor: 200,
+            orbital_core: 100, sulfur_ore: 100, gunpowder: 100, tnt: 50
+        };
+        for (const [id, qty] of Object.entries(kit)) {
+            if (getInventoryCount(player, id) < qty) {
+                addInventory(player, id, qty - getInventoryCount(player, id));
+            }
+        }
+    }
+}
+
 export function addOrReconnectPlayer(state, playerId, name, seat, connected = true) {
     if (typeof playerId !== "string" || playerId.trim().length === 0) {
         throw new Error("PlayerId cannot be empty.");
@@ -746,20 +1008,16 @@ export function addOrReconnectPlayer(state, playerId, name, seat, connected = tr
         if (existing.scannerOreId === undefined) {
             existing.scannerOreId = null;
         }
-        revealAround(state.world, Math.floor(existing.x), Math.floor(existing.y), VISION_RADIUS);
+        if (!existing.planetId) {
+            existing.planetId = "home";
+        }
+        const planet = getPlayerPlanet(state, existing);
+        const world = planet ? planet.world : state.world;
+        revealAround(world, Math.floor(existing.x), Math.floor(existing.y), VISION_RADIUS);
+        applyBibUnlock(state, existing, false);
         state.revision++;
         return existing;
     }
-
-    const defaultSpawnX = Number.isFinite(state.world.spawnX)
-        ? state.world.spawnX + 0.5
-        : Math.floor(state.world.width / 2) + 0.5;
-    const defaultSpawnY = Number.isFinite(state.world.spawnY)
-        ? state.world.spawnY + 0.5
-        : Math.floor(state.world.height / 2) + 0.5;
-
-    let spawnX = defaultSpawnX;
-    let spawnY = defaultSpawnY;
 
     const savedMap = state.savedPlayerStates;
     const savedById = savedMap ? savedMap.get(playerId) : null;
@@ -772,15 +1030,32 @@ export function addOrReconnectPlayer(state, playerId, name, seat, connected = tr
         matchedByFallback = Boolean(saved);
     }
 
+    const isFreshJoin = !saved;
     if (saved) {
         consumeSavedPlayerState(state, saved, matchedByFallback);
     } else if (seat === 0 && savedMap && savedMap.has("__singleplayer_fallback__")) {
         savedMap.delete("__singleplayer_fallback__");
     }
 
+    const targetPlanetId = saved && typeof saved.planetId === "string" && state.planets && state.planets.has(saved.planetId)
+        ? saved.planetId
+        : "home";
+    const targetPlanet = state.planets ? ensurePlanetLoaded(state, targetPlanetId) : null;
+    const targetWorld = targetPlanet ? targetPlanet.world : state.world;
+
+    const defaultSpawnX = Number.isFinite(targetWorld.spawnX)
+        ? targetWorld.spawnX + 0.5
+        : Math.floor(targetWorld.width / 2) + 0.5;
+    const defaultSpawnY = Number.isFinite(targetWorld.spawnY)
+        ? targetWorld.spawnY + 0.5
+        : Math.floor(targetWorld.height / 2) + 0.5;
+
+    let spawnX = defaultSpawnX;
+    let spawnY = defaultSpawnY;
+
     if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
-        spawnX = clamp(saved.x, 0.5, state.world.width - 0.5);
-        spawnY = clamp(saved.y, 0.5, state.world.height - 0.5);
+        spawnX = clamp(saved.x, 0.5, targetWorld.width - 0.5);
+        spawnY = clamp(saved.y, 0.5, targetWorld.height - 0.5);
     }
 
     const inventory = saved && saved.inventory
@@ -801,11 +1076,13 @@ export function addOrReconnectPlayer(state, playerId, name, seat, connected = tr
         y: spawnY,
         inventory,
         scannerOreId,
+        planetId: targetPlanetId,
         lastMineMs: null
     };
 
+    applyBibUnlock(state, player, isFreshJoin);
     state.players.set(playerId, player);
-    revealAround(state.world, Math.floor(spawnX), Math.floor(spawnY), VISION_RADIUS);
+    revealAround(targetWorld, Math.floor(spawnX), Math.floor(spawnY), VISION_RADIUS);
     state.revision++;
     return player;
 }
@@ -863,7 +1140,8 @@ export function removePlayer(state, playerId) {
         name: player.name,
         seat: player.seat,
         inventory: clonePositiveIntMap(player.inventory),
-        scannerOreId: typeof player.scannerOreId === "string" ? player.scannerOreId : null
+        scannerOreId: typeof player.scannerOreId === "string" ? player.scannerOreId : null,
+        planetId: typeof player.planetId === "string" ? player.planetId : "home"
     };
     if (!state.savedPlayerStates) {
         state.savedPlayerStates = new Map();
@@ -1048,9 +1326,10 @@ function isMachineUnlocked(state, machineDef) {
 
 export function isPlayerNearWorkbench(state, player) {
     if (!state || !player) return false;
-    const machines = state.machines instanceof Map
-        ? state.machines.values()
-        : (Array.isArray(state.machines) ? state.machines : []);
+    const planet = state.planets ? getPlayerPlanet(state, player) : state;
+    const machines = planet && planet.machines instanceof Map
+        ? planet.machines.values()
+        : (planet && Array.isArray(planet.machines) ? planet.machines : []);
     for (const machine of machines) {
         if (machine && (machine.machineId === "workbench" || machine.machineId === "hub")) {
             const cx = machine.x + (machine.w || 1) * 0.5;
@@ -1065,14 +1344,34 @@ export function isPlayerNearWorkbench(state, player) {
 }
 
 export function isPlayerNearHub(state, player) {
-    if (!state || !state.hubPlaced || !player) return false;
-    const world = state.world || state;
+    if (!state || !player) return false;
+    const planet = state.planets ? getPlayerPlanet(state, player) : state;
+    if (!planet || !planet.hubPlaced) return false;
+    const world = planet.world || planet;
     if (world.hubX === null || world.hubX === undefined || world.hubY === null || world.hubY === undefined) {
         return false;
     }
     const cx = world.hubX + 0.5;
     const cy = world.hubY + 0.5;
     return Math.hypot(player.x - cx, player.y - cy) <= HUB_INTERACT_RANGE + 1e-9;
+}
+
+export function isPlayerNearRocketPad(state, player) {
+    if (!state || !player) return false;
+    const planet = state.planets ? getPlayerPlanet(state, player) : state;
+    const machines = planet && planet.machines instanceof Map
+        ? planet.machines.values()
+        : (planet && Array.isArray(planet.machines) ? planet.machines : []);
+    for (const machine of machines) {
+        if (machine && machine.machineId === "rocket_pad") {
+            const cx = machine.x + (machine.w || 1) * 0.5;
+            const cy = machine.y + (machine.h || 1) * 0.5;
+            if (Math.hypot(player.x - cx, player.y - cy) <= ROCKET_INTERACT_RANGE + 1e-9) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 export function scanNearestResource(state, playerOrPos, oreId) {
@@ -1224,6 +1523,9 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
         const player = state.players.get(playerId);
         if (!player) return outcomeFail(kind, ERROR_INVALID_ACTION, "Player not found.");
 
+        const planet = getPlayerPlanet(state, player);
+        const world = planet ? planet.world : state.world;
+
         const dx = Number(action.dx);
         const dy = Number(action.dy);
         if (!Number.isFinite(dx) || !Number.isFinite(dy)) {
@@ -1239,26 +1541,39 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
             stepY *= scale;
         }
 
-        const tileX = clamp(Math.floor(player.x), 0, state.world.width - 1);
-        const tileY = clamp(Math.floor(player.y), 0, state.world.height - 1);
+        const tileX = clamp(Math.floor(player.x), 0, world.width - 1);
+        const tileY = clamp(Math.floor(player.y), 0, world.height - 1);
         const biomeIdx = getBiomeIndexAt(
             tileX,
             tileY,
-            state.world.width,
-            state.world.height,
-            state.world.biomeParams
+            world.width,
+            world.height,
+            world.biomeParams
         );
         const biomeDef = state.catalog.biomesByIndex[biomeIdx];
         const speedMul = biomeDef ? biomeDef.moveSpeedMul : 1.0;
 
-        const newX = clamp(player.x + stepX * speedMul, 0.5, state.world.width - 0.5);
-        const newY = clamp(player.y + stepY * speedMul, 0.5, state.world.height - 0.5);
+        const targetX = clamp(player.x + stepX * speedMul, 0.5, world.width - 0.5);
+        const targetY = clamp(player.y + stepY * speedMul, 0.5, world.height - 0.5);
+
+        let newX = targetX;
+        let newY = targetY;
+        if (isTileMountain(world, Math.floor(targetX), Math.floor(targetY))) {
+            if (!isTileMountain(world, Math.floor(targetX), Math.floor(player.y))) {
+                newY = player.y;
+            } else if (!isTileMountain(world, Math.floor(player.x), Math.floor(targetY))) {
+                newX = player.x;
+            } else {
+                newX = player.x;
+                newY = player.y;
+            }
+        }
 
         const moved = Math.abs(newX - player.x) > 1e-12 || Math.abs(newY - player.y) > 1e-12;
         player.x = newX;
         player.y = newY;
 
-        const revealed = revealAround(state.world, Math.floor(newX), Math.floor(newY), VISION_RADIUS);
+        const revealed = revealAround(world, Math.floor(newX), Math.floor(newY), VISION_RADIUS);
         if (moved || revealed) {
             state.revision++;
             return outcomeOk(kind, true);
@@ -1270,8 +1585,10 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
         const player = state.players.get(playerId);
         if (!player) return outcomeFail(kind, ERROR_INVALID_ACTION, "Player not found.");
 
+        const planet = getPlayerPlanet(state, player);
+        const world = planet ? planet.world : state.world;
         const [x, y] = resolveActionCoords(action);
-        const mine = getMineAt(state.world, x, y);
+        const mine = getMineAt(world, x, y);
         if (!mine) return outcomeFail(kind, ERROR_INVALID_ACTION, "No ore mine at target tile.");
 
         const distX = player.x - (x + 0.5);
@@ -1312,6 +1629,8 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
             return outcomeFail(kind, ERROR_INVALID_ACTION, "Player not found.");
         }
 
+        const planet = getPlayerPlanet(state, player) || state;
+        const world = planet.world || state.world;
         const machineId = kind === "place_hub" ? "hub" : action.machineId;
         const [x, y] = resolveActionCoords(action);
         const dir = action.dir !== undefined && action.dir !== null ? (action.dir | 0) : 0;
@@ -1325,7 +1644,7 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
             return outcomeFail(kind, ERROR_INVALID_ACTION, "Unknown machine '" + machineId + "'.");
         }
 
-        if (machineId === "hub" && state.hubPlaced) {
+        if (machineId === "hub" && planet.hubPlaced) {
             return outcomeFail(kind, ERROR_HUB_ALREADY_PLACED, "Expedition Hub has already been placed.");
         }
 
@@ -1344,24 +1663,36 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
             for (let dx = 0; dx < w; dx++) {
                 const tx = x + dx;
                 const ty = y + dy;
-                if (!inBounds(state.world, tx, ty)) {
+                if (!inBounds(world, tx, ty)) {
                     return outcomeFail(kind, ERROR_INVALID_ACTION, "Target footprint is out of bounds.");
                 }
-                if (machineId !== "hub" && isOnHubPad(state.world, tx, ty)) {
+                if (isTileMountain(world, tx, ty)) {
+                    return outcomeFail(kind, ERROR_MOUNTAIN_BLOCKED, "Cannot build on a mountain. Use TNT to clear mountains first.");
+                }
+                if (machineId !== "hub" && isOnHubPad(world, tx, ty)) {
                     return outcomeFail(kind, ERROR_INVALID_ACTION, "Cannot place a machine on the 3x3 Hub pad.");
                 }
             }
         }
 
+        // In-place reorient for same conveyor belt when dragging around corners (only when direction differs)
+        const existingAtAnchor = getMachineAtTile(planet, x, y);
+        const normBeltDir = ((dir % 4) + 4) % 4;
+        if (w === 1 && h === 1 && machineId.indexOf("conveyor_") === 0 && existingAtAnchor && existingAtAnchor.machineId === machineId && existingAtAnchor.dir !== normBeltDir) {
+            existingAtAnchor.dir = normBeltDir;
+            state.revision++;
+            return outcomeOk(kind, true);
+        }
+
         // Check for in-place upgrade on 1x1 Transport or Extractor
-        const existingAtAnchor = getMachineAtTile(state, x, y);
         if (w === 1 && h === 1 && existingAtAnchor && existingAtAnchor.x === x && existingAtAnchor.y === y) {
             const existingDef = state.catalog.machinesById.get(existingAtAnchor.machineId);
             if (
                 existingDef &&
                 existingDef.category === machineDef.category &&
                 (machineDef.category === "Transport" || machineDef.category === "Extractor") &&
-                existingAtAnchor.machineId !== machineId
+                existingAtAnchor.machineId !== machineId &&
+                (existingAtAnchor.machineId.indexOf("conveyor_") === 0) === (machineId.indexOf("conveyor_") === 0)
             ) {
                 if (!hasItems(player, machineDef.buildCost)) {
                     return outcomeFail(kind, ERROR_INVALID_ACTION, "Insufficient resources in personal inventory.");
@@ -1379,7 +1710,7 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
                     existingAtAnchor.dir = ((dir % 4) + 4) % 4;
                 }
                 if (machineDef.category === "Extractor") {
-                    const mine = getMineAt(state.world, x, y);
+                    const mine = getMineAt(world, x, y);
                     const ore = mine ? state.catalog.oresById.get(mine.oreId) : null;
                     if (ore && (machineDef.maxOreTier || 1) < ore.requiredDrillTier) {
                         existingAtAnchor.stalledReason = ERROR_MACHINE_TIER_TOO_LOW;
@@ -1393,13 +1724,13 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
         // Check occupancy across full w x h footprint
         for (let dy = 0; dy < h; dy++) {
             for (let dx = 0; dx < w; dx++) {
-                if (getMachineAtTile(state, x + dx, y + dy)) {
+                if (getMachineAtTile(planet, x + dx, y + dy)) {
                     return outcomeFail(kind, ERROR_INVALID_ACTION, "A machine is already placed in this footprint.");
                 }
             }
         }
 
-        const mine = getMineAt(state.world, x, y);
+        const mine = getMineAt(world, x, y);
         if (machineDef.category === "Extractor") {
             if (!mine) {
                 return outcomeFail(kind, ERROR_INVALID_ACTION, "Extractor must be placed on an ore mine.");
@@ -1407,7 +1738,7 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
         } else {
             for (let dy = 0; dy < h; dy++) {
                 for (let dx = 0; dx < w; dx++) {
-                    if (getMineAt(state.world, x + dx, y + dy)) {
+                    if (getMineAt(world, x + dx, y + dy)) {
                         return outcomeFail(kind, ERROR_INVALID_ACTION, "Cannot place a non-extractor machine on an ore mine.");
                     }
                 }
@@ -1455,7 +1786,7 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
 
         const key = tileKey(x, y);
         const normalizedDir = ((dir % 4) + 4) % 4;
-        state.machines.set(key, {
+        planet.machines.set(key, {
             x,
             y,
             w,
@@ -1469,15 +1800,19 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
             activeCraftRemainingMs: 0,
             activeCraftRecipeId: null,
             activeCraftConsumedInputs: {},
-            stalledReason
+            stalledReason,
+            roundRobinIndex: 0
         });
-        setOccupiedTiles(state, key, x, y, w, h);
+        setOccupiedTiles(planet, key, x, y, w, h);
 
         if (machineId === "hub") {
-            state.hubPlaced = true;
-            state.world.hubX = x + 1;
-            state.world.hubY = y + 1;
-            revealAround(state.world, x + 1, y + 1, INITIAL_HUB_REVEAL_RADIUS);
+            planet.hubPlaced = true;
+            if (planet.id === "home") {
+                state.hubPlaced = true;
+            }
+            world.hubX = x + 1;
+            world.hubY = y + 1;
+            revealAround(world, x + 1, y + 1, INITIAL_HUB_REVEAL_RADIUS);
         }
 
         state.revision++;
@@ -1490,8 +1825,9 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
             return outcomeFail(kind, ERROR_INVALID_ACTION, "Player not found.");
         }
 
+        const planet = getPlayerPlanet(state, player) || state;
         const [x, y] = resolveActionCoords(action);
-        const machine = getMachineAtTile(state, x, y);
+        const machine = getMachineAtTile(planet, x, y);
         if (!machine) {
             return outcomeFail(kind, ERROR_INVALID_ACTION, "No machine at target tile.");
         }
@@ -1500,8 +1836,8 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
         }
 
         const anchorKey = tileKey(machine.x, machine.y);
-        state.machines.delete(anchorKey);
-        clearOccupiedTiles(state, machine);
+        planet.machines.delete(anchorKey);
+        clearOccupiedTiles(planet, machine);
 
         const machineDef = state.catalog.machinesById.get(machine.machineId);
         if (machineDef && machineDef.buildCost) {
@@ -1532,9 +1868,10 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
             return outcomeFail(kind, ERROR_INVALID_ACTION, "Player not found.");
         }
 
+        const planet = getPlayerPlanet(state, player) || state;
         const [x, y] = resolveActionCoords(action);
         const recipeId = action.recipeId;
-        const machine = getMachineAtTile(state, x, y);
+        const machine = getMachineAtTile(planet, x, y);
         if (!machine) {
             return outcomeFail(kind, ERROR_INVALID_ACTION, "No machine at target tile.");
         }
@@ -1597,6 +1934,7 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
             return outcomeFail(kind, ERROR_INVALID_ACTION, "Player not found.");
         }
 
+        const planet = getPlayerPlanet(state, player) || state;
         const [x, y] = resolveActionCoords(action);
         const itemId = action.itemId;
         const amount = action.amount | 0;
@@ -1608,7 +1946,7 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
             return outcomeFail(kind, ERROR_INVALID_ACTION, "Unknown item '" + itemId + "'.");
         }
 
-        const machine = getMachineAtTile(state, x, y);
+        const machine = getMachineAtTile(planet, x, y);
         if (!machine) {
             return outcomeFail(kind, ERROR_INVALID_ACTION, "No machine at target tile.");
         }
@@ -1658,7 +1996,8 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
             return outcomeFail(kind, ERROR_INVALID_ACTION, "Collect amount must be positive.");
         }
 
-        const machine = getMachineAtTile(state, x, y);
+        const planet = getPlayerPlanet(state, player) || state;
+        const machine = getMachineAtTile(planet, x, y);
         if (!machine) {
             return outcomeFail(kind, ERROR_INVALID_ACTION, "No machine at target tile.");
         }
@@ -1901,6 +2240,93 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
         return outcomeOk(kind, true);
     }
 
+    if (kind === "place_tnt") {
+        const player = state.players.get(playerId);
+        if (!player) {
+            return outcomeFail(kind, ERROR_INVALID_ACTION, "Player not found.");
+        }
+        if (getInventoryCount(player, "tnt") < 1) {
+            return outcomeFail(kind, ERROR_INVALID_ACTION, "No TNT available in personal inventory.");
+        }
+        const planet = getPlayerPlanet(state, player) || state;
+        const world = planet.world || state.world;
+        const [x, y] = resolveActionCoords(action);
+        if (!inBounds(world, x, y)) {
+            return outcomeFail(kind, ERROR_INVALID_ACTION, "Target tile is out of bounds.");
+        }
+        if (isTileMountain(world, x, y)) {
+            return outcomeFail(kind, ERROR_MOUNTAIN_BLOCKED, "Cannot place TNT directly on a mountain tile.");
+        }
+        if (getMachineAtTile(planet, x, y) || getMineAt(world, x, y) || isOnHubPad(world, x, y)) {
+            return outcomeFail(kind, ERROR_INVALID_ACTION, "Target tile is occupied.");
+        }
+        if (Array.isArray(planet.tntCharges) && planet.tntCharges.some((c) => c.x === x && c.y === y)) {
+            return outcomeFail(kind, ERROR_INVALID_ACTION, "TNT is already placed on that tile.");
+        }
+        consumeInventory(player, "tnt", 1);
+        if (!Array.isArray(planet.tntCharges)) {
+            planet.tntCharges = [];
+        }
+        state.nextTntSeq = (state.nextTntSeq || 0) + 1;
+        planet.tntCharges.push({
+            id: "tnt_" + state.nextTntSeq,
+            x,
+            y,
+            ownerPlayerId: player.playerId
+        });
+        state.revision++;
+        return outcomeOk(kind, true);
+    }
+
+    if (kind === "detonate_tnt") {
+        const player = state.players.get(playerId);
+        if (!player) {
+            return outcomeFail(kind, ERROR_INVALID_ACTION, "Player not found.");
+        }
+        const planet = getPlayerPlanet(state, player) || state;
+        const world = planet.world || state.world;
+        const charges = Array.isArray(planet.tntCharges) ? planet.tntCharges : [];
+        const owned = charges.filter((c) => c.ownerPlayerId === player.playerId);
+        if (owned.length === 0) {
+            return outcomeFail(kind, ERROR_NO_TNT_PLACED, "You have no TNT placed on this planet.");
+        }
+        planet.tntCharges = charges.filter((c) => c.ownerPlayerId !== player.playerId);
+        if (!Array.isArray(planet.explosions)) {
+            planet.explosions = [];
+        }
+        for (const c of owned) {
+            clearMountainBox(world, c.x, c.y, 2);
+            planet.explosions.push({ x: c.x, y: c.y, tick: state.tickCount });
+        }
+        state.revision++;
+        return outcomeOk(kind, true);
+    }
+
+    if (kind === "travel_planet") {
+        const player = state.players.get(playerId);
+        if (!player) {
+            return outcomeFail(kind, ERROR_INVALID_ACTION, "Player not found.");
+        }
+        const targetId = typeof action.planetId === "string" ? action.planetId.trim() : "";
+        if (!targetId || !state.planets || !state.planets.has(targetId)) {
+            return outcomeFail(kind, ERROR_INVALID_PLANET, "Unknown planet '" + targetId + "'.");
+        }
+        if ((player.planetId || "home") === targetId) {
+            return outcomeOk(kind, false);
+        }
+        if (!isPlayerNearRocketPad(state, player)) {
+            return outcomeFail(kind, ERROR_ROCKET_NOT_IN_RANGE, "Move within 5.5 tiles of a Rocket Launchpad to travel.");
+        }
+        const targetPlanet = ensurePlanetLoaded(state, targetId);
+        const targetWorld = targetPlanet.world;
+        player.planetId = targetId;
+        player.x = targetWorld.spawnX + 0.5;
+        player.y = targetWorld.spawnY + 0.5;
+        revealAround(targetWorld, targetWorld.spawnX, targetWorld.spawnY, VISION_RADIUS);
+        state.revision++;
+        return outcomeOk(kind, true);
+    }
+
     return outcomeFail(kind, ERROR_INVALID_ACTION, "Unsupported action '" + kind + "'.");
 }
 
@@ -1954,12 +2380,13 @@ function advanceStage(state) {
     state.goalProgress = newProgress;
 }
 
-function tryPushItemToTile(state, fx, fy, itemId) {
-    if (!inBounds(state.world, fx, fy)) {
+function tryPushItemToTile(state, planet, fx, fy, itemId) {
+    const world = planet.world || state.world;
+    if (!inBounds(world, fx, fy)) {
         return false;
     }
-    if (isOnHubPad(state.world, fx, fy)) {
-        const hubMachine = getMachineAtTile(state, fx, fy);
+    if (isOnHubPad(world, fx, fy)) {
+        const hubMachine = getMachineAtTile(planet, fx, fy);
         if (!hubMachine || hubMachine.machineId !== "hub") {
             return false;
         }
@@ -1972,14 +2399,15 @@ function tryPushItemToTile(state, fx, fy, itemId) {
         return true;
     }
 
-    const target = getMachineAtTile(state, fx, fy);
+    const target = getMachineAtTile(planet, fx, fy);
     if (!target) return false;
 
     const targetDef = state.catalog.machinesById.get(target.machineId);
     if (!targetDef) return false;
 
     if (targetDef.category === "Transport") {
-        if (getTotalOutputCount(target) === 0) {
+        const cap = targetDef.storageCapacity > 0 ? targetDef.storageCapacity : 1;
+        if (getTotalOutputCount(target) < cap) {
             addOutput(target, itemId, 1);
             target.progressMs = 0;
             return true;
@@ -2027,7 +2455,46 @@ export function tickSimulation(state, dtMs = TICK_INTERVAL_MS) {
     const speedMul = machineTierDef ? machineTierDef.speedMultiplier : 1.0;
     let stateChanged = false;
 
-    const orderedMachines = Array.from(state.machines.values()).sort((a, b) => {
+    const activePlanetIds = new Set();
+    if (state.players) {
+        for (const p of state.players.values()) {
+            const pId = p.planetId || "home";
+            if (!state.planets || state.planets.has(pId)) {
+                activePlanetIds.add(pId);
+            }
+        }
+    }
+    if (activePlanetIds.size === 0) {
+        activePlanetIds.add("home");
+    }
+
+    for (const pId of activePlanetIds) {
+        const planet = state.planets ? ensurePlanetLoaded(state, pId) : state;
+        if (tickPlanet(state, planet, dtMs, effectiveTier, speedMul)) {
+            stateChanged = true;
+        }
+    }
+
+    if (stateChanged) {
+        state.revision++;
+    }
+
+    return stateChanged;
+}
+
+function tickPlanet(state, planet, dtMs, effectiveTier, speedMul) {
+    const world = planet.world || state.world;
+    let stateChanged = false;
+
+    if (Array.isArray(planet.explosions) && planet.explosions.length > 0) {
+        const before = planet.explosions.length;
+        planet.explosions = planet.explosions.filter((e) => state.tickCount - e.tick <= 20);
+        if (planet.explosions.length !== before) {
+            stateChanged = true;
+        }
+    }
+
+    const orderedMachines = Array.from(planet.machines.values()).sort((a, b) => {
         if (a.y !== b.y) return a.y - b.y;
         return a.x - b.x;
     });
@@ -2037,7 +2504,7 @@ export function tickSimulation(state, dtMs = TICK_INTERVAL_MS) {
         const machineDef = state.catalog.machinesById.get(machine.machineId);
         if (!machineDef || machineDef.category !== "Extractor") continue;
 
-        const mine = getMineAt(state.world, machine.x, machine.y);
+        const mine = getMineAt(world, machine.x, machine.y);
         if (!mine) {
             if (machine.stalledReason !== "NO_MINE") {
                 machine.stalledReason = "NO_MINE";
@@ -2179,9 +2646,9 @@ export function tickSimulation(state, dtMs = TICK_INTERVAL_MS) {
         const frontTiles = getMachineFrontTiles(machine);
         let pushed = false;
         for (const [fx, fy] of frontTiles) {
-            if (!inBounds(state.world, fx, fy)) continue;
+            if (!inBounds(world, fx, fy)) continue;
             for (const itemId of candidateItems) {
-                if (tryPushItemToTile(state, fx, fy, itemId)) {
+                if (tryPushItemToTile(state, planet, fx, fy, itemId)) {
                     removeOutput(machine, itemId, 1);
                     stateChanged = true;
                     pushed = true;
@@ -2192,7 +2659,7 @@ export function tickSimulation(state, dtMs = TICK_INTERVAL_MS) {
         }
     }
 
-    // Step 3b: Downstream-first relaxation loop for Conveyors
+    // Step 3b: Downstream-first relaxation loop for Conveyors, Splitters & Mergers
     const conveyors = [];
     for (const machine of orderedMachines) {
         const machineDef = state.catalog.machinesById.get(machine.machineId);
@@ -2226,26 +2693,43 @@ export function tickSimulation(state, dtMs = TICK_INTERVAL_MS) {
                 if (getTotalOutputCount(machine) === 0) continue;
                 if (machine.progressMs < def.baseCycleMs) continue;
 
-                const delta = getDirectionDelta(machine.dir);
-                const fx = machine.x + delta[0];
-                const fy = machine.y + delta[1];
                 const itemKeys = Object.keys(machine.outputBuffer)
                     .filter((k) => machine.outputBuffer[k] > 0)
                     .sort();
                 const itemId = itemKeys.length > 0 ? itemKeys[0] : null;
+                if (!itemId) continue;
 
-                if (itemId && tryPushItemToTile(state, fx, fy, itemId)) {
-                    removeOutput(machine, itemId, 1);
-                    machine.progressMs = 0;
-                    anyMoved = true;
-                    stateChanged = true;
+                if (machine.machineId === "splitter") {
+                    const dirs = [machine.dir, (machine.dir + 1) % 4, (machine.dir + 3) % 4];
+                    const rr = machine.roundRobinIndex || 0;
+                    for (let k = 0; k < 3; k++) {
+                        const outIdx = (rr + k) % 3;
+                        const delta = getDirectionDelta(dirs[outIdx]);
+                        const fx = machine.x + delta[0];
+                        const fy = machine.y + delta[1];
+                        if (tryPushItemToTile(state, planet, fx, fy, itemId)) {
+                            removeOutput(machine, itemId, 1);
+                            machine.progressMs = 0;
+                            machine.roundRobinIndex = (outIdx + 1) % 3;
+                            anyMoved = true;
+                            stateChanged = true;
+                            break;
+                        }
+                    }
+                } else {
+                    const delta = getDirectionDelta(machine.dir);
+                    const fx = machine.x + delta[0];
+                    const fy = machine.y + delta[1];
+
+                    if (tryPushItemToTile(state, planet, fx, fy, itemId)) {
+                        removeOutput(machine, itemId, 1);
+                        machine.progressMs = 0;
+                        anyMoved = true;
+                        stateChanged = true;
+                    }
                 }
             }
         }
-    }
-
-    if (stateChanged) {
-        state.revision++;
     }
 
     return stateChanged;
@@ -2272,11 +2756,17 @@ export function buildLobbyStatePayload(roomCode, phase, hostSeat, seed, state) {
     };
 }
 
-export function buildGameStatePayload(roomCode, phase, state, includeExplored = true) {
-    const world = state.world;
+export function buildGameStatePayload(roomCode, phase, state, includeExplored = true, targetPlanetId = "home") {
+    const planet = state.planets && state.planets.has(targetPlanetId)
+        ? ensurePlanetLoaded(state, targetPlanetId)
+        : { id: "home", name: "Terra Prime", world: state.world, machines: state.machines, hubPlaced: state.hubPlaced, tntCharges: [], explosions: [] };
+    const world = planet.world;
     const totalTiles = world.width * world.height;
     const exploredRleB64 = includeExplored
         ? encodeExploredRleB64(world.exploredBitset, totalTiles)
+        : null;
+    const mountainRleB64 = world.mountainBitset
+        ? encodeExploredRleB64(world.mountainBitset, totalTiles)
         : null;
 
     const mines = world.mines.map((m) => ({
@@ -2289,7 +2779,7 @@ export function buildGameStatePayload(roomCode, phase, state, includeExplored = 
         infinite: true
     }));
 
-    const orderedMachines = Array.from(state.machines.values()).sort((a, b) => {
+    const orderedMachines = Array.from(planet.machines.values()).sort((a, b) => {
         if (a.y !== b.y) return a.y - b.y;
         return a.x - b.x;
     });
@@ -2305,7 +2795,8 @@ export function buildGameStatePayload(roomCode, phase, state, includeExplored = 
         outputBuffer: Object.assign({}, m.outputBuffer),
         progressMs: m.progressMs,
         activeCraftRemainingMs: m.activeCraftRemainingMs,
-        stalledReason: m.stalledReason
+        stalledReason: m.stalledReason,
+        roundRobinIndex: m.roundRobinIndex || 0
     }));
 
     const orderedPlayers = Array.from(state.players.values()).sort((a, b) => a.seat - b.seat);
@@ -2317,10 +2808,22 @@ export function buildGameStatePayload(roomCode, phase, state, includeExplored = 
         x: p.x,
         y: p.y,
         inventory: Object.assign({}, p.inventory || {}),
-        scannerOreId: typeof p.scannerOreId === "string" && p.scannerOreId.length > 0 ? p.scannerOreId : null
+        scannerOreId: typeof p.scannerOreId === "string" && p.scannerOreId.length > 0 ? p.scannerOreId : null,
+        planetId: p.planetId || "home"
     }));
 
-    const hubPlaced = Boolean(state.hubPlaced);
+    const hubPlaced = Boolean(planet.hubPlaced);
+    const planets = state.planets
+        ? Array.from(state.planets.values()).map((pl) => ({
+            id: pl.id,
+            name: pl.name,
+            width: pl.width,
+            height: pl.height,
+            isHome: Boolean(pl.isHome),
+            visited: Boolean(pl.visited),
+            playerCount: orderedPlayers.filter((op) => (op.planetId || "home") === pl.id).length
+        }))
+        : [{ id: "home", name: "Terra Prime", width: world.width, height: world.height, isHome: true, visited: true, playerCount: orderedPlayers.length }];
 
     return {
         type: "game_state",
@@ -2329,6 +2832,8 @@ export function buildGameStatePayload(roomCode, phase, state, includeExplored = 
         seed: world.seed,
         rev: state.revision,
         tick: state.tickCount,
+        planetId: planet.id,
+        planetName: planet.name,
         mapSizeId: world.mapSizeId,
         mapWidth: world.width,
         mapHeight: world.height,
@@ -2339,8 +2844,13 @@ export function buildGameStatePayload(roomCode, phase, state, includeExplored = 
         hubY: hubPlaced && world.hubY !== null && world.hubY !== undefined ? world.hubY : null,
         exploredRev: world.exploredRev || 0,
         exploredRleB64,
+        mountainRev: world.mountainRev || 0,
+        mountainRleB64,
         mines,
         machines,
+        tntCharges: Array.isArray(planet.tntCharges) ? planet.tntCharges.map((t) => Object.assign({}, t)) : [],
+        explosions: Array.isArray(planet.explosions) ? planet.explosions.map((e) => Object.assign({}, e)) : [],
+        planets,
         players,
         drillTier: state.drillTier,
         machineTier: state.machineTier,

@@ -77,9 +77,11 @@ public sealed class WorldMap
     public string MapSizeId { get; }
     public BiomeParams BiomeParams { get; }
     public byte[] ExploredBitset { get; }
+    public byte[] MountainBitset { get; }
     public IReadOnlyList<OreMine> Mines { get; }
     public int ExploredCount { get; private set; }
     public long ExploredRev { get; private set; }
+    public long MountainRev { get; private set; }
 
     public WorldMap(
         int width,
@@ -93,7 +95,9 @@ public sealed class WorldMap
         IEnumerable<OreMine> mines,
         long exploredRev = 0,
         int? spawnX = null,
-        int? spawnY = null)
+        int? spawnY = null,
+        byte[]? mountainBitset = null,
+        long mountainRev = 0)
     {
         if (width <= 0) throw new ArgumentOutOfRangeException(nameof(width));
         if (height <= 0) throw new ArgumentOutOfRangeException(nameof(height));
@@ -115,6 +119,8 @@ public sealed class WorldMap
         int expectedBytes = (width * height + 7) / 8;
         if (exploredBitset.Length != expectedBytes)
             throw new ArgumentException($"ExploredBitset length {exploredBitset.Length} does not match {expectedBytes}.", nameof(exploredBitset));
+        if (mountainBitset is not null && mountainBitset.Length != expectedBytes)
+            throw new ArgumentException($"MountainBitset length {mountainBitset.Length} does not match {expectedBytes}.", nameof(mountainBitset));
 
         Width = width;
         Height = height;
@@ -126,7 +132,9 @@ public sealed class WorldMap
         MapSizeId = string.IsNullOrWhiteSpace(mapSizeId) ? "custom" : mapSizeId;
         BiomeParams = biomeParams;
         ExploredBitset = exploredBitset;
+        MountainBitset = mountainBitset ?? new byte[expectedBytes];
         ExploredRev = exploredRev;
+        MountainRev = mountainRev;
 
         int centerX = width / 2;
         int centerY = height / 2;
@@ -219,6 +227,64 @@ public sealed class WorldMap
         ExploredRev++;
         return true;
     }
+
+    public bool IsMountain(int x, int y)
+    {
+        if (!InBounds(x, y)) return false;
+        int idx = GetIndex(x, y);
+        return (MountainBitset[idx >> 3] & (1 << (idx & 7))) != 0;
+    }
+
+    public bool SetMountain(int x, int y, bool value)
+    {
+        if (!InBounds(x, y)) return false;
+        int idx = GetIndex(x, y);
+        int byteIdx = idx >> 3;
+        byte mask = (byte)(1 << (idx & 7));
+        bool has = (MountainBitset[byteIdx] & mask) != 0;
+        if (has == value) return false;
+        if (value)
+            MountainBitset[byteIdx] |= mask;
+        else
+            MountainBitset[byteIdx] &= (byte)~mask;
+        MountainRev++;
+        return true;
+    }
+
+    public int ClearMountainBox(int cx, int cy, int halfExtent = 2)
+    {
+        if (halfExtent < 0) return 0;
+        int minX = Math.Max(0, cx - halfExtent);
+        int maxX = Math.Min(Width - 1, cx + halfExtent);
+        int minY = Math.Max(0, cy - halfExtent);
+        int maxY = Math.Min(Height - 1, cy + halfExtent);
+
+        int cleared = 0;
+        for (int y = minY; y <= maxY; y++)
+        {
+            int rowOffset = y * Width;
+            for (int x = minX; x <= maxX; x++)
+            {
+                int idx = rowOffset + x;
+                int byteIdx = idx >> 3;
+                byte mask = (byte)(1 << (idx & 7));
+                if ((MountainBitset[byteIdx] & mask) != 0)
+                {
+                    MountainBitset[byteIdx] &= (byte)~mask;
+                    cleared++;
+                }
+            }
+        }
+
+        if (cleared > 0)
+            MountainRev++;
+
+        return cleared;
+    }
+
+    public string EncodeMountainsRleB64() => EncodeExploredRleB64(MountainBitset, Width * Height);
+
+    public static byte[] DecodeMountainsRleB64(string b64, int totalTiles) => DecodeExploredRleB64(b64, totalTiles);
 
     public OreMine? GetMineAt(int x, int y)
     {

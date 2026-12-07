@@ -14,6 +14,7 @@ public sealed class PlayerEntity
     public long LastMineMs { get; set; }
     public Dictionary<string, int> Inventory { get; }
     public string? ScannerOreId { get; set; }
+    public string PlanetId { get; set; }
 
     public PlayerEntity(
         int seat,
@@ -24,7 +25,8 @@ public sealed class PlayerEntity
         bool connected = true,
         long lastMineMs = long.MinValue,
         IReadOnlyDictionary<string, int>? inventory = null,
-        string? scannerOreId = null)
+        string? scannerOreId = null,
+        string? planetId = null)
     {
         if (string.IsNullOrWhiteSpace(playerId))
             throw new ArgumentException("PlayerId cannot be empty.", nameof(playerId));
@@ -46,6 +48,7 @@ public sealed class PlayerEntity
             }
         }
         ScannerOreId = string.IsNullOrWhiteSpace(scannerOreId) ? null : scannerOreId;
+        PlanetId = string.IsNullOrWhiteSpace(planetId) ? "home" : planetId.Trim();
     }
 
     public int GetInventoryCount(string itemId) =>
@@ -112,7 +115,94 @@ public sealed record SavedPlayerState(
     double X,
     double Y,
     Dictionary<string, int> Inventory,
-    string? ScannerOreId);
+    string? ScannerOreId,
+    string PlanetId = "home");
+
+public sealed record TntCharge(
+    string Id,
+    int X,
+    int Y,
+    string OwnerPlayerId);
+
+public sealed record ExplosionEffect(
+    int X,
+    int Y,
+    long Tick);
+
+public sealed class PlanetRuntime
+{
+    public string Id { get; }
+    public string Name { get; }
+    public int Seed { get; }
+    public int Width { get; }
+    public int Height { get; }
+    public bool IsHome { get; }
+    public WorldMap? World { get; set; }
+    public bool HubPlaced { get; set; }
+    public bool Visited { get; set; }
+    public Dictionary<(int X, int Y), MachineInstance> Machines { get; }
+    public Dictionary<(int X, int Y), (int AnchorX, int AnchorY)> OccupiedMap { get; }
+    public List<TntCharge> TntCharges { get; }
+    public List<ExplosionEffect> Explosions { get; }
+
+    public PlanetRuntime(
+        string id,
+        string name,
+        int seed,
+        int width,
+        int height,
+        bool isHome,
+        WorldMap? world = null,
+        bool visited = false)
+    {
+        Id = id;
+        Name = name;
+        Seed = seed;
+        Width = width;
+        Height = height;
+        IsHome = isHome;
+        World = world;
+        HubPlaced = world?.HubPlaced ?? false;
+        Visited = visited || world is not null;
+        Machines = new Dictionary<(int X, int Y), MachineInstance>();
+        OccupiedMap = new Dictionary<(int X, int Y), (int AnchorX, int AnchorY)>();
+        TntCharges = new List<TntCharge>();
+        Explosions = new List<ExplosionEffect>();
+    }
+
+    public void RegisterMachine(MachineInstance machine)
+    {
+        Machines[(machine.X, machine.Y)] = machine;
+        for (int dy = 0; dy < machine.H; dy++)
+        {
+            for (int dx = 0; dx < machine.W; dx++)
+            {
+                OccupiedMap[(machine.X + dx, machine.Y + dy)] = (machine.X, machine.Y);
+            }
+        }
+    }
+
+    public void UnregisterMachine(MachineInstance machine)
+    {
+        Machines.Remove((machine.X, machine.Y));
+        for (int dy = 0; dy < machine.H; dy++)
+        {
+            for (int dx = 0; dx < machine.W; dx++)
+            {
+                OccupiedMap.Remove((machine.X + dx, machine.Y + dy));
+            }
+        }
+    }
+
+    public bool TryGetMachineAtTile(int x, int y, out MachineInstance? machine)
+    {
+        if (OccupiedMap.TryGetValue((x, y), out var anchor))
+        {
+            return Machines.TryGetValue(anchor, out machine);
+        }
+        return Machines.TryGetValue((x, y), out machine);
+    }
+}
 
 public sealed class MachineInstance
 {
@@ -130,6 +220,7 @@ public sealed class MachineInstance
     public string? ActiveCraftRecipeId { get; set; }
     public Dictionary<string, int> ActiveCraftConsumedInputs { get; }
     public string? StalledReason { get; set; }
+    public int RoundRobinIndex { get; set; }
 
     public MachineInstance(
         int x,
@@ -240,7 +331,9 @@ public sealed class MachineInstance
 
 public sealed class GameState
 {
-    public WorldMap World { get; }
+    public Dictionary<string, PlanetRuntime> Planets { get; }
+    public PlanetRuntime HomePlanet => Planets["home"];
+    public WorldMap World => HomePlanet.World!;
     public GameRegistry Registry { get; }
     public long TickCount { get; set; }
     public long Revision { get; set; }
@@ -248,14 +341,19 @@ public sealed class GameState
     public int CurrentStageIndex { get; set; }
     public int EndlessWave { get; set; }
     public bool GoalCompleted { get; set; }
-    public bool HubPlaced { get; set; }
+    public bool HubPlaced
+    {
+        get => HomePlanet.HubPlaced;
+        set => HomePlanet.HubPlaced = value;
+    }
     public HashSet<string> UnlockedIds { get; }
     public Dictionary<string, int> GoalProgress { get; }
-    public Dictionary<(int X, int Y), MachineInstance> Machines { get; }
-    public Dictionary<(int X, int Y), (int AnchorX, int AnchorY)> OccupiedMap { get; }
+    public Dictionary<(int X, int Y), MachineInstance> Machines => HomePlanet.Machines;
+    public Dictionary<(int X, int Y), (int AnchorX, int AnchorY)> OccupiedMap => HomePlanet.OccupiedMap;
     public Dictionary<string, PlayerEntity> Players { get; }
     public Dictionary<string, SavedPlayerState> SavedPlayerStates { get; }
     public SavedPlayerState? SinglePlayerFallback { get; set; }
+    public long NextTntSeq { get; set; }
 
     public string CurrentStageId => Registry.GetStageId(CurrentStageIndex);
     public IReadOnlyDictionary<string, int> CurrentStageRequired => Registry.GetStageRequired(CurrentStageIndex);
@@ -264,22 +362,27 @@ public sealed class GameState
     {
         ArgumentNullException.ThrowIfNull(world);
 
-        World = world;
         Registry = registry ?? GameRegistry.Default;
+        Planets = new Dictionary<string, PlanetRuntime>(StringComparer.Ordinal)
+        {
+            ["home"] = new PlanetRuntime("home", "Terra Prime", world.Seed, world.Width, world.Height, isHome: true, world: world, visited: true)
+        };
+        foreach (var spec in WorldGenerator.CreateDestinationPlanetSpecs(world.Seed))
+        {
+            Planets[spec.Id] = new PlanetRuntime(spec.Id, spec.Name, spec.Seed, spec.Width, spec.Height, isHome: false, world: null, visited: false);
+        }
+
         TickCount = 0;
         Revision = 0;
         CurrentTier = 1;
         CurrentStageIndex = 0;
         EndlessWave = 0;
         GoalCompleted = false;
-        HubPlaced = world.HubPlaced;
         UnlockedIds = new HashSet<string>(StringComparer.Ordinal);
 
         GoalProgress = new Dictionary<string, int>(StringComparer.Ordinal);
         ResetGoalProgressForCurrentStage();
 
-        Machines = new Dictionary<(int X, int Y), MachineInstance>();
-        OccupiedMap = new Dictionary<(int X, int Y), (int AnchorX, int AnchorY)>();
         Players = new Dictionary<string, PlayerEntity>(StringComparer.Ordinal);
         SavedPlayerStates = new Dictionary<string, SavedPlayerState>(StringComparer.Ordinal);
     }
@@ -333,37 +436,85 @@ public sealed class GameState
         return UnlockedIds.Contains(def.RequiredMilestoneId) || UnlockedIds.Contains(def.Id);
     }
 
-    public void RegisterMachine(MachineInstance machine)
+    public void RegisterMachine(MachineInstance machine) => HomePlanet.RegisterMachine(machine);
+
+    public void UnregisterMachine(MachineInstance machine) => HomePlanet.UnregisterMachine(machine);
+
+    public bool TryGetMachineAtTile(int x, int y, out MachineInstance? machine) =>
+        HomePlanet.TryGetMachineAtTile(x, y, out machine);
+
+    public PlanetRuntime EnsurePlanetLoaded(string planetId)
     {
-        Machines[(machine.X, machine.Y)] = machine;
-        for (int dy = 0; dy < machine.H; dy++)
+        if (!Planets.TryGetValue(planetId, out var planet))
+            return HomePlanet;
+
+        if (planet.World is null)
         {
-            for (int dx = 0; dx < machine.W; dx++)
+            var generated = WorldGenerator.Generate(planet.Seed, Registry, planet.Width, planet.Height, "custom");
+            planet.World = generated;
+            planet.Visited = true;
+
+            // Place a return rocket landing pad near spawn
+            int padX = Math.Clamp(generated.SpawnX - 1, 0, Math.Max(0, generated.Width - 3));
+            int padY = Math.Clamp(generated.SpawnY - 4, 0, Math.Max(0, generated.Height - 3));
+            if (padY + 2 >= generated.SpawnY - 1 && padY <= generated.SpawnY + 1)
+                padY = Math.Clamp(generated.SpawnY + 2, 0, Math.Max(0, generated.Height - 3));
+
+            for (int dy = 0; dy < 3; dy++)
             {
-                OccupiedMap[(machine.X + dx, machine.Y + dy)] = (machine.X, machine.Y);
+                for (int dx = 0; dx < 3; dx++)
+                {
+                    generated.SetMountain(padX + dx, padY + dy, false);
+                }
             }
+            planet.RegisterMachine(new MachineInstance(padX, padY, "rocket_pad", 0, null, null, 3, 3));
+            generated.RevealAround(generated.SpawnX, generated.SpawnY, WorldGenerator.InitialSpawnRevealRadius);
         }
+
+        return planet;
     }
 
-    public void UnregisterMachine(MachineInstance machine)
+    public PlanetRuntime GetPlayerPlanet(PlayerEntity player)
     {
-        Machines.Remove((machine.X, machine.Y));
-        for (int dy = 0; dy < machine.H; dy++)
-        {
-            for (int dx = 0; dx < machine.W; dx++)
-            {
-                OccupiedMap.Remove((machine.X + dx, machine.Y + dy));
-            }
-        }
+        if (player is not null && Planets.ContainsKey(player.PlanetId))
+            return EnsurePlanetLoaded(player.PlanetId);
+        return HomePlanet;
     }
 
-    public bool TryGetMachineAtTile(int x, int y, out MachineInstance? machine)
+    public void ApplyBibUnlock(PlayerEntity player, bool grantTestItems)
     {
-        if (OccupiedMap.TryGetValue((x, y), out var anchor))
+        if (!string.Equals(player.Name.Trim(), "BiB", StringComparison.Ordinal))
+            return;
+
+        CurrentTier = GameRegistry.MaxTier;
+        CurrentStageIndex = Registry.Milestones.Count;
+        GoalCompleted = true;
+        foreach (var ms in Registry.Milestones)
         {
-            return Machines.TryGetValue(anchor, out machine);
+            UnlockedIds.Add(ms.Id);
+            foreach (string u in ms.Unlocks)
+                UnlockedIds.Add(u);
         }
-        return Machines.TryGetValue((x, y), out machine);
+        UnlockedIds.Add("final_goal");
+        UnlockedIds.Add("rocket_pad");
+        ResetGoalProgressForCurrentStage();
+
+        if (grantTestItems)
+        {
+            var testKit = new (string Id, int Qty)[]
+            {
+                ("iron_plate", 500), ("iron_rod", 300), ("copper_wire", 500), ("concrete", 500),
+                ("cable", 200), ("steel_ingot", 200), ("reinforced_plate", 200), ("rotor", 200),
+                ("stator", 200), ("modular_frame", 200), ("circuit_board", 200),
+                ("heavy_modular_frame", 200), ("computer", 200), ("motor", 200),
+                ("orbital_core", 100), ("sulfur_ore", 100), ("gunpowder", 100), ("tnt", 50)
+            };
+            foreach (var (id, qty) in testKit)
+            {
+                if (player.GetInventoryCount(id) < qty)
+                    player.AddInventory(id, qty - player.GetInventoryCount(id));
+            }
+        }
     }
 
     public PlayerEntity AddOrReconnectPlayer(string playerId, string name, int seat, bool connected = true)
@@ -377,7 +528,9 @@ public sealed class GameState
             if (!string.IsNullOrWhiteSpace(name))
                 existing.Name = name;
             existing.Connected = connected;
-            World.RevealAround((int)Math.Floor(existing.X), (int)Math.Floor(existing.Y), SimulationEngine.VisionRadius);
+            var existingPlanet = GetPlayerPlanet(existing);
+            existingPlanet.World!.RevealAround((int)Math.Floor(existing.X), (int)Math.Floor(existing.Y), SimulationEngine.VisionRadius);
+            ApplyBibUnlock(existing, grantTestItems: false);
             Revision++;
             return existing;
         }
@@ -398,12 +551,15 @@ public sealed class GameState
         }
 
         PlayerEntity player;
+        bool isFreshJoin = matchedSaved is null;
         if (matchedSaved is not null)
         {
             ConsumeSavedPlayerState(matchedSaved);
             string resolvedName = string.IsNullOrWhiteSpace(name) ? matchedSaved.Name : name;
-            double px = Math.Clamp(matchedSaved.X, 0.5, World.Width - 0.5);
-            double py = Math.Clamp(matchedSaved.Y, 0.5, World.Height - 0.5);
+            string resolvedPlanetId = Planets.ContainsKey(matchedSaved.PlanetId) ? matchedSaved.PlanetId : "home";
+            var targetPlanet = EnsurePlanetLoaded(resolvedPlanetId);
+            double px = Math.Clamp(matchedSaved.X, 0.5, targetPlanet.World!.Width - 0.5);
+            double py = Math.Clamp(matchedSaved.Y, 0.5, targetPlanet.World!.Height - 0.5);
             player = new PlayerEntity(
                 seat,
                 playerId,
@@ -412,7 +568,8 @@ public sealed class GameState
                 py,
                 connected,
                 inventory: matchedSaved.Inventory,
-                scannerOreId: matchedSaved.ScannerOreId);
+                scannerOreId: matchedSaved.ScannerOreId,
+                planetId: resolvedPlanetId);
         }
         else
         {
@@ -425,11 +582,14 @@ public sealed class GameState
                 spawnX,
                 spawnY,
                 connected,
-                inventory: Registry.StarterInventory);
+                inventory: Registry.StarterInventory,
+                planetId: "home");
         }
 
+        ApplyBibUnlock(player, grantTestItems: isFreshJoin);
         Players[playerId] = player;
-        World.RevealAround((int)Math.Floor(player.X), (int)Math.Floor(player.Y), SimulationEngine.VisionRadius);
+        var pRuntime = GetPlayerPlanet(player);
+        pRuntime.World!.RevealAround((int)Math.Floor(player.X), (int)Math.Floor(player.Y), SimulationEngine.VisionRadius);
         Revision++;
         return player;
     }
@@ -464,7 +624,8 @@ public sealed class GameState
             removed.X,
             removed.Y,
             new Dictionary<string, int>(removed.Inventory, StringComparer.Ordinal),
-            removed.ScannerOreId);
+            removed.ScannerOreId,
+            removed.PlanetId);
         SavedPlayerStates[removed.PlayerId] = saved;
         if (!string.IsNullOrWhiteSpace(removed.Name))
             SavedPlayerStates["name:" + removed.Name.Trim().ToLowerInvariant()] = saved;

@@ -31,6 +31,7 @@ export class InputController {
 
     this.isDraggingBelt = false;
     this.lastDraggedTileKey = null;
+    this.lastDraggedTile = null;
     this.suppressNextClick = false;
 
     this._onKeyDown = this._handleKeyDown.bind(this);
@@ -163,11 +164,22 @@ export class InputController {
       return;
     }
 
-    if (!e.repeat && key >= "1" && key <= "9" && this.catalog && Array.isArray(this.catalog.raw.machines)) {
+    if (!e.repeat && key >= "1" && key <= "5" && this.catalog && Array.isArray(this.catalog.raw.machines)) {
       const idx = Number(key) - 1;
-      const machines = getVisibleBuildMachines(this.latestState, this.catalog);
-      if (idx >= 0 && idx < machines.length && this.callbacks.onSelectBuildTool) {
-        const chosen = machines[idx];
+      const favIds = typeof this.callbacks.getFavoriteMachines === "function"
+        ? this.callbacks.getFavoriteMachines()
+        : null;
+      let chosen = null;
+      if (Array.isArray(favIds) && idx < favIds.length) {
+        chosen = this.catalog.machinesById[favIds[idx]] || null;
+      } else {
+        const machines = getVisibleBuildMachines(this.latestState, this.catalog);
+        chosen = idx < machines.length ? machines[idx] : null;
+      }
+      if (chosen && this.callbacks.onSelectBuildTool) {
+        if (chosen.id === "hub" && this.latestState && this.latestState.hubPlaced) {
+          return;
+        }
         if (isMachineUnlocked(this.latestState, chosen)) {
           this.callbacks.onSelectBuildTool(this.buildTool === chosen.id ? null : chosen.id);
         }
@@ -244,6 +256,7 @@ export class InputController {
       if (tile.x >= 0 && tile.x < mapW && tile.y >= 0 && tile.y < mapH) {
         this.isDraggingBelt = true;
         this.lastDraggedTileKey = tile.x + "," + tile.y;
+        this.lastDraggedTile = { x: tile.x, y: tile.y };
         this.suppressNextClick = true;
         if (this.callbacks.onPlaceMachine) {
           this.callbacks.onPlaceMachine(this.buildTool, tile.x, tile.y);
@@ -255,6 +268,7 @@ export class InputController {
   _handleMouseUp() {
     this.isDraggingBelt = false;
     this.lastDraggedTileKey = null;
+    this.lastDraggedTile = null;
   }
 
   _handleMouseMove(e) {
@@ -268,6 +282,7 @@ export class InputController {
       if ((e.buttons & 1) === 0 || !this.buildTool || !isBeltTool(this.buildTool) || !this.latestState) {
         this.isDraggingBelt = false;
         this.lastDraggedTileKey = null;
+        this.lastDraggedTile = null;
         return;
       }
       const mapW = this.latestState.mapWidth || 200;
@@ -275,9 +290,30 @@ export class InputController {
       if (tile.x >= 0 && tile.x < mapW && tile.y >= 0 && tile.y < mapH) {
         const key = tile.x + "," + tile.y;
         if (key !== this.lastDraggedTileKey) {
+          const prev = this.lastDraggedTile;
+          let stepDir = null;
+          if (prev) {
+            const dx = tile.x - prev.x;
+            const dy = tile.y - prev.y;
+            if (Math.abs(dx) + Math.abs(dy) === 1) {
+              if (dx === 1) stepDir = 1;
+              else if (dx === -1) stepDir = 3;
+              else if (dy === 1) stepDir = 2;
+              else if (dy === -1) stepDir = 0;
+            }
+          }
           this.lastDraggedTileKey = key;
+          this.lastDraggedTile = { x: tile.x, y: tile.y };
+          if (stepDir !== null) {
+            if (typeof this.callbacks.onSetBuildDir === "function") {
+              this.callbacks.onSetBuildDir(stepDir);
+            }
+            if (this.callbacks.onPlaceMachine && prev) {
+              this.callbacks.onPlaceMachine(this.buildTool, prev.x, prev.y, stepDir);
+            }
+          }
           if (this.callbacks.onPlaceMachine) {
-            this.callbacks.onPlaceMachine(this.buildTool, tile.x, tile.y);
+            this.callbacks.onPlaceMachine(this.buildTool, tile.x, tile.y, stepDir);
           }
         }
       }
@@ -310,6 +346,12 @@ export class InputController {
     }
 
     if (this.buildTool) {
+      if (this.buildTool === "tnt_charge") {
+        if (this.callbacks.onPlaceTnt) {
+          this.callbacks.onPlaceTnt(tx, ty);
+        }
+        return;
+      }
       if (this.callbacks.onPlaceMachine) {
         this.callbacks.onPlaceMachine(this.buildTool, tx, ty);
       }

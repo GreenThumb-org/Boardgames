@@ -33,7 +33,9 @@ public static class StaticContractTests
         "tab-btn-factory", "tab-btn-workbench", "tab-btn-guide",
         "tab-panel-factory", "tab-panel-workbench", "tab-panel-guide",
         "workbench-proximity-banner", "workbench-recipe-list", "guide-content-body",
-        "panel-scanner", "scanner-resource-select", "scanner-readout"
+        "panel-scanner", "scanner-resource-select", "scanner-readout",
+        "hud-planet-name", "tab-btn-build", "tab-panel-build", "build-catalog-list",
+        "modal-planets", "modal-planets-body", "btn-close-planets-modal", "planet-fade-overlay"
     ];
 
     private static string FindPlanetForgeRoot()
@@ -200,17 +202,17 @@ public static class StaticContractTests
             }
         });
 
-        runner.Add(Suite, "GameRegistry.Default V3 integrity: 6 ores, 15 machines (incl. Hub & Storage Mk1-3), 21+ recipes, 9 milestones, and obtainable Final Goal", () =>
+        runner.Add(Suite, "GameRegistry.Default V4 integrity: 7 ores, 18 machines (incl. Hub, Storage Mk1-3, Splitter, Merger, Rocket), 23 recipes, 9 milestones, and obtainable Final Goal", () =>
         {
             var reg = GameRegistry.Default;
 
             Assert.True(reg.Biomes.Count >= 4, "Expected at least 4 biomes.");
             Assert.Equal(3, reg.MapSizes.Count);
-            Assert.Equal(6, reg.Ores.Count);
-            Assert.True(reg.Items.Count >= 22, "Expected at least 22 items.");
-            Assert.Equal(15, reg.Machines.Count);
-            Assert.Equal(21, reg.Recipes.Count);
-            Assert.True(reg.ManualRecipes.Count >= 18, "Expected at least 18 manual recipes.");
+            Assert.Equal(7, reg.Ores.Count);
+            Assert.True(reg.Items.Count >= 25, "Expected at least 25 items.");
+            Assert.Equal(18, reg.Machines.Count);
+            Assert.Equal(23, reg.Recipes.Count);
+            Assert.True(reg.ManualRecipes.Count >= 20, "Expected at least 20 manual recipes.");
             Assert.Equal(9, reg.Milestones.Count);
             Assert.Equal(3, GameRegistry.MaxTier);
 

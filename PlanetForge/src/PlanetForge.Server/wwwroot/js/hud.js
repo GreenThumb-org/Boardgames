@@ -1,13 +1,16 @@
 import { SEAT_COLORS, DIR_NAMES, isMachineUnlockedForState, getVisibleBuildMachines } from "./renderer.js";
-import { MILESTONES, FINAL_GOAL, getEndlessWaveGoal } from "./catalog.js";
+import { MILESTONES, FINAL_GOAL, DEFAULT_FAVORITE_MACHINES, getEndlessWaveGoal } from "./catalog.js";
 import {
   WORKBENCH_RANGE,
   HUB_INTERACT_RANGE,
   MAX_MACHINE_BUFFER_PER_OUTPUT,
   isPlayerNearHub,
   isPlayerNearWorkbench,
+  isPlayerNearRocketPad,
   scanNearestResource
 } from "./engine.js";
+
+const FAVORITES_STORAGE_KEY = "pf_favorite_machines_v1";
 
 const MAP_SIZE_LABELS = {
   small: "Small \u2014 200\u00d7200",
@@ -15,7 +18,7 @@ const MAP_SIZE_LABELS = {
   large: "Large \u2014 2000\u00d72000"
 };
 
-const TAB_IDS = ["factory", "workbench", "guide"];
+const TAB_IDS = ["factory", "build", "workbench", "guide"];
 
 function clearChildren(el) {
   while (el.firstChild) {
@@ -215,6 +218,9 @@ export class HudController {
     this.lastHubPromptSig = null;
     this.lastScannerSelectCatalog = null;
     this.lastScannerReadoutSig = null;
+    this.lastBuildCatalogSig = null;
+    this.lastPlanetsModalSig = null;
+    this.favoriteMachines = this._loadFavoriteMachines();
 
     this.dom = {
       selectMapSize: document.getElementById("select-map-size"),
@@ -222,13 +228,20 @@ export class HudController {
       modalGuide: document.getElementById("modal-guide"),
       modalGuideBody: document.getElementById("modal-guide-body"),
       btnCloseGuideModal: document.getElementById("btn-close-guide-modal"),
+      modalPlanets: document.getElementById("modal-planets"),
+      modalPlanetsBody: document.getElementById("modal-planets-body"),
+      btnClosePlanetsModal: document.getElementById("btn-close-planets-modal"),
+      planetFadeOverlay: document.getElementById("planet-fade-overlay"),
       lobbyMapSize: document.getElementById("lobby-map-size"),
       tabBtnFactory: document.getElementById("tab-btn-factory"),
+      tabBtnBuild: document.getElementById("tab-btn-build"),
       tabBtnWorkbench: document.getElementById("tab-btn-workbench"),
       tabBtnGuide: document.getElementById("tab-btn-guide"),
       tabPanelFactory: document.getElementById("tab-panel-factory"),
+      tabPanelBuild: document.getElementById("tab-panel-build"),
       tabPanelWorkbench: document.getElementById("tab-panel-workbench"),
       tabPanelGuide: document.getElementById("tab-panel-guide"),
+      buildCatalogList: document.getElementById("build-catalog-list"),
       workbenchBanner: document.getElementById("workbench-proximity-banner"),
       workbenchRecipeList: document.getElementById("workbench-recipe-list"),
       guideContentBody: document.getElementById("guide-content-body"),
@@ -254,6 +267,7 @@ export class HudController {
       btnImportSave: document.getElementById("btn-import-save"),
       inputImportSave: document.getElementById("input-import-save"),
       hudRoomCode: document.getElementById("hud-room-code"),
+      hudPlanetName: document.getElementById("hud-planet-name"),
       hudPlayerCount: document.getElementById("hud-player-count"),
       hudDrillTier: document.getElementById("hud-drill-tier"),
       hudMachineTier: document.getElementById("hud-machine-tier"),
@@ -425,6 +439,7 @@ export class HudController {
     this.activeTab = id;
     const map = {
       factory: [this.dom.tabBtnFactory, this.dom.tabPanelFactory],
+      build: [this.dom.tabBtnBuild, this.dom.tabPanelBuild],
       workbench: [this.dom.tabBtnWorkbench, this.dom.tabPanelWorkbench],
       guide: [this.dom.tabBtnGuide, this.dom.tabPanelGuide]
     };
@@ -649,6 +664,9 @@ export class HudController {
     const players = Array.isArray(state.players) ? state.players : [];
     const tier = state.currentTier || state.machineTier || 1;
     this.dom.hudRoomCode.textContent = state.roomCode || "-----";
+    if (this.dom.hudPlanetName) {
+      this.dom.hudPlanetName.textContent = state.planetName || "Terra Prime";
+    }
     this.dom.hudPlayerCount.textContent = players.length + "/6";
     this.dom.hudDrillTier.textContent = "Tier " + tier + " / 3";
     this.dom.hudMachineTier.textContent = getStageShortLabel(state);
@@ -661,9 +679,127 @@ export class HudController {
     this._renderPlayersPanel(state, uiState.localPlayerId);
     this._renderBuildBar(state, catalog, uiState);
     this._renderInspector(state, catalog, uiState);
-    if (this.activeTab === "workbench") {
+    if (this.activeTab === "build") {
+      this._renderBuildCatalog(state, catalog, uiState);
+    } else if (this.activeTab === "workbench") {
       this._renderWorkbench(state, catalog, uiState);
     }
+    if (this.isPlanetsModalOpen()) {
+      this._renderPlanetsModal(state);
+    }
+  }
+
+  _loadFavoriteMachines() {
+    try {
+      const raw = window.localStorage.getItem(FAVORITES_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.filter((id) => typeof id === "string").slice(0, 5);
+        }
+      }
+    } catch (_err) {}
+    return DEFAULT_FAVORITE_MACHINES.slice(0, 5);
+  }
+
+  _saveFavoriteMachines() {
+    try {
+      window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(this.favoriteMachines));
+    } catch (_err) {}
+  }
+
+  getFavoriteMachines() {
+    return this.favoriteMachines.slice(0, 5);
+  }
+
+  toggleFavoriteMachine(machineId) {
+    const idx = this.favoriteMachines.indexOf(machineId);
+    if (idx !== -1) {
+      this.favoriteMachines.splice(idx, 1);
+      this.showToast("Removed from favorites.", false);
+    } else if (this.favoriteMachines.length < 5) {
+      this.favoriteMachines.push(machineId);
+      this.showToast("Pinned to favorites slot " + this.favoriteMachines.length + ".", false);
+    } else {
+      this.favoriteMachines[4] = machineId;
+      this.showToast("Replaced favorite slot 5.", false);
+    }
+    this._saveFavoriteMachines();
+    this.lastBuildBarKey = null;
+    this.lastBuildCatalogSig = null;
+  }
+
+  isPlanetsModalOpen() {
+    return Boolean(this.dom.modalPlanets && !this.dom.modalPlanets.classList.contains("hidden"));
+  }
+
+  setPlanetsModalOpen(isOpen, state = null) {
+    if (!this.dom.modalPlanets) return;
+    if (isOpen) {
+      this.lastPlanetsModalSig = null;
+      if (state) {
+        this._renderPlanetsModal(state);
+      }
+      this.dom.modalPlanets.classList.remove("hidden");
+    } else {
+      this.dom.modalPlanets.classList.add("hidden");
+    }
+  }
+
+  _renderPlanetsModal(state) {
+    const body = this.dom.modalPlanetsBody;
+    if (!body || !state) return;
+    const planets = Array.isArray(state.planets) ? state.planets : [];
+    const currentId = state.planetId || "home";
+    const sig = currentId + "|" + planets.map((p) => p.id + ":" + p.width + "x" + p.height + ":" + (p.visited ? 1 : 0) + ":" + (p.playerCount || 0)).join(",");
+    if (this.lastPlanetsModalSig === sig) return;
+    this.lastPlanetsModalSig = sig;
+
+    clearChildren(body);
+    if (planets.length === 0) {
+      body.appendChild(el("p", "muted", "No destination planets detected."));
+      return;
+    }
+
+    for (const pl of planets) {
+      const isCurrent = pl.id === currentId;
+      const card = el("div", isCurrent ? "planet-card current" : "planet-card");
+      const info = el("div", "planet-card-info");
+      const titleText = pl.name + (pl.isHome ? " (Homeworld)" : "");
+      info.appendChild(el("div", "planet-card-title", titleText));
+      const metaText = "Size: " + pl.width + "\u00d7" + pl.height +
+        " \u00b7 " + (pl.visited ? "Explored" : "Uncharted") +
+        " \u00b7 Crew: " + (pl.playerCount || 0);
+      info.appendChild(el("div", "planet-card-meta", metaText));
+      card.appendChild(info);
+
+      const btn = el("button", isCurrent ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm", isCurrent ? "Current Planet" : "Launch / Travel");
+      btn.type = "button";
+      btn.disabled = isCurrent;
+      btn.addEventListener("click", () => {
+        if (this.callbacks.onTravelPlanet) {
+          this.callbacks.onTravelPlanet(pl.id);
+        }
+        this.setPlanetsModalOpen(false);
+      });
+      card.appendChild(btn);
+      body.appendChild(card);
+    }
+  }
+
+  triggerPlanetFade() {
+    const overlay = this.dom.planetFadeOverlay;
+    if (!overlay) return;
+    overlay.classList.remove("hidden");
+    requestAnimationFrame(() => {
+      overlay.classList.add("active");
+      window.setTimeout(() => {
+        overlay.classList.remove("active");
+        window.setTimeout(() => {
+          overlay.classList.add("hidden");
+        }, 450);
+      }, 320);
+    });
   }
 
   _renderHubPromptBanner(state, uiState) {
@@ -960,9 +1096,14 @@ export class HudController {
   }
 
   _renderInventoryPanel(state, catalog, uiState) {
-    const inv = getLocalInventory(state, uiState ? uiState.localPlayerId : null);
+    const localPlayerId = uiState ? uiState.localPlayerId : null;
+    const inv = getLocalInventory(state, localPlayerId);
     const items = Array.isArray(catalog.raw.items) ? catalog.raw.items : [];
-    const sig = items.map((it) => (inv[it.id] || 0)).join(",");
+    const charges = Array.isArray(state.tntCharges) ? state.tntCharges : [];
+    const myTntCount = localPlayerId
+      ? charges.filter((c) => c.ownerPlayerId === localPlayerId).length
+      : 0;
+    const sig = myTntCount + "|" + (uiState && uiState.buildTool === "tnt_charge" ? 1 : 0) + "|" + items.map((it) => (inv[it.id] || 0)).join(",");
     if (this.lastInventorySig === sig) {
       return;
     }
@@ -970,6 +1111,21 @@ export class HudController {
 
     const container = this.dom.inventoryList;
     clearChildren(container);
+
+    if (myTntCount > 0) {
+      const tntBar = el("div", "tnt-detonate-bar");
+      tntBar.appendChild(el("span", "", "Placed TNT: " + myTntCount));
+      const detBtn = el("button", "btn btn-danger btn-xs", "Z\u00fcnden (" + myTntCount + ")");
+      detBtn.type = "button";
+      detBtn.addEventListener("click", () => {
+        if (this.callbacks.onDetonateTnt) {
+          this.callbacks.onDetonateTnt();
+        }
+      });
+      tntBar.appendChild(detBtn);
+      container.appendChild(tntBar);
+    }
+
     const grid = el("div", "inventory-grid");
     for (const item of items) {
       const qty = inv[item.id] || 0;
@@ -980,7 +1136,22 @@ export class HudController {
       left.appendChild(sw);
       left.appendChild(el("span", "inv-name", item.name));
       box.appendChild(left);
-      box.appendChild(el("span", qty > 0 ? "inv-count" : "inv-count zero", String(qty)));
+
+      if (item.id === "tnt" && qty > 0) {
+        const right = el("div", "goal-actions");
+        right.appendChild(el("span", "inv-count", String(qty)));
+        const placeBtn = el("button", "btn btn-secondary btn-xs", uiState && uiState.buildTool === "tnt_charge" ? "Active" : "Place");
+        placeBtn.type = "button";
+        placeBtn.addEventListener("click", () => {
+          if (this.callbacks.onSelectBuildTool) {
+            this.callbacks.onSelectBuildTool(uiState && uiState.buildTool === "tnt_charge" ? null : "tnt_charge");
+          }
+        });
+        right.appendChild(placeBtn);
+        box.appendChild(right);
+      } else {
+        box.appendChild(el("span", qty > 0 ? "inv-count" : "inv-count zero", String(qty)));
+      }
       grid.appendChild(box);
     }
     container.appendChild(grid);
@@ -1013,16 +1184,32 @@ export class HudController {
   }
 
   _renderBuildBar(state, catalog, uiState) {
-    const machines = getVisibleBuildMachines(state, catalog);
     const inv = getLocalInventory(state, uiState.localPlayerId);
     const hubPlaced = Boolean(state.hubPlaced);
+    const favIds = this.getFavoriteMachines();
+    const favMachines = favIds
+      .map((id) => catalog.machinesById[id])
+      .filter((m) => Boolean(m) && !(m.id === "hub" && hubPlaced));
+
+    const barMachines = [];
+    if (!hubPlaced && catalog.machinesById["hub"]) {
+      barMachines.push(catalog.machinesById["hub"]);
+    }
+    for (const m of favMachines) {
+      if (barMachines.length >= 5 && hubPlaced) break;
+      if (!barMachines.some((x) => x.id === m.id)) {
+        barMachines.push(m);
+      }
+    }
+
     const keyParts = [
       hubPlaced ? 1 : 0,
       state.currentTier || 1,
+      state.goalCompleted ? 1 : 0,
       (Array.isArray(state.unlockedIds) ? state.unlockedIds.length : 0),
       uiState.buildTool || "",
       uiState.buildDir,
-      machines.map((m) => m.id + ":" + (isMachineUnlockedForState(state, m) ? (canAfford(m.buildCost, inv) ? "2" : "1") : "0")).join(",")
+      barMachines.map((m) => m.id + ":" + (isMachineUnlockedForState(state, m) ? (canAfford(m.buildCost, inv) ? "2" : "1") : "0")).join(",")
     ];
     const sig = keyParts.join("|");
     if (this.lastBuildBarKey === sig) {
@@ -1044,8 +1231,8 @@ export class HudController {
     });
     bar.appendChild(handBtn);
 
-    for (let i = 0; i < machines.length; i += 1) {
-      const m = machines[i];
+    for (let i = 0; i < barMachines.length; i += 1) {
+      const m = barMachines[i];
       const unlocked = isMachineUnlockedForState(state, m);
       const affordable = canAfford(m.buildCost, inv);
       const isSelected = uiState.buildTool === m.id;
@@ -1067,7 +1254,7 @@ export class HudController {
       const fw = m.footprintW || 1;
       const fh = m.footprintH || 1;
       const sizeTag = (fw > 1 || fh > 1) ? " [" + fw + "x" + fh + "]" : "";
-      const hotkeyPrefix = i < 9 ? (i + 1) + ". " : "";
+      const hotkeyPrefix = i < 5 ? (i + 1) + ". " : "";
       title.appendChild(el("span", "", hotkeyPrefix + m.name + sizeTag));
       btn.appendChild(title);
 
@@ -1106,6 +1293,116 @@ export class HudController {
     });
     dirPill.appendChild(rotBtn);
     bar.appendChild(dirPill);
+  }
+
+  _renderBuildCatalog(state, catalog, uiState) {
+    const container = this.dom.buildCatalogList;
+    if (!container) return;
+    const inv = getLocalInventory(state, uiState.localPlayerId);
+    const machines = getVisibleBuildMachines(state, catalog);
+    const favs = this.favoriteMachines;
+    const sig = [
+      state.hubPlaced ? 1 : 0,
+      state.currentTier || 1,
+      state.goalCompleted ? 1 : 0,
+      (Array.isArray(state.unlockedIds) ? state.unlockedIds.length : 0),
+      uiState.buildTool || "",
+      favs.join(","),
+      inv.tnt || 0,
+      machines.map((m) => m.id + ":" + (isMachineUnlockedForState(state, m) ? (canAfford(m.buildCost, inv) ? 2 : 1) : 0)).join(",")
+    ].join("|");
+    if (this.lastBuildCatalogSig === sig) return;
+    this.lastBuildCatalogSig = sig;
+
+    clearChildren(container);
+
+    const groups = [
+      { title: "Hub & Spaceflight", cats: ["Hub", "Rocket"] },
+      { title: "Extraction", cats: ["Extractor"] },
+      { title: "Logistics", cats: ["Transport"] },
+      { title: "Processing & Crafting", cats: ["Processor", "Workbench"] },
+      { title: "Storage", cats: ["Storage"] }
+    ];
+
+    for (const grp of groups) {
+      const items = machines.filter((m) => grp.cats.indexOf(m.category) !== -1);
+      if (items.length === 0) continue;
+      const groupEl = el("div", "build-cat-group");
+      groupEl.appendChild(el("div", "build-cat-title", grp.title));
+
+      for (const m of items) {
+        const unlocked = isMachineUnlockedForState(state, m);
+        const affordable = canAfford(m.buildCost, inv);
+        const isSelected = uiState.buildTool === m.id;
+        const isFav = favs.indexOf(m.id) !== -1;
+
+        const row = el("div", isSelected ? "build-cat-row active" : "build-cat-row");
+        const main = el("div", "build-cat-main");
+        const nameRow = el("div", "build-cat-name");
+        const sw = el("span", "color-swatch");
+        sw.style.backgroundColor = m.colorHex || "#94a3b8";
+        nameRow.appendChild(sw);
+        const fw = m.footprintW || 1;
+        const fh = m.footprintH || 1;
+        const sizeTag = (fw > 1 || fh > 1) ? " [" + fw + "x" + fh + "]" : "";
+        nameRow.appendChild(el("span", "", m.name + sizeTag));
+        main.appendChild(nameRow);
+
+        let costText = !unlocked
+          ? "Locked (Tier " + (m.requiredMachineTier || 1) + ")"
+          : (m.id === "hub" ? "Starter Kit (Free)" : formatCostMap(m.buildCost, catalog));
+        const costEl = el("div", "build-btn-cost", costText);
+        if (unlocked && !affordable) costEl.style.color = "#fca5a5";
+        main.appendChild(costEl);
+
+        if (unlocked) {
+          main.addEventListener("click", () => {
+            if (this.callbacks.onSelectBuildTool) {
+              this.callbacks.onSelectBuildTool(isSelected ? null : m.id);
+            }
+          });
+        } else {
+          main.style.opacity = "0.5";
+          main.style.cursor = "not-allowed";
+        }
+        row.appendChild(main);
+
+        const starBtn = el("button", isFav ? "btn-fav-star pinned" : "btn-fav-star", isFav ? "\u2605" : "\u2606");
+        starBtn.type = "button";
+        starBtn.title = isFav ? "Unpin from favorites" : "Pin to favorites (max 5)";
+        starBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this.toggleFavoriteMachine(m.id);
+          if (this.callbacks.onFavoritesChanged) {
+            this.callbacks.onFavoritesChanged();
+          }
+        });
+        row.appendChild(starBtn);
+        groupEl.appendChild(row);
+      }
+      container.appendChild(groupEl);
+    }
+
+    const demoGroup = el("div", "build-cat-group");
+    demoGroup.appendChild(el("div", "build-cat-title", "Demolition"));
+    const tntQty = inv.tnt || 0;
+    const tntRow = el("div", uiState.buildTool === "tnt_charge" ? "build-cat-row active" : "build-cat-row");
+    const tntMain = el("div", "build-cat-main");
+    tntMain.appendChild(el("div", "build-cat-name", "Place TNT Charge (5\u00d75 Mountain Blast)"));
+    tntMain.appendChild(el("div", "build-btn-cost", "In Inventory: " + tntQty + " TNT"));
+    if (tntQty > 0) {
+      tntMain.addEventListener("click", () => {
+        if (this.callbacks.onSelectBuildTool) {
+          this.callbacks.onSelectBuildTool(uiState.buildTool === "tnt_charge" ? null : "tnt_charge");
+        }
+      });
+    } else {
+      tntMain.style.opacity = "0.5";
+      tntMain.style.cursor = "not-allowed";
+    }
+    tntRow.appendChild(tntMain);
+    demoGroup.appendChild(tntRow);
+    container.appendChild(demoGroup);
   }
 
   _renderWorkbench(state, catalog, uiState) {
@@ -1231,6 +1528,7 @@ export class HudController {
     const inv = getLocalInventory(state, uiState.localPlayerId);
     const localPlayer = getLocalPlayer(state, uiState.localPlayerId);
     const isHub = machine.machineId === "hub" || (mDef && mDef.category === "Hub");
+    const isRocket = machine.machineId === "rocket_pad" || (mDef && mDef.category === "Rocket");
     const isStorage = mDef && mDef.category === "Storage";
     const isProcessor = mDef && mDef.category === "Processor";
     const mw = machine.w || (mDef && mDef.footprintW) || 1;
@@ -1327,12 +1625,14 @@ export class HudController {
     }
 
     const nearHub = isPlayerNearHub(state, localPlayer);
+    const nearRocket = isPlayerNearRocketPad(state, localPlayer);
     const dynamicKey = [
       machine.recipeId || "",
       JSON.stringify(machine.inputBuffer || {}),
       JSON.stringify(machine.outputBuffer || {}),
       Object.keys(inv).sort().map((k) => k + ":" + inv[k]).join(","),
       isHub ? (nearHub ? "near" : "far") : "",
+      isRocket ? (nearRocket ? "nearR" : "farR") : "",
       isHub ? JSON.stringify(state.goalProgress || {}) + "|" + JSON.stringify(state.goalRequired || {}) : ""
     ].join("|");
 
@@ -1525,6 +1825,22 @@ export class HudController {
         row.appendChild(btnWrap);
         dynamicBody.appendChild(row);
       }
+    }
+
+    if (isRocket) {
+      dynamicBody.appendChild(el("div", "inspector-section-label", "Planetary Launch Control"));
+      if (!nearRocket) {
+        dynamicBody.appendChild(el("div", "hub-goal-warning", "Move within 5.5 tiles of the Rocket Launchpad to open the Star Chart."));
+      }
+      const launchBtn = el("button", "btn btn-primary btn-sm", "Open Star Chart & Travel");
+      launchBtn.type = "button";
+      launchBtn.disabled = !nearRocket;
+      launchBtn.addEventListener("click", () => {
+        if (this.callbacks.onOpenPlanetModal) {
+          this.callbacks.onOpenPlanetModal();
+        }
+      });
+      dynamicBody.appendChild(launchBtn);
     }
 
     const actions = el("div", "inspector-actions");

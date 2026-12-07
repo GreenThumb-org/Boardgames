@@ -229,6 +229,7 @@ public sealed class GameRegistry
             new("coal", "Coal", 2, 2, "crimson_dunes", "#3f3f46", 3, ["basalt_crags"]),
             new("quartz_ore", "Raw Quartz", 2, 2, "basalt_crags", "#f1f5f9", 2, ["crimson_dunes"]),
             new("titanium_ore", "Caterium-Titanium", 3, 3, "crystal_tundra", "#7dd3fc", 2, ["basalt_crags"]),
+            new("sulfur_ore", "Sulfur Ore", 1, 1, "crimson_dunes", "#eab308", 3, ["meadow_flats", "basalt_crags"]),
         };
 
         var items = new ItemDef[]
@@ -239,6 +240,9 @@ public sealed class GameRegistry
             new("coal", "Coal", 2, true, "#3f3f46"),
             new("quartz_ore", "Raw Quartz", 2, true, "#f1f5f9"),
             new("titanium_ore", "Caterium-Titanium", 3, true, "#7dd3fc"),
+            new("sulfur_ore", "Sulfur Ore", 1, true, "#eab308"),
+            new("gunpowder", "Schwarzpulver", 1, false, "#52525b"),
+            new("tnt", "TNT", 1, false, "#ef4444"),
 
             new("iron_ingot", "Iron Ingot", 1, false, "#b8c7d9"),
             new("copper_ingot", "Copper Ingot", 1, false, "#e88c5d"),
@@ -270,6 +274,8 @@ public sealed class GameRegistry
             new("conveyor_mk1", "Conveyor Belt Mk1", MachineCategory.Transport, 1, null, 500, Cost(("iron_plate", 1)), "#64748b", 1, 1, 0, 0),
             new("conveyor_mk2", "Conveyor Belt Mk2", MachineCategory.Transport, 2, "m1_3", 200, Cost(("reinforced_plate", 1)), "#38bdf8", 1, 1, 0, 0),
             new("conveyor_mk3", "Conveyor Belt Mk3", MachineCategory.Transport, 3, "m2_3", 100, Cost(("steel_ingot", 1), ("circuit_board", 1)), "#a855f7", 1, 1, 0, 0),
+            new("splitter", "Splitter", MachineCategory.Transport, 1, null, 250, Cost(("iron_plate", 4), ("iron_rod", 2)), "#38bdf8", 1, 1, 0, 0, 2),
+            new("merger", "Merger", MachineCategory.Transport, 1, null, 250, Cost(("iron_plate", 4), ("iron_rod", 2)), "#0ea5e9", 1, 1, 0, 0, 3),
 
             new("drill_mk1", "Mining Drill Mk1", MachineCategory.Extractor, 1, null, 1000, Cost(("iron_plate", 4), ("iron_rod", 2)), "#eab308", 1, 1, 0, 1),
             new("drill_mk2", "Mining Drill Mk2", MachineCategory.Extractor, 2, "m1_3", 500, Cost(("reinforced_plate", 4), ("rotor", 2), ("cable", 4)), "#0ea5e9", 1, 1, 0, 2),
@@ -284,6 +290,7 @@ public sealed class GameRegistry
             new("constructor", "Constructor", MachineCategory.Processor, 1, "m1_1", 1200, Cost(("iron_plate", 6), ("copper_wire", 6)), "#3b82f6", 2, 2, 1, 0),
             new("assembler", "Assembler", MachineCategory.Processor, 2, "m2_1", 2000, Cost(("iron_plate", 10), ("iron_rod", 8), ("cable", 8)), "#10b981", 3, 3, 2, 0),
             new("manufacturer", "Manufacturer", MachineCategory.Processor, 3, "m3_2", 3000, Cost(("modular_frame", 8), ("circuit_board", 6), ("stator", 6), ("cable", 12)), "#a855f7", 4, 4, 4, 0),
+            new("rocket_pad", "Rocket Launchpad", MachineCategory.Rocket, 3, "final_goal", 1000, Cost(("iron_plate", 80), ("concrete", 50), ("heavy_modular_frame", 10), ("computer", 10), ("motor", 10)), "#f97316", 3, 3, 0, 0, 0),
         };
 
         var recipes = new RecipeDef[]
@@ -302,6 +309,8 @@ public sealed class GameRegistry
             new("make_concrete", "constructor", 1, "m1_2", 1500, Cost(("limestone", 3)), Cost(("concrete", 1)), "Concrete"),
             new("make_quartz_crystal", "constructor", 2, "m2_2", 1500, Cost(("quartz_ore", 2)), Cost(("quartz_crystal", 1)), "Quartz Crystal"),
             new("make_quickwire", "constructor", 3, "m2_3", 1200, Cost(("titanium_ingot", 1)), Cost(("quickwire", 5)), "Quickwire"),
+            new("make_gunpowder", "constructor", 1, null, 1500, Cost(("sulfur_ore", 2)), Cost(("gunpowder", 1)), "Schwarzpulver"),
+            new("make_tnt", "assembler", 2, "m2_1", 2000, Cost(("gunpowder", 2), ("iron_plate", 2)), Cost(("tnt", 1)), "TNT"),
 
             // Assembler (6)
             new("assemble_reinforced_plate", "assembler", 2, "m2_1", 2000, Cost(("iron_plate", 3), ("screws", 6)), Cost(("reinforced_plate", 1)), "Reinforced Iron Plate"),
@@ -343,6 +352,8 @@ public sealed class GameRegistry
             new("wb_heavy_modular_frame", "Heavy Modular Frame", 3, "m3_1", true, Cost(("modular_frame", 2), ("steel_ingot", 4), ("iron_plate", 4), ("screws", 12)), Cost(("heavy_modular_frame", 1))),
             new("wb_motor", "Motor", 3, "m3_1", true, Cost(("rotor", 2), ("stator", 2), ("cable", 2), ("quickwire", 4)), Cost(("motor", 1))),
             new("wb_computer", "Computer", 3, "m3_1", true, Cost(("circuit_board", 2), ("cable", 4), ("screws", 8), ("quartz_crystal", 2)), Cost(("computer", 1))),
+            new("wb_gunpowder", "Schwarzpulver", 1, null, true, Cost(("sulfur_ore", 2)), Cost(("gunpowder", 1))),
+            new("wb_tnt", "TNT", 1, null, true, Cost(("gunpowder", 2), ("iron_plate", 2)), Cost(("tnt", 1))),
         };
 
         var milestones = new MilestoneDef[]

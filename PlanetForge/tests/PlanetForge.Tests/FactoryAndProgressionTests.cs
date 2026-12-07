@@ -160,7 +160,7 @@ public static class FactoryAndProgressionTests
         runner.Add(Suite, "Every machine recipe (smelter, constructor, assembler, manufacturer) crafts via parallel input belts and delivers into the 3x3 Hub", () =>
         {
             var reg = GameRegistry.Default;
-            Assert.Equal(21, reg.Recipes.Count);
+            Assert.Equal(23, reg.Recipes.Count);
             var mfgOutputs = reg.GetRecipesForMachine("manufacturer").SelectMany(r => r.Outputs.Keys).ToHashSet();
             foreach (var want in new[] { "heavy_modular_frame", "motor", "computer", "orbital_core" })
                 Assert.True(mfgOutputs.Contains(want), $"manufacturer cannot craft {want}");

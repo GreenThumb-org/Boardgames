@@ -3,6 +3,21 @@
 
 export const MAX_TIER = 3;
 
+export const DEFAULT_FAVORITE_MACHINES = [
+    "drill_mk1",
+    "conveyor_mk1",
+    "smelter",
+    "storage_mk1",
+    "splitter"
+];
+
+export const PLANET_CATALOG = [
+    { id: "home", name: "Terra Prime", isHome: true },
+    { id: "planet_1", name: "Aurelia-IV", isHome: false },
+    { id: "planet_2", name: "Vespera-IX", isHome: false },
+    { id: "planet_3", name: "Kalypso-II", isHome: false }
+];
+
 export const MAP_SIZES = {
     small: {
         id: "small",
@@ -295,6 +310,15 @@ export const DEFAULT_CATALOG = {
             biomeId: "crystal_tundra",
             colorHex: "#7dd3fc",
             secondaryBiomeIds: ["basalt_crags"]
+        },
+        {
+            id: "sulfur_ore",
+            name: "Sulfur Ore",
+            tier: 1,
+            requiredDrillTier: 1,
+            biomeId: "crimson_dunes",
+            colorHex: "#eab308",
+            secondaryBiomeIds: ["meadow_flats", "basalt_crags"]
         }
     ],
     items: [
@@ -304,6 +328,9 @@ export const DEFAULT_CATALOG = {
         { id: "coal", name: "Coal", tier: 2, isRawOre: true, colorHex: "#334155" },
         { id: "quartz_ore", name: "Raw Quartz", tier: 2, isRawOre: true, colorHex: "#e2e8f0" },
         { id: "titanium_ore", name: "Caterium-Titanium", tier: 3, isRawOre: true, colorHex: "#7dd3fc" },
+        { id: "sulfur_ore", name: "Sulfur Ore", tier: 1, isRawOre: true, colorHex: "#eab308" },
+        { id: "gunpowder", name: "Schwarzpulver", tier: 1, isRawOre: false, colorHex: "#52525b" },
+        { id: "tnt", name: "TNT", tier: 1, isRawOre: false, colorHex: "#ef4444" },
 
         { id: "iron_ingot", name: "Iron Ingot", tier: 1, isRawOre: false, colorHex: "#b8c7d9" },
         { id: "copper_ingot", name: "Copper Ingot", tier: 1, isRawOre: false, colorHex: "#e88c5d" },
@@ -368,6 +395,36 @@ export const DEFAULT_CATALOG = {
             inputCount: 1,
             buildCost: { steel_ingot: 1, circuit_board: 1 },
             colorHex: "#a855f7"
+        },
+        {
+            id: "splitter",
+            name: "Splitter",
+            category: "Transport",
+            tier: 1,
+            requiredMachineTier: 1,
+            unlockedByMilestone: null,
+            baseCycleMs: 250,
+            footprintW: 1,
+            footprintH: 1,
+            inputCount: 1,
+            storageCapacity: 2,
+            buildCost: { iron_plate: 4, iron_rod: 2 },
+            colorHex: "#38bdf8"
+        },
+        {
+            id: "merger",
+            name: "Merger",
+            category: "Transport",
+            tier: 1,
+            requiredMachineTier: 1,
+            unlockedByMilestone: null,
+            baseCycleMs: 250,
+            footprintW: 1,
+            footprintH: 1,
+            inputCount: 3,
+            storageCapacity: 3,
+            buildCost: { iron_plate: 4, iron_rod: 2 },
+            colorHex: "#0ea5e9"
         },
         {
             id: "drill_mk1",
@@ -537,6 +594,21 @@ export const DEFAULT_CATALOG = {
             storageCapacity: 500,
             buildCost: { modular_frame: 6, steel_ingot: 12, circuit_board: 4 },
             colorHex: "#0369a1"
+        },
+        {
+            id: "rocket_pad",
+            name: "Rocket Launchpad",
+            category: "Rocket",
+            tier: 3,
+            requiredMachineTier: 3,
+            unlockedByMilestone: "final_goal",
+            baseCycleMs: 1000,
+            footprintW: 3,
+            footprintH: 3,
+            inputCount: 0,
+            storageCapacity: 0,
+            buildCost: { iron_plate: 80, concrete: 50, heavy_modular_frame: 10, computer: 10, motor: 10 },
+            colorHex: "#f97316"
         }
     ],
     recipes: [
@@ -629,6 +701,26 @@ export const DEFAULT_CATALOG = {
             durationMs: 1800,
             inputs: { titanium_ingot: 1 },
             outputs: { quickwire: 4 }
+        },
+        {
+            id: "make_gunpowder",
+            machineId: "constructor",
+            requiredMachineTier: 1,
+            unlockedByMilestone: null,
+            durationMs: 1500,
+            inputs: { sulfur_ore: 2 },
+            outputs: { gunpowder: 1 },
+            name: "Schwarzpulver"
+        },
+        {
+            id: "make_tnt",
+            machineId: "assembler",
+            requiredMachineTier: 2,
+            unlockedByMilestone: "m2_1",
+            durationMs: 2000,
+            inputs: { gunpowder: 2, iron_plate: 2 },
+            outputs: { tnt: 1 },
+            name: "TNT"
         },
         // 6 Assembler recipes (2 inputs)
         {
@@ -883,6 +975,22 @@ export const DEFAULT_CATALOG = {
             requiredTier: 3,
             inputs: { heavy_modular_frame: 1, motor: 1, computer: 1, quickwire: 6 },
             outputs: { orbital_core: 1 }
+        },
+        {
+            id: "manual_gunpowder",
+            name: "Schwarzpulver",
+            requiresWorkbench: true,
+            requiredTier: 1,
+            inputs: { sulfur_ore: 2 },
+            outputs: { gunpowder: 1 }
+        },
+        {
+            id: "manual_tnt",
+            name: "TNT",
+            requiresWorkbench: true,
+            requiredTier: 1,
+            inputs: { gunpowder: 2, iron_plate: 2 },
+            outputs: { tnt: 1 }
         }
     ],
     drillTiers: [

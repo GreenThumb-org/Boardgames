@@ -2,6 +2,14 @@ using PlanetForge.Core.Content;
 
 namespace PlanetForge.Core.World;
 
+public sealed record PlanetSpec(
+    string Id,
+    string Name,
+    int Seed,
+    int Width,
+    int Height,
+    bool IsHome);
+
 public static class WorldGenerator
 {
     public const int DefaultWidth = 200;
@@ -67,8 +75,91 @@ public static class WorldGenerator
         var mines = GenerateMines(map, targetMines, minSpacing, registry, rng);
 
         var finalMap = new WorldMap(width, height, null, null, seed, resolvedSizeId, biomeParams, exploredBitset, mines, 0, spawnX, spawnY);
+        GenerateMountains(finalMap, rng);
         finalMap.RevealAround(spawnX, spawnY, InitialSpawnRevealRadius);
         return finalMap;
+    }
+
+    public static IReadOnlyList<PlanetSpec> CreateDestinationPlanetSpecs(int homeSeed)
+    {
+        var rng = new DeterministicRng(unchecked(homeSeed ^ 0x51F7A39B));
+        string[] ids = ["planet_1", "planet_2", "planet_3"];
+        string[] names = ["Aurelia-IV", "Vespera-IX", "Kalypso-II"];
+        var list = new List<PlanetSpec>(ids.Length);
+        for (int i = 0; i < ids.Length; i++)
+        {
+            int pSeed = rng.NextInt(1, int.MaxValue);
+            int w = rng.NextInt(150, 601);
+            int h = rng.NextInt(150, 601);
+            list.Add(new PlanetSpec(ids[i], names[i], pSeed, w, h, false));
+        }
+        return list;
+    }
+
+    private static void GenerateMountains(WorldMap map, DeterministicRng rng)
+    {
+        int width = map.Width;
+        int height = map.Height;
+        int totalTiles = width * height;
+        int targetClusters = Math.Clamp(totalTiles / 180, 12, 160);
+
+        var mineBuffer = new HashSet<long>();
+        foreach (var mine in map.Mines)
+        {
+            for (int dy = -2; dy <= 2; dy++)
+            {
+                for (int dx = -2; dx <= 2; dx++)
+                {
+                    int nx = mine.X + dx;
+                    int ny = mine.Y + dy;
+                    if (map.InBounds(nx, ny))
+                        mineBuffer.Add((long)ny * width + nx);
+                }
+            }
+        }
+
+        const int spawnSafeRadiusSq = 10 * 10;
+        for (int c = 0; c < targetClusters; c++)
+        {
+            int cx = rng.NextInt(2, Math.Max(3, width - 2));
+            int cy = rng.NextInt(2, Math.Max(3, height - 2));
+            int rx = rng.NextInt(2, 6);
+            int ry = rng.NextInt(2, 6);
+            double rot = rng.NextDouble() * Math.PI;
+            double cosR = Math.Cos(rot);
+            double sinR = Math.Sin(rot);
+
+            int bound = Math.Max(rx, ry) + 1;
+            int minX = Math.Max(0, cx - bound);
+            int maxX = Math.Min(width - 1, cx + bound);
+            int minY = Math.Max(0, cy - bound);
+            int maxY = Math.Min(height - 1, cy + bound);
+
+            for (int y = minY; y <= maxY; y++)
+            {
+                for (int x = minX; x <= maxX; x++)
+                {
+                    int sdx = x - map.SpawnX;
+                    int sdy = y - map.SpawnY;
+                    if (sdx * sdx + sdy * sdy <= spawnSafeRadiusSq)
+                        continue;
+
+                    if (mineBuffer.Contains((long)y * width + x))
+                        continue;
+
+                    double ox = x - cx;
+                    double oy = y - cy;
+                    double lx = ox * cosR + oy * sinR;
+                    double ly = -ox * sinR + oy * cosR;
+                    double norm = (lx * lx) / (rx * rx) + (ly * ly) / (ry * ry);
+                    double jitter = 0.15 * Math.Sin(x * 0.7 + y * 0.5 + c);
+                    if (norm + jitter <= 1.0)
+                    {
+                        map.SetMountain(x, y, true);
+                    }
+                }
+            }
+        }
     }
 
     private static string ResolveMapSizeId(
@@ -129,8 +220,8 @@ public static class WorldGenerator
 
         int mineCounter = 0;
 
-        // 1. Guarantee 1 iron_ore, 1 copper_ore, 1 limestone within 8..34 tiles of Spawn (outside 3x3 spawn pad)
-        string[] starterOres = ["iron_ore", "copper_ore", "limestone"];
+        // 1. Guarantee 1 iron_ore, 1 copper_ore, 1 limestone, 1 sulfur_ore within 8..34 tiles of Spawn (outside 3x3 spawn pad)
+        string[] starterOres = ["iron_ore", "copper_ore", "limestone", "sulfur_ore"];
         int maxNearR = Math.Min(34, Math.Max(8, Math.Min(width, height) / 2 - 2));
         int minNearR = Math.Min(8, Math.Max(3, maxNearR - 3));
         int starterSpacing = Math.Min(minSpacing, Math.Max(3, maxNearR / 4));

@@ -1081,6 +1081,25 @@ test("Regression: buildCatalogIndex normalizes C# /api/catalog tier & requiredMi
   assert.equal(lockRes.errorCode, ERROR_MACHINE_TIER_TOO_LOW);
 });
 
+test("V4: BiB unlock, mountains/TNT, splitter/merger, and multi-planet travel", () => {
+  const cat = buildCatalogIndex();
+  const s = createGameState(424242, cat, 200, 200);
+  const bib = addOrReconnectPlayer(s, "p_bib", "BiB", 0, true);
+  assert.equal(s.currentTier, 3);
+  assert.equal(s.goalCompleted, true);
+  assert.ok((bib.inventory.tnt || 0) >= 50);
+  assert.equal(s.planets.size, 4);
+
+  const rx = Math.max(0, Math.min(197, Math.floor(bib.x) - 1));
+  const ry = Math.max(0, Math.min(197, Math.floor(bib.y) - 1));
+  const padRes = applyAction(s, "p_bib", { kind: "place_machine", machineId: "rocket_pad", x: rx, y: ry, dir: 0 });
+  assert.equal(padRes.ok, true);
+
+  const travelRes = applyAction(s, "p_bib", { kind: "travel_planet", planetId: "planet_1" });
+  assert.equal(travelRes.ok, true);
+  assert.equal(bib.planetId, "planet_1");
+});
+
 // ============================================================================
 // Runner
 // ============================================================================

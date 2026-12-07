@@ -10,13 +10,15 @@ import {
 } from "./catalog.js";
 import {
     createBiomeParams,
+    createPlanetRuntime,
+    createDestinationPlanetSpecs,
     encodeExploredRleB64,
     decodeExploredRleB64,
     countExploredBits
 } from "./engine.js";
 
 export const SAVE_FORMAT = "planetforge-save";
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 export const STORAGE_KEY_SAVES = "planetforge_saves_v3";
 
 function cloneIntMapObj(obj) {
@@ -136,6 +138,15 @@ export function createSaveSnapshot(source, meta = {}) {
         exploredCount = countExploredBits(source.exploredBitset, totalTiles);
     }
 
+    let mountainRleB64 = "";
+    if (isEngineState && source.world.mountainBitset instanceof Uint8Array) {
+        mountainRleB64 = encodeExploredRleB64(source.world.mountainBitset, totalTiles);
+    } else if (typeof source.mountainRleB64 === "string" && source.mountainRleB64.length > 0) {
+        mountainRleB64 = source.mountainRleB64;
+    } else if (source.mountainBitset instanceof Uint8Array) {
+        mountainRleB64 = encodeExploredRleB64(source.mountainBitset, totalTiles);
+    }
+
     const rawMines = isEngineState ? source.world.mines : source.mines;
     const mines = Array.isArray(rawMines)
         ? rawMines.map((m) => {
@@ -179,7 +190,8 @@ export function createSaveSnapshot(source, meta = {}) {
             activeCraftConsumedInputs: cloneIntMapObj(m.activeCraftConsumedInputs),
             stalledReason: typeof m.stalledReason === "string" && m.stalledReason.length > 0
                 ? m.stalledReason
-                : null
+                : null,
+            roundRobinIndex: Number.isFinite(Number(m.roundRobinIndex)) ? (Number(m.roundRobinIndex) | 0) : 0
         }));
 
     const goalRequired = source.goalRequired && typeof source.goalRequired === "object"
@@ -211,7 +223,8 @@ export function createSaveSnapshot(source, meta = {}) {
             x: Number.isFinite(Number(p.x)) ? Number(p.x) : defaultPlayerX,
             y: Number.isFinite(Number(p.y)) ? Number(p.y) : defaultPlayerY,
             inventory: cloneIntMapObj(p.inventory),
-            scannerOreId: typeof p.scannerOreId === "string" && p.scannerOreId.length > 0 ? p.scannerOreId : null
+            scannerOreId: typeof p.scannerOreId === "string" && p.scannerOreId.length > 0 ? p.scannerOreId : null,
+            planetId: typeof p.planetId === "string" && p.planetId.length > 0 ? p.planetId : "home"
         });
     }
 
@@ -234,7 +247,77 @@ export function createSaveSnapshot(source, meta = {}) {
                     inventory: cloneIntMapObj(saved.inventory),
                     scannerOreId: typeof saved.scannerOreId === "string" && saved.scannerOreId.length > 0
                         ? saved.scannerOreId
-                        : null
+                        : null,
+                    planetId: typeof saved.planetId === "string" && saved.planetId.length > 0 ? saved.planetId : "home"
+                });
+            }
+        }
+    }
+
+    const homePlanet = isEngineState && source.planets instanceof Map ? source.planets.get("home") : null;
+    const tntCharges = homePlanet && Array.isArray(homePlanet.tntCharges)
+        ? homePlanet.tntCharges.map((t) => ({ id: t.id, x: t.x | 0, y: t.y | 0, ownerPlayerId: String(t.ownerPlayerId) }))
+        : (Array.isArray(source.tntCharges) ? source.tntCharges.slice() : []);
+
+    const savedPlanets = [];
+    if (isEngineState && source.planets instanceof Map) {
+        for (const pl of source.planets.values()) {
+            if (pl.world) {
+                const plTotal = pl.world.width * pl.world.height;
+                savedPlanets.push({
+                    id: pl.id,
+                    name: pl.name,
+                    seed: pl.seed | 0,
+                    width: pl.width | 0,
+                    height: pl.height | 0,
+                    isHome: Boolean(pl.isHome),
+                    visited: Boolean(pl.visited),
+                    spawnX: pl.world.spawnX | 0,
+                    spawnY: pl.world.spawnY | 0,
+                    hubPlaced: Boolean(pl.hubPlaced),
+                    hubX: pl.hubPlaced && pl.world.hubX !== null ? (pl.world.hubX | 0) : null,
+                    hubY: pl.hubPlaced && pl.world.hubY !== null ? (pl.world.hubY | 0) : null,
+                    exploredRev: Number(pl.world.exploredRev || 0),
+                    exploredRleB64: encodeExploredRleB64(pl.world.exploredBitset, plTotal),
+                    mountainRev: Number(pl.world.mountainRev || 0),
+                    mountainRleB64: pl.world.mountainBitset ? encodeExploredRleB64(pl.world.mountainBitset, plTotal) : "",
+                    mines: pl.world.mines.map((m) => ({
+                        id: String(m.id),
+                        x: m.x | 0,
+                        y: m.y | 0,
+                        oreId: String(m.oreId),
+                        purity: m.purity || "normal",
+                        purityMul: m.purityMul || 1.0,
+                        infinite: true
+                    })),
+                    machines: Array.from(pl.machines.values()).map((m) => ({
+                        x: m.x | 0,
+                        y: m.y | 0,
+                        w: Math.max(1, (m.w || 1) | 0),
+                        h: Math.max(1, (m.h || 1) | 0),
+                        machineId: String(m.machineId),
+                        dir: ((m.dir | 0) % 4 + 4) % 4,
+                        recipeId: m.recipeId || null,
+                        inputBuffer: cloneIntMapObj(m.inputBuffer),
+                        outputBuffer: cloneIntMapObj(m.outputBuffer),
+                        progressMs: Number(m.progressMs || 0),
+                        activeCraftRemainingMs: Number(m.activeCraftRemainingMs || 0),
+                        activeCraftRecipeId: m.activeCraftRecipeId || null,
+                        activeCraftConsumedInputs: cloneIntMapObj(m.activeCraftConsumedInputs),
+                        stalledReason: m.stalledReason || null,
+                        roundRobinIndex: Number(m.roundRobinIndex || 0)
+                    })),
+                    tntCharges: Array.isArray(pl.tntCharges) ? pl.tntCharges.map((t) => ({ id: t.id, x: t.x | 0, y: t.y | 0, ownerPlayerId: String(t.ownerPlayerId) })) : []
+                });
+            } else {
+                savedPlanets.push({
+                    id: pl.id,
+                    name: pl.name,
+                    seed: pl.seed | 0,
+                    width: pl.width | 0,
+                    height: pl.height | 0,
+                    isHome: Boolean(pl.isHome),
+                    visited: false
                 });
             }
         }
@@ -273,6 +356,7 @@ export function createSaveSnapshot(source, meta = {}) {
         rev,
         exploredRev,
         exploredRleB64,
+        mountainRleB64,
         currentTier,
         drillTier,
         machineTier,
@@ -287,6 +371,8 @@ export function createSaveSnapshot(source, meta = {}) {
         goalPct: computeGoalPct(goalProgress, goalRequired, goalCompleted),
         mines,
         machines,
+        tntCharges,
+        planets: savedPlanets,
         savedPlayers
     };
 }
@@ -298,7 +384,7 @@ export function validateSaveSnapshot(data, catalogIndex = buildCatalogIndex()) {
     if (data.format !== SAVE_FORMAT) {
         return { ok: false, error: "Invalid save format.", snapshot: null };
     }
-    if (data.version !== SAVE_VERSION) {
+    if (data.version !== SAVE_VERSION && data.version !== 3) {
         return { ok: false, error: "Unsupported save version: " + data.version, snapshot: null };
     }
 
@@ -447,6 +533,7 @@ export function validateSaveSnapshot(data, catalogIndex = buildCatalogIndex()) {
         rev: Math.max(0, Number(data.rev || 0)),
         exploredRev: Math.max(0, Number(data.exploredRev || 0)),
         exploredRleB64: data.exploredRleB64,
+        mountainRleB64: typeof data.mountainRleB64 === "string" ? data.mountainRleB64 : "",
         currentTier,
         drillTier,
         machineTier,
@@ -498,9 +585,12 @@ export function validateSaveSnapshot(data, catalogIndex = buildCatalogIndex()) {
                 activeCraftConsumedInputs: cloneIntMapObj(m.activeCraftConsumedInputs),
                 stalledReason: typeof m.stalledReason === "string" && m.stalledReason.length > 0
                     ? m.stalledReason
-                    : null
+                    : null,
+                roundRobinIndex: Number.isFinite(Number(m.roundRobinIndex)) ? (Number(m.roundRobinIndex) | 0) : 0
             };
         }),
+        tntCharges: Array.isArray(data.tntCharges) ? data.tntCharges.slice() : [],
+        planets: Array.isArray(data.planets) ? data.planets.slice() : [],
         savedPlayers: Array.isArray(data.savedPlayers)
             ? data.savedPlayers
                 .filter((p) => p && typeof p.playerId === "string")
@@ -513,7 +603,8 @@ export function validateSaveSnapshot(data, catalogIndex = buildCatalogIndex()) {
                     inventory: cloneIntMapObj(p.inventory),
                     scannerOreId: typeof p.scannerOreId === "string" && p.scannerOreId.length > 0
                         ? p.scannerOreId
-                        : null
+                        : null,
+                    planetId: typeof p.planetId === "string" && p.planetId.length > 0 ? p.planetId : "home"
                 }))
             : []
     };
@@ -531,6 +622,9 @@ export function restoreGameStateFromSnapshot(snapshotData, catalogIndex = buildC
     const totalTiles = snap.mapWidth * snap.mapHeight;
     const exploredBitset = decodeExploredRleB64(snap.exploredRleB64, totalTiles);
     const exploredCount = countExploredBits(exploredBitset, totalTiles);
+    const mountainBitset = snap.mountainRleB64
+        ? decodeExploredRleB64(snap.mountainRleB64, totalTiles)
+        : new Uint8Array(Math.ceil(totalTiles / 8));
     const biomeParams = createBiomeParams(snap.seed);
 
     const mines = snap.mines.map((m) => ({
@@ -561,6 +655,8 @@ export function restoreGameStateFromSnapshot(snapshotData, catalogIndex = buildC
         exploredBitset,
         exploredCount,
         exploredRev: snap.exploredRev,
+        mountainBitset,
+        mountainRev: 0,
         mines,
         minesByTile
     };
@@ -587,7 +683,8 @@ export function restoreGameStateFromSnapshot(snapshotData, catalogIndex = buildC
             activeCraftRemainingMs: m.activeCraftRemainingMs,
             activeCraftRecipeId: m.activeCraftRecipeId,
             activeCraftConsumedInputs: cloneIntMapObj(m.activeCraftConsumedInputs),
-            stalledReason: m.stalledReason
+            stalledReason: m.stalledReason,
+            roundRobinIndex: m.roundRobinIndex || 0
         });
         for (let dy = 0; dy < (m.h || 1); dy++) {
             for (let dx = 0; dx < (m.w || 1); dx++) {
@@ -637,7 +734,8 @@ export function restoreGameStateFromSnapshot(snapshotData, catalogIndex = buildC
             name: p.name,
             seat: p.seat,
             inventory: cloneIntMapObj(p.inventory),
-            scannerOreId: typeof p.scannerOreId === "string" && p.scannerOreId.length > 0 ? p.scannerOreId : null
+            scannerOreId: typeof p.scannerOreId === "string" && p.scannerOreId.length > 0 ? p.scannerOreId : null,
+            planetId: typeof p.planetId === "string" && p.planetId.length > 0 ? p.planetId : "home"
         };
         savedPlayerStates.set(p.playerId, savedRecord);
         if (p.name) {
@@ -652,12 +750,83 @@ export function restoreGameStateFromSnapshot(snapshotData, catalogIndex = buildC
             name: p0.name,
             seat: 0,
             inventory: cloneIntMapObj(p0.inventory),
-            scannerOreId: typeof p0.scannerOreId === "string" && p0.scannerOreId.length > 0 ? p0.scannerOreId : null
+            scannerOreId: typeof p0.scannerOreId === "string" && p0.scannerOreId.length > 0 ? p0.scannerOreId : null,
+            planetId: typeof p0.planetId === "string" && p0.planetId.length > 0 ? p0.planetId : "home"
         });
+    }
+
+    const homePlanet = createPlanetRuntime(
+        { id: "home", name: "Terra Prime", seed: world.seed, width: world.width, height: world.height, isHome: true },
+        world
+    );
+    homePlanet.machines = machines;
+    homePlanet.occupiedMap = occupiedMap;
+    homePlanet.hubPlaced = Boolean(snap.hubPlaced);
+    homePlanet.tntCharges = Array.isArray(snap.tntCharges) ? snap.tntCharges.slice() : [];
+
+    const planets = new Map();
+    planets.set("home", homePlanet);
+    for (const spec of createDestinationPlanetSpecs(world.seed)) {
+        planets.set(spec.id, createPlanetRuntime(spec, null));
+    }
+    if (Array.isArray(snap.planets)) {
+        for (const sp of snap.planets) {
+            if (!sp || !sp.id || sp.id === "home") continue;
+            const rt = createPlanetRuntime(
+                { id: sp.id, name: sp.name || sp.id, seed: sp.seed | 0, width: sp.width | 0, height: sp.height | 0, isHome: false },
+                null
+            );
+            rt.visited = Boolean(sp.visited);
+            if (sp.visited && sp.width >= 24 && sp.height >= 24) {
+                const pTotal = sp.width * sp.height;
+                const pExp = sp.exploredRleB64 ? decodeExploredRleB64(sp.exploredRleB64, pTotal) : new Uint8Array(Math.ceil(pTotal / 8));
+                const pMtn = sp.mountainRleB64 ? decodeExploredRleB64(sp.mountainRleB64, pTotal) : new Uint8Array(Math.ceil(pTotal / 8));
+                const pMines = Array.isArray(sp.mines) ? sp.mines : [];
+                const pMinesByTile = new Map();
+                for (const m of pMines) pMinesByTile.set(m.y * sp.width + m.x, m);
+                rt.world = {
+                    width: sp.width,
+                    height: sp.height,
+                    mapSizeId: "custom",
+                    spawnX: sp.spawnX | 0,
+                    spawnY: sp.spawnY | 0,
+                    hubX: sp.hubPlaced ? sp.hubX : null,
+                    hubY: sp.hubPlaced ? sp.hubY : null,
+                    seed: sp.seed | 0,
+                    biomeParams: createBiomeParams(sp.seed | 0),
+                    exploredBitset: pExp,
+                    exploredCount: countExploredBits(pExp, pTotal),
+                    exploredRev: sp.exploredRev || 0,
+                    mountainBitset: pMtn,
+                    mountainRev: sp.mountainRev || 0,
+                    mines: pMines,
+                    minesByTile: pMinesByTile
+                };
+                rt.hubPlaced = Boolean(sp.hubPlaced);
+                rt.tntCharges = Array.isArray(sp.tntCharges) ? sp.tntCharges.slice() : [];
+                if (Array.isArray(sp.machines)) {
+                    for (const m of sp.machines) {
+                        const aKey = m.x + "," + m.y;
+                        rt.machines.set(aKey, Object.assign({}, m, {
+                            inputBuffer: cloneIntMapObj(m.inputBuffer),
+                            outputBuffer: cloneIntMapObj(m.outputBuffer),
+                            activeCraftConsumedInputs: cloneIntMapObj(m.activeCraftConsumedInputs)
+                        }));
+                        for (let dy = 0; dy < (m.h || 1); dy++) {
+                            for (let dx = 0; dx < (m.w || 1); dx++) {
+                                rt.occupiedMap.set((m.x + dx) + "," + (m.y + dy), aKey);
+                            }
+                        }
+                    }
+                }
+            }
+            planets.set(sp.id, rt);
+        }
     }
 
     return {
         world,
+        planets,
         catalog: catalogIndex,
         tickCount: snap.tick,
         revision: snap.rev,
@@ -675,7 +844,8 @@ export function restoreGameStateFromSnapshot(snapshotData, catalogIndex = buildC
         machines,
         occupiedMap,
         players: new Map(),
-        savedPlayerStates
+        savedPlayerStates,
+        nextTntSeq: 0
     };
 }
 

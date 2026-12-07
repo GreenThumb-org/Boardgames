@@ -18,7 +18,9 @@ public sealed class ClientConnection : IAsyncDisposable
     private int _disposed;
 
     public WebSocket Socket { get; }
+    public string? LastSentPlanetId { get; set; }
     public long LastSentExploredRev { get; set; } = -1;
+    public long LastSentMountainRev { get; set; } = -1;
     public bool IsBroken { get; private set; }
 
     public ClientConnection(WebSocket socket)
@@ -573,36 +575,60 @@ public sealed class LobbySession : IAsyncDisposable
         if (_connections.Count == 0)
             return;
 
-        long currentExploredRev = State.World.ExploredRev;
-        string? exploredRleB64 = null;
-        byte[]? withExploredBytes = null;
-        byte[]? withoutExploredBytes = null;
+        var exploredCache = new Dictionary<string, string>(StringComparer.Ordinal);
+        var mountainCache = new Dictionary<string, string>(StringComparer.Ordinal);
+        var payloadCache = new Dictionary<(string PlanetId, bool IncExp, bool IncMtn), byte[]>();
 
-        foreach (var c in _connections.Values)
+        foreach (var (playerId, c) in _connections)
         {
-            if (c.LastSentExploredRev != currentExploredRev)
+            string targetPlanetId = State.TryGetPlayer(playerId, out var player) && player is not null
+                ? player.PlanetId
+                : "home";
+            var planet = State.EnsurePlanetLoaded(targetPlanetId);
+            var world = planet.World!;
+
+            bool planetChanged = !string.Equals(c.LastSentPlanetId, planet.Id, StringComparison.Ordinal);
+            bool needExp = planetChanged || c.LastSentExploredRev != world.ExploredRev;
+            bool needMtn = planetChanged || c.LastSentMountainRev != world.MountainRev;
+
+            var key = (planet.Id, needExp, needMtn);
+            if (!payloadCache.TryGetValue(key, out byte[]? bytes))
             {
-                exploredRleB64 ??= State.World.EncodeExploredRleB64();
-                withExploredBytes ??= ProtocolJson.SerializeToUtf8Bytes(
+                string? expB64 = null;
+                if (needExp)
+                {
+                    if (!exploredCache.TryGetValue(planet.Id, out expB64))
+                    {
+                        expB64 = world.EncodeExploredRleB64();
+                        exploredCache[planet.Id] = expB64;
+                    }
+                }
+                string? mtnB64 = null;
+                if (needMtn)
+                {
+                    if (!mountainCache.TryGetValue(planet.Id, out mtnB64))
+                    {
+                        mtnB64 = world.EncodeMountainsRleB64();
+                        mountainCache[planet.Id] = mtnB64;
+                    }
+                }
+                bytes = ProtocolJson.SerializeToUtf8Bytes(
                     ProtocolSnapshot.BuildGameState(
                         RoomCode,
                         Phase,
                         State,
-                        includeExplored: true,
-                        cachedExploredRleB64: exploredRleB64));
-                c.Enqueue(withExploredBytes);
-                c.LastSentExploredRev = currentExploredRev;
+                        includeExplored: needExp,
+                        cachedExploredRleB64: expB64,
+                        planetId: planet.Id,
+                        includeMountains: needMtn,
+                        cachedMountainRleB64: mtnB64));
+                payloadCache[key] = bytes;
             }
-            else
-            {
-                withoutExploredBytes ??= ProtocolJson.SerializeToUtf8Bytes(
-                    ProtocolSnapshot.BuildGameState(
-                        RoomCode,
-                        Phase,
-                        State,
-                        includeExplored: false));
-                c.Enqueue(withoutExploredBytes);
-            }
+
+            c.Enqueue(bytes);
+            c.LastSentPlanetId = planet.Id;
+            if (needExp) c.LastSentExploredRev = world.ExploredRev;
+            if (needMtn) c.LastSentMountainRev = world.MountainRev;
         }
     }
 
@@ -775,6 +801,25 @@ public sealed class LobbySession : IAsyncDisposable
                     return ActionOutcome.Fail(kind, ProtocolErrors.InvalidAction, "Missing or invalid parameters for deliver_goal.");
                 }
                 return SimulationEngine.DeliverGoal(State, playerId, itemId, amount);
+            }
+
+            case "place_tnt":
+            {
+                if (!TryGetInt32(el, "x", out int x) || !TryGetInt32(el, "y", out int y))
+                    return ActionOutcome.Fail(kind, ProtocolErrors.InvalidAction, "Missing or invalid 'x'/'y' for place_tnt.");
+                return SimulationEngine.PlaceTnt(State, playerId, x, y);
+            }
+
+            case "detonate_tnt":
+            {
+                return SimulationEngine.DetonateTnt(State, playerId);
+            }
+
+            case "travel_planet":
+            {
+                if (!TryGetString(el, "planetId", out string? planetId) || string.IsNullOrWhiteSpace(planetId))
+                    return ActionOutcome.Fail(kind, ProtocolErrors.InvalidAction, "Missing or invalid 'planetId' for travel_planet.");
+                return SimulationEngine.TravelPlanet(State, playerId, planetId);
             }
 
             default:

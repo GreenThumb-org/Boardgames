@@ -14,5 +14,6 @@ StaticContractTests.Register(runner);
 AdversarialRegressionTests.Register(runner);
 SaveAndLauncherTests.Register(runner);
 R1ToR5AcceptanceTests.Register(runner);
+V4ExpansionTests.Register(runner);
 
 return await runner.RunAllAsync();

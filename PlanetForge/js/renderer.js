@@ -1,4 +1,4 @@
-import { createBiomeParams, getBiomeIndexAt, isTileExplored, scanNearestResource } from "./engine.js";
+import { createBiomeParams, getBiomeIndexAt, isTileExplored, isTileMountain, scanNearestResource } from "./engine.js";
 
 export const SEAT_COLORS = [
   "#38bdf8",
@@ -20,6 +20,9 @@ export function isMachineUnlockedForState(state, machineDef) {
     return false;
   }
   if (machineDef.unlockedByMilestone) {
+    if (machineDef.unlockedByMilestone === "final_goal" && state && state.goalCompleted) {
+      return true;
+    }
     const unlocked = state && Array.isArray(state.unlockedIds) ? state.unlockedIds : [];
     if (unlocked.indexOf(machineDef.unlockedByMilestone) === -1 && unlocked.indexOf(machineDef.id) === -1) {
       return false;
@@ -34,6 +37,9 @@ const MACHINE_SHORT_CODES = {
   conveyor_mk2: "B2",
   conveyor_mk3: "B3",
   conveyor: "CNV",
+  splitter: "SPL",
+  merger: "MRG",
+  rocket_pad: "RKT",
   drill_mk1: "D1",
   drill_mk2: "D2",
   drill_mk3: "D3",
@@ -306,7 +312,10 @@ export class GameRenderer {
       return;
     }
 
-    const players = Array.isArray(state.players) ? state.players : [];
+    const currentPlanetId = state.planetId || "home";
+    const players = (Array.isArray(state.players) ? state.players : []).filter(
+      (p) => (p.planetId || "home") === currentPlanetId
+    );
     const activeIds = new Set();
     let localPlayer = null;
     let localPlayerEntity = null;
@@ -401,6 +410,11 @@ export class GameRenderer {
         ctx.fillStyle = biomeDef ? biomeDef.colorHex : "#1f3b2c";
         ctx.fillRect(px, py, ts + 0.5, ts + 0.5);
 
+        if (isTileMountain(state, x, y)) {
+          this._drawMountain(ctx, px, py, ts);
+          continue;
+        }
+
         if (drawGrid) {
           const hash = ((x * 73856093) ^ (y * 19349663)) & 3;
           if (hash === 0) {
@@ -450,94 +464,138 @@ export class GameRenderer {
           occupiedAt.set((m.x + dx) + "," + (m.y + dy), m);
         }
       }
+    }
+    for (const m of machines) {
+      const mDef = catalog.machinesById[m.machineId];
+      const mw = m.w || (mDef && mDef.footprintW) || 1;
+      const mh = m.h || (mDef && mDef.footprintH) || 1;
       if (m.x + mw - 1 < startX || m.x > endX || m.y + mh - 1 < startY || m.y > endY) {
         continue;
       }
       if (!isTileExplored(state, m.x, m.y)) {
         continue;
       }
-      this._drawMachine(ctx, m, mDef, mw, mh, catalog, offsetX, offsetY, ts);
+      this._drawMachine(ctx, m, mDef, mw, mh, catalog, offsetX, offsetY, ts, occupiedAt);
     }
 
-    // 5. Build Placement Ghost (supports multi-tile w x h + ports + Hub)
+    // 4b. Placed TNT Charges & Explosion Blasts
+    if (Array.isArray(state.tntCharges)) {
+      for (const tc of state.tntCharges) {
+        if (tc.x < startX || tc.x > endX || tc.y < startY || tc.y > endY) continue;
+        if (!isTileExplored(state, tc.x, tc.y)) continue;
+        this._drawTntCharge(ctx, tc, offsetX, offsetY, ts);
+      }
+    }
+    if (Array.isArray(state.explosions)) {
+      for (const ex of state.explosions) {
+        this._drawExplosion(ctx, ex, state.tick || 0, offsetX, offsetY, ts);
+      }
+    }
+
+    // 5. Build Placement Ghost (supports multi-tile w x h + ports + Hub + TNT)
     if (this.buildTool && this.hoverTile) {
       const hx = this.hoverTile.x;
       const hy = this.hoverTile.y;
-      const mDef = catalog.machinesById[this.buildTool];
-      const gw = (mDef && mDef.footprintW) || 1;
-      const gh = (mDef && mDef.footprintH) || 1;
-      const isExtractor = isDrillId(this.buildTool, mDef);
-      const isBelt = isBeltId(this.buildTool);
-      const isHubTool = this.buildTool === "hub" || (mDef && mDef.category === "Hub");
+      if (this.buildTool === "tnt_charge") {
+        const key = hx + "," + hy;
+        const valid = hx >= 0 && hy >= 0 && hx < mapW && hy < mapH &&
+          !isTileMountain(state, hx, hy) &&
+          !occupiedAt.has(key) &&
+          !mineAt.has(key);
+        const px = offsetX + hx * ts;
+        const py = offsetY + hy * ts;
+        ctx.fillStyle = valid ? "rgba(239, 68, 68, 0.25)" : "rgba(127, 29, 29, 0.4)";
+        ctx.fillRect(px + 2, py + 2, ts - 4, ts - 4);
+        ctx.strokeStyle = valid ? "#ef4444" : "#991b1b";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(px + 2, py + 2, ts - 4, ts - 4);
+        if (ts >= 18) {
+          ctx.fillStyle = "#fecaca";
+          ctx.font = "bold 9px monospace";
+          ctx.textAlign = "center";
+          ctx.fillText("TNT", px + ts / 2, py + ts / 2 + 3);
+        }
+      } else {
+        const mDef = catalog.machinesById[this.buildTool];
+        const gw = (mDef && mDef.footprintW) || 1;
+        const gh = (mDef && mDef.footprintH) || 1;
+        const isExtractor = isDrillId(this.buildTool, mDef);
+        const isBelt = isBeltId(this.buildTool);
+        const isHubTool = this.buildTool === "hub" || (mDef && mDef.category === "Hub");
 
-      let valid = hx >= 0 && hy >= 0 && hx + gw <= mapW && hy + gh <= mapH;
-      if (isHubTool && state.hubPlaced) {
-        valid = false;
-      }
-      if (valid) {
-        for (let dy = 0; dy < gh && valid; dy += 1) {
-          for (let dx = 0; dx < gw && valid; dx += 1) {
-            const tx = hx + dx;
-            const ty = hy + dy;
-            const key = tx + "," + ty;
-            const isHubPad = Boolean(
-              state.hubPlaced &&
-              typeof state.hubX === "number" &&
-              typeof state.hubY === "number" &&
-              Math.abs(tx - state.hubX) <= 1 &&
-              Math.abs(ty - state.hubY) <= 1
-            );
-            if (isHubPad) {
-              valid = false;
-              break;
-            }
-            const existing = occupiedAt.get(key);
-            if (existing) {
-              const canUpgradeBelt = isBelt && isBeltId(existing.machineId) && existing.machineId !== this.buildTool;
-              const existingDef = catalog.machinesById[existing.machineId];
-              const canUpgradeDrill = isExtractor && isDrillId(existing.machineId, existingDef) && existing.machineId !== this.buildTool;
-              if (!canUpgradeBelt && !canUpgradeDrill) {
+        let valid = hx >= 0 && hy >= 0 && hx + gw <= mapW && hy + gh <= mapH;
+        if (isHubTool && state.hubPlaced) {
+          valid = false;
+        }
+        if (valid) {
+          for (let dy = 0; dy < gh && valid; dy += 1) {
+            for (let dx = 0; dx < gw && valid; dx += 1) {
+              const tx = hx + dx;
+              const ty = hy + dy;
+              const key = tx + "," + ty;
+              if (isTileMountain(state, tx, ty)) {
                 valid = false;
                 break;
               }
-            }
-            const hasMine = mineAt.has(key);
-            if (isExtractor && !hasMine) {
-              valid = false;
-            } else if (!isExtractor && hasMine) {
-              valid = false;
+              const isHubPad = Boolean(
+                state.hubPlaced &&
+                typeof state.hubX === "number" &&
+                typeof state.hubY === "number" &&
+                Math.abs(tx - state.hubX) <= 1 &&
+                Math.abs(ty - state.hubY) <= 1
+              );
+              if (isHubPad) {
+                valid = false;
+                break;
+              }
+              const existing = occupiedAt.get(key);
+              if (existing) {
+                const canUpgradeBelt = isBelt && isBeltId(existing.machineId) && existing.machineId !== this.buildTool;
+                const existingDef = catalog.machinesById[existing.machineId];
+                const canUpgradeDrill = isExtractor && isDrillId(existing.machineId, existingDef) && existing.machineId !== this.buildTool;
+                if (!canUpgradeBelt && !canUpgradeDrill) {
+                  valid = false;
+                  break;
+                }
+              }
+              const hasMine = mineAt.has(key);
+              if (isExtractor && !hasMine) {
+                valid = false;
+              } else if (!isExtractor && hasMine) {
+                valid = false;
+              }
             }
           }
         }
-      }
 
-      const px = offsetX + hx * ts;
-      const py = offsetY + hy * ts;
-      const pw = gw * ts;
-      const ph = gh * ts;
+        const px = offsetX + hx * ts;
+        const py = offsetY + hy * ts;
+        const pw = gw * ts;
+        const ph = gh * ts;
 
-      const ghostFill = isHubTool
-        ? (valid ? "rgba(245, 158, 11, 0.24)" : "rgba(239, 68, 68, 0.28)")
-        : (valid ? "rgba(56, 189, 248, 0.24)" : "rgba(239, 68, 68, 0.28)");
-      const ghostStroke = isHubTool
-        ? (valid ? "#f59e0b" : "#ef4444")
-        : (valid ? "#38bdf8" : "#ef4444");
+        const ghostFill = isHubTool
+          ? (valid ? "rgba(245, 158, 11, 0.24)" : "rgba(239, 68, 68, 0.28)")
+          : (valid ? "rgba(56, 189, 248, 0.24)" : "rgba(239, 68, 68, 0.28)");
+        const ghostStroke = isHubTool
+          ? (valid ? "#f59e0b" : "#ef4444")
+          : (valid ? "#38bdf8" : "#ef4444");
 
-      ctx.fillStyle = ghostFill;
-      ctx.fillRect(px + 2, py + 2, pw - 4, ph - 4);
-      ctx.strokeStyle = ghostStroke;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(px + 2, py + 2, pw - 4, ph - 4);
+        ctx.fillStyle = ghostFill;
+        ctx.fillRect(px + 2, py + 2, pw - 4, ph - 4);
+        ctx.strokeStyle = ghostStroke;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(px + 2, py + 2, pw - 4, ph - 4);
 
-      if (isHubTool) {
-        ctx.fillStyle = valid ? "#fde68a" : "#fecaca";
-        ctx.font = "bold 11px monospace";
-        ctx.textAlign = "center";
-        ctx.fillText("HUB 3x3", px + pw / 2, py + ph / 2 + 4);
-      } else if (gw > 1 || gh > 1) {
-        this._drawMultiTilePorts(ctx, px, py, gw, gh, ts, this.buildDir, valid);
-      } else {
-        this._drawDirArrow(ctx, px + pw / 2, py + ph / 2, this.buildDir, valid ? "#e0f2fe" : "#fecaca", Math.max(6, ts * 0.22));
+        if (isHubTool) {
+          ctx.fillStyle = valid ? "#fde68a" : "#fecaca";
+          ctx.font = "bold 11px monospace";
+          ctx.textAlign = "center";
+          ctx.fillText("HUB 3x3", px + pw / 2, py + ph / 2 + 4);
+        } else if (gw > 1 || gh > 1) {
+          this._drawMultiTilePorts(ctx, px, py, gw, gh, ts, this.buildDir, valid);
+        } else {
+          this._drawDirArrow(ctx, px + pw / 2, py + ph / 2, this.buildDir, valid ? "#e0f2fe" : "#fecaca", Math.max(6, ts * 0.22));
+        }
       }
     }
 
@@ -770,7 +828,91 @@ export class GameRenderer {
     }
   }
 
-  _drawMachine(ctx, m, mDef, mw, mh, catalog, offsetX, offsetY, ts) {
+  _drawMountain(ctx, px, py, ts) {
+    ctx.fillStyle = "#1e2430";
+    ctx.fillRect(px, py, ts + 0.5, ts + 0.5);
+    const pad = Math.max(1, ts * 0.1);
+    ctx.fillStyle = "#334155";
+    ctx.beginPath();
+    ctx.moveTo(px + ts * 0.5, py + pad);
+    ctx.lineTo(px + ts - pad, py + ts - pad);
+    ctx.lineTo(px + pad, py + ts - pad);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#475569";
+    ctx.beginPath();
+    ctx.moveTo(px + ts * 0.5, py + pad);
+    ctx.lineTo(px + ts * 0.65, py + ts - pad);
+    ctx.lineTo(px + ts * 0.5, py + ts * 0.62);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  _drawTntCharge(ctx, tc, offsetX, offsetY, ts) {
+    const px = offsetX + tc.x * ts;
+    const py = offsetY + tc.y * ts;
+    const pad = Math.max(3, ts * 0.18);
+    ctx.fillStyle = "#991b1b";
+    ctx.fillRect(px + pad, py + pad, ts - pad * 2, ts - pad * 2);
+    ctx.strokeStyle = "#ef4444";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(px + pad, py + pad, ts - pad * 2, ts - pad * 2);
+    const blink = Math.sin(this.pulseTimer * 8) > 0;
+    ctx.beginPath();
+    ctx.arc(px + ts * 0.5, py + ts * 0.5, Math.max(2.5, ts * 0.1), 0, Math.PI * 2);
+    ctx.fillStyle = blink ? "#fde047" : "#ef4444";
+    ctx.fill();
+    if (ts >= 20) {
+      ctx.fillStyle = "#fef2f2";
+      ctx.font = "bold 8px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("TNT", px + ts / 2, py + ts - pad - 2);
+    }
+  }
+
+  _drawExplosion(ctx, ex, currentTick, offsetX, offsetY, ts) {
+    const age = Math.max(0, currentTick - (ex.tick || 0));
+    const progress = Math.min(1, age / 20);
+    const cx = offsetX + (ex.x + 0.5) * ts;
+    const cy = offsetY + (ex.y + 0.5) * ts;
+    const radius = ts * (0.6 + progress * 2.4);
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, 1 - progress);
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(249, 115, 22, 0.35)";
+    ctx.fill();
+    ctx.strokeStyle = "#fde047";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  _detectBeltCornerInput(m, occupiedAt) {
+    if (!occupiedAt) return null;
+    const deltas = [
+      [0, 1, 0],  // neighbor at South moving North (dir 0)
+      [-1, 0, 1], // neighbor at West moving East (dir 1)
+      [0, -1, 2], // neighbor at North moving South (dir 2)
+      [1, 0, 3]   // neighbor at East moving West (dir 3)
+    ];
+    let perpFromDir = null;
+    let hasStraightInput = false;
+    for (let i = 0; i < deltas.length; i += 1) {
+      const [dx, dy, neededDir] = deltas[i];
+      const n = occupiedAt.get((m.x + dx) + "," + (m.y + dy));
+      if (!n || n.dir !== neededDir) continue;
+      if (neededDir === m.dir) {
+        hasStraightInput = true;
+      } else if (neededDir !== (m.dir + 2) % 4) {
+        perpFromDir = neededDir;
+      }
+    }
+    if (hasStraightInput || perpFromDir === null) return null;
+    return perpFromDir;
+  }
+
+  _drawMachine(ctx, m, mDef, mw, mh, catalog, offsetX, offsetY, ts, occupiedAt = null) {
     const px = offsetX + m.x * ts;
     const py = offsetY + m.y * ts;
     const pw = mw * ts;
@@ -811,23 +953,56 @@ export class GameRenderer {
     if (isBeltId(m.machineId)) {
       const beltTier = getBeltTier(m.machineId);
       const pad = Math.max(2, ts * 0.13);
-      ctx.fillStyle = beltTier === 3 ? "#2e1065" : (beltTier === 2 ? "#082f49" : "#1e293b");
-      ctx.fillRect(px + pad, py + pad, ts - pad * 2, ts - pad * 2);
-      ctx.strokeStyle = beltTier === 3 ? "#f59e0b" : (beltTier === 2 ? "#38bdf8" : "#475569");
-      ctx.lineWidth = beltTier > 1 ? 2 : 1.5;
-      ctx.strokeRect(px + pad, py + pad, ts - pad * 2, ts - pad * 2);
-
+      const bg = beltTier === 3 ? "#2e1065" : (beltTier === 2 ? "#082f49" : "#1e293b");
+      const stroke = beltTier === 3 ? "#f59e0b" : (beltTier === 2 ? "#38bdf8" : "#475569");
       const arrowColor = beltTier === 3 ? "#fbbf24" : (beltTier === 2 ? "#38bdf8" : "#94a3b8");
       const arrowSz = Math.max(4, ts * 0.18);
-      if (beltTier === 1) {
-        this._drawDirArrow(ctx, cx, cy, m.dir, arrowColor, arrowSz);
+
+      const cornerInDir = this._detectBeltCornerInput(m, occupiedAt);
+      if (cornerInDir !== null) {
+        const entrySide = (cornerInDir + 2) % 4;
+        const exitSide = m.dir;
+        const sidePoint = (side) => {
+          if (side === 0) return [cx, py + pad];
+          if (side === 1) return [px + ts - pad, cy];
+          if (side === 2) return [cx, py + ts - pad];
+          return [px + pad, cy];
+        };
+        const [sx, sy] = sidePoint(entrySide);
+        const [ex, ey] = sidePoint(exitSide);
+        ctx.save();
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.quadraticCurveTo(cx, cy, ex, ey);
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = Math.max(6, ts - pad * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.quadraticCurveTo(cx, cy, ex, ey);
+        ctx.strokeStyle = bg;
+        ctx.lineWidth = Math.max(4, ts - pad * 2 - 3);
+        ctx.stroke();
+        ctx.restore();
+        this._drawDirArrow(ctx, (cx + ex) * 0.5, (cy + ey) * 0.5, m.dir, arrowColor, arrowSz * 0.85);
       } else {
-        const ang = dirToAngle(m.dir);
-        const shift = ts * 0.14;
-        const dx = Math.cos(ang) * shift;
-        const dy = Math.sin(ang) * shift;
-        this._drawDirArrow(ctx, cx - dx, cy - dy, m.dir, arrowColor, arrowSz * 0.85);
-        this._drawDirArrow(ctx, cx + dx, cy + dy, m.dir, arrowColor, arrowSz * 0.85);
+        ctx.fillStyle = bg;
+        ctx.fillRect(px + pad, py + pad, ts - pad * 2, ts - pad * 2);
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = beltTier > 1 ? 2 : 1.5;
+        ctx.strokeRect(px + pad, py + pad, ts - pad * 2, ts - pad * 2);
+
+        if (beltTier === 1) {
+          this._drawDirArrow(ctx, cx, cy, m.dir, arrowColor, arrowSz);
+        } else {
+          const ang = dirToAngle(m.dir);
+          const shift = ts * 0.14;
+          const dx = Math.cos(ang) * shift;
+          const dy = Math.sin(ang) * shift;
+          this._drawDirArrow(ctx, cx - dx, cy - dy, m.dir, arrowColor, arrowSz * 0.85);
+          this._drawDirArrow(ctx, cx + dx, cy + dy, m.dir, arrowColor, arrowSz * 0.85);
+        }
       }
 
       if (m.outputBuffer) {
@@ -846,6 +1021,45 @@ export class GameRenderer {
           }
         }
       }
+    } else if (m.machineId === "splitter" || m.machineId === "merger") {
+      const margin = Math.max(2, ts * 0.1);
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(px + margin, py + margin, ts - margin * 2, ts - margin * 2);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(px + margin, py + margin, ts - margin * 2, ts - margin * 2);
+      const aSz = Math.max(3.5, ts * 0.13);
+      if (m.machineId === "splitter") {
+        this._drawDirArrow(ctx, cx, cy, m.dir, "#38bdf8", aSz);
+        const lDir = (m.dir + 3) % 4;
+        const rDir = (m.dir + 1) % 4;
+        const lAng = dirToAngle(lDir);
+        const rAng = dirToAngle(rDir);
+        this._drawDirArrow(ctx, cx + Math.cos(lAng) * ts * 0.26, cy + Math.sin(lAng) * ts * 0.26, lDir, "#38bdf8", aSz * 0.85);
+        this._drawDirArrow(ctx, cx + Math.cos(rAng) * ts * 0.26, cy + Math.sin(rAng) * ts * 0.26, rDir, "#38bdf8", aSz * 0.85);
+      } else {
+        this._drawDirArrow(ctx, cx, cy, m.dir, "#0ea5e9", aSz);
+        const fAng = dirToAngle(m.dir);
+        this._drawDirArrow(ctx, cx + Math.cos(fAng) * ts * 0.28, cy + Math.sin(fAng) * ts * 0.28, m.dir, "#fde047", aSz);
+      }
+    } else if (m.machineId === "rocket_pad") {
+      const margin = Math.max(2, ts * 0.08);
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(px + margin, py + margin, pw - margin * 2, ph - margin * 2);
+      ctx.strokeStyle = "#f97316";
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(px + margin, py + margin, pw - margin * 2, ph - margin * 2);
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.min(pw, ph) * 0.28, 0, Math.PI * 2);
+      ctx.fillStyle = "#f97316";
+      ctx.fill();
+      ctx.strokeStyle = "#fed7aa";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = "#0b0f17";
+      ctx.font = "bold 10px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("ROCKET", cx, cy + 4);
     } else {
       const margin = Math.max(2, ts * 0.09);
       ctx.fillStyle = "#0f172a";
@@ -940,7 +1154,9 @@ export class GameRenderer {
     const mapH = state.mapHeight || 200;
     const seed = state.seed || 1;
     const rev = state.exploredRev || 0;
-    const cacheKey = seed + "|" + mapW + "|" + mapH + "|" + rev;
+    const mRev = state.mountainRev || 0;
+    const pId = state.planetId || "home";
+    const cacheKey = pId + "|" + seed + "|" + mapW + "|" + mapH + "|" + rev + "|" + mRev;
     if (this.minimapCacheKey === cacheKey) {
       return;
     }
@@ -956,6 +1172,11 @@ export class GameRenderer {
       for (let mx = 0; mx < mmSize; mx += 1) {
         const tx = Math.min(mapW - 1, Math.floor((mx / mmSize) * mapW));
         if (!isTileExplored(state, tx, ty)) {
+          continue;
+        }
+        if (isTileMountain(state, tx, ty)) {
+          mctx.fillStyle = "#475569";
+          mctx.fillRect(mx, my, 1, 1);
           continue;
         }
         const bIdx = getBiomeIndexAt(tx, ty, mapW, mapH, biomeParams);
@@ -1032,8 +1253,10 @@ export class GameRenderer {
     ctx.strokeRect(vx, vy, Math.max(4, viewTilesW * scaleX), Math.max(4, viewTilesH * scaleY));
 
     // Players on minimap
+    const curPlanetId = state.planetId || "home";
     if (Array.isArray(state.players)) {
       for (const p of state.players) {
+        if ((p.planetId || "home") !== curPlanetId) continue;
         const color = SEAT_COLORS[p.seat % SEAT_COLORS.length];
         const px = x0 + p.x * scaleX;
         const py = y0 + p.y * scaleY;

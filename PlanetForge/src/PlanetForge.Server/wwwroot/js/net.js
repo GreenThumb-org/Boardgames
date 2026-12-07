@@ -11,6 +11,7 @@ import {
   generateRandomSeed,
   createGameState,
   createBiomeParams,
+  getPlayerPlanet,
   decodeExploredRleB64,
   sanitizePlayerName,
   addOrReconnectPlayer,
@@ -120,6 +121,9 @@ export class PlanetForgeNet {
     this.cachedBiomeParamsSeed = null;
     this.cachedExploredBitset = null;
     this.cachedExploredRev = -1;
+    this.cachedMountainBitset = null;
+    this.cachedMountainRev = -1;
+    this.cachedPlanetId = null;
     this.latestLobbyState = null;
     this.latestEnrichedGameState = null;
 
@@ -169,6 +173,9 @@ export class PlanetForgeNet {
     this.cachedBiomeParamsSeed = null;
     this.cachedExploredBitset = null;
     this.cachedExploredRev = -1;
+    this.cachedMountainBitset = null;
+    this.cachedMountainRev = -1;
+    this.cachedPlanetId = null;
     this.latestLobbyState = null;
     this.latestEnrichedGameState = null;
     this.seat = -1;
@@ -296,21 +303,7 @@ export class PlanetForgeNet {
         if (!this.roomCode || msg.roomCode !== this.roomCode) {
           return;
         }
-        if (typeof msg.seed === "number" && this.cachedBiomeParamsSeed !== msg.seed) {
-          this.cachedBiomeParamsSeed = msg.seed;
-          this.cachedBiomeParams = createBiomeParams(msg.seed);
-        }
-        const totalTiles = (msg.mapWidth | 0) * (msg.mapHeight | 0);
-        if (typeof msg.exploredRleB64 === "string" && msg.exploredRleB64.length > 0 && totalTiles > 0) {
-          this.cachedExploredBitset = decodeExploredRleB64(msg.exploredRleB64, totalTiles);
-          if (typeof msg.exploredRev === "number") {
-            this.cachedExploredRev = msg.exploredRev;
-          }
-        }
-        const enriched = Object.assign({}, msg, {
-          biomeParams: this.cachedBiomeParams,
-          exploredBitset: this.cachedExploredBitset
-        });
+        const enriched = this._enrichReceivedGameState(msg);
         this.latestEnrichedGameState = enriched;
         if (this.handlers.onGameState) {
           this.handlers.onGameState(enriched);
@@ -798,12 +791,77 @@ export class PlanetForgeNet {
     }
   }
 
-  _buildLocalEnrichedGameState() {
-    const base = buildGameStatePayload(this.roomCode, this.phase, this.gameState, false);
-    return Object.assign({}, base, {
-      biomeParams: this.gameState.world.biomeParams,
-      exploredBitset: this.gameState.world.exploredBitset
+  _enrichReceivedGameState(rawMsg) {
+    let msg = rawMsg;
+    if (rawMsg && rawMsg.planetStates && Array.isArray(rawMsg.players) && this.playerId) {
+      const me = rawMsg.players.find((p) => p && p.playerId === this.playerId);
+      const myPlanetId = me && me.planetId ? me.planetId : (rawMsg.planetId || "home");
+      if (myPlanetId !== rawMsg.planetId && rawMsg.planetStates[myPlanetId]) {
+        msg = Object.assign({}, rawMsg, rawMsg.planetStates[myPlanetId]);
+      }
+    }
+    const incomingPlanetId = msg.planetId || "home";
+    if (this.cachedPlanetId !== incomingPlanetId) {
+      this.cachedPlanetId = incomingPlanetId;
+      this.cachedExploredBitset = null;
+      this.cachedExploredRev = -1;
+      this.cachedMountainBitset = null;
+      this.cachedMountainRev = -1;
+      this.cachedBiomeParamsSeed = null;
+    }
+    if (typeof msg.seed === "number" && this.cachedBiomeParamsSeed !== msg.seed) {
+      this.cachedBiomeParamsSeed = msg.seed;
+      this.cachedBiomeParams = createBiomeParams(msg.seed);
+    }
+    const totalTiles = (msg.mapWidth | 0) * (msg.mapHeight | 0);
+    if (typeof msg.exploredRleB64 === "string" && msg.exploredRleB64.length > 0 && totalTiles > 0) {
+      this.cachedExploredBitset = decodeExploredRleB64(msg.exploredRleB64, totalTiles);
+      if (typeof msg.exploredRev === "number") {
+        this.cachedExploredRev = msg.exploredRev;
+      }
+    }
+    if (typeof msg.mountainRleB64 === "string" && msg.mountainRleB64.length > 0 && totalTiles > 0) {
+      this.cachedMountainBitset = decodeExploredRleB64(msg.mountainRleB64, totalTiles);
+      if (typeof msg.mountainRev === "number") {
+        this.cachedMountainRev = msg.mountainRev;
+      }
+    }
+    return Object.assign({}, msg, {
+      biomeParams: this.cachedBiomeParams,
+      exploredBitset: this.cachedExploredBitset,
+      mountainBitset: this.cachedMountainBitset
     });
+  }
+
+  _buildLocalEnrichedGameState() {
+    const hostPlayer = this.gameState.players ? this.gameState.players.get(this.playerId) : null;
+    const hostPlanet = getPlayerPlanet(this.gameState, hostPlayer) || { id: "home", world: this.gameState.world };
+    const hostPlanetId = hostPlanet.id || "home";
+    const base = buildGameStatePayload(this.roomCode, this.phase, this.gameState, false, hostPlanetId);
+    const world = hostPlanet.world || this.gameState.world;
+    return Object.assign({}, base, {
+      biomeParams: world.biomeParams,
+      exploredBitset: world.exploredBitset,
+      mountainBitset: world.mountainBitset || null
+    });
+  }
+
+  _attachOtherPlanetStates(payload, includeExplored) {
+    if (!this.gameState || !this.gameState.players) return payload;
+    const hostPlanetId = payload.planetId || "home";
+    const extraPlanets = new Set();
+    for (const p of this.gameState.players.values()) {
+      const pId = p.planetId || "home";
+      if (pId !== hostPlanetId) {
+        extraPlanets.add(pId);
+      }
+    }
+    if (extraPlanets.size === 0) return payload;
+    const planetStates = {};
+    for (const pId of extraPlanets) {
+      planetStates[pId] = buildGameStatePayload(this.roomCode, this.phase, this.gameState, includeExplored, pId);
+    }
+    return Object.assign({}, payload, { planetStates });
   }
 
   _broadcastGameState(immediateSlow = false) {
@@ -817,6 +875,7 @@ export class PlanetForgeNet {
       this.handlers.onGameState(enrichedLocal);
     }
 
+    const hostPlanetId = enrichedLocal.planetId || "home";
     const currentExploredRev = this.gameState.world.exploredRev || 0;
     let anyFastNeedsExplored = false;
     const fastPeerIds = [];
@@ -833,14 +892,20 @@ export class PlanetForgeNet {
     }
 
     if (anyFastNeedsExplored) {
-      const fullPayload = buildGameStatePayload(this.roomCode, this.phase, this.gameState, true);
+      const fullPayload = this._attachOtherPlanetStates(
+        buildGameStatePayload(this.roomCode, this.phase, this.gameState, true, hostPlanetId),
+        true
+      );
       if (this.relay.broadcast(fullPayload, { excludeSlow: true })) {
         for (const pid of fastPeerIds) {
           this._peerExploredRev.set(pid, currentExploredRev);
         }
       }
     } else {
-      const deltaPayload = buildGameStatePayload(this.roomCode, this.phase, this.gameState, false);
+      const deltaPayload = this._attachOtherPlanetStates(
+        buildGameStatePayload(this.roomCode, this.phase, this.gameState, false, hostPlanetId),
+        true
+      );
       this.relay.broadcast(deltaPayload, { excludeSlow: true });
     }
 
@@ -858,7 +923,7 @@ export class PlanetForgeNet {
     const currentExploredRev = this.gameState.world.exploredRev || 0;
     let earliestRemaining = 0;
 
-    for (const pid of this.gameState.players.keys()) {
+    for (const [pid, player] of this.gameState.players.entries()) {
       if (pid === this.playerId || !this.relay.isSlowPeer(pid)) {
         continue;
       }
@@ -866,7 +931,8 @@ export class PlanetForgeNet {
       const elapsed = now - lastSent;
       if (elapsed >= SLOW_PEER_PACING_MS || (forceCheck && lastSent === 0)) {
         const needExplored = this._peerExploredRev.get(pid) !== currentExploredRev;
-        const payload = buildGameStatePayload(this.roomCode, this.phase, this.gameState, needExplored);
+        const pId = player.planetId || "home";
+        const payload = buildGameStatePayload(this.roomCode, this.phase, this.gameState, needExplored, pId);
         if (this.relay.send(payload, pid)) {
           this._lastSlowSentAt.set(pid, now);
           if (needExplored) {
@@ -1081,24 +1147,10 @@ export class PlanetForgeNet {
         if (msg.phase) {
           this.phase = msg.phase;
         }
-        if (typeof msg.seed === "number" && this.cachedBiomeParamsSeed !== msg.seed) {
-          this.cachedBiomeParamsSeed = msg.seed;
-          this.cachedBiomeParams = createBiomeParams(msg.seed);
-        }
-        const totalTiles = (msg.mapWidth | 0) * (msg.mapHeight | 0);
-        if (typeof msg.exploredRleB64 === "string" && msg.exploredRleB64.length > 0 && totalTiles > 0) {
-          this.cachedExploredBitset = decodeExploredRleB64(msg.exploredRleB64, totalTiles);
-          if (typeof msg.exploredRev === "number") {
-            this.cachedExploredRev = msg.exploredRev;
-          }
-        }
+        const enriched = this._enrichReceivedGameState(msg);
         if (!this.cachedExploredBitset && this.relay) {
           this.relay.send({ type: "sync_req", playerId: this.playerId, needExplored: true });
         }
-        const enriched = Object.assign({}, msg, {
-          biomeParams: this.cachedBiomeParams,
-          exploredBitset: this.cachedExploredBitset
-        });
         this.latestEnrichedGameState = enriched;
         if (this.handlers.onGameState) {
           this.handlers.onGameState(enriched);

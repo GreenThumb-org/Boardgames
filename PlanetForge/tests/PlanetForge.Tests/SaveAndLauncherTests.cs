@@ -127,7 +127,7 @@ public static class SaveAndLauncherTests
                 var roundTripped = SaveSerializer.Deserialize(json);
 
                 Assert.Equal(SaveSerializer.SaveFormat, roundTripped.Format);
-                Assert.Equal(3, SaveSerializer.SaveVersion);
+                Assert.Equal(4, SaveSerializer.SaveVersion);
                 Assert.Equal(SaveSerializer.SaveVersion, roundTripped.Version);
                 Assert.Equal(sizeId, roundTripped.MapSizeId);
                 Assert.Equal(world.Width, roundTripped.MapWidth);

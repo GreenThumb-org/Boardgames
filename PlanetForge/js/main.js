@@ -55,6 +55,14 @@ class PlanetForgeApp {
       onDeliverGoal: (itemId, amount) => this.net.sendAction("deliver_goal", { itemId, amount }),
       onCraftManual: (recipeId, amount) => this.net.sendAction("craft_manual", { recipeId, amount }),
       onSetScanner: (oreId) => this._setScannerOre(oreId),
+      onDetonateTnt: () => this.net.sendAction("detonate_tnt", {}),
+      onTravelPlanet: (planetId) => this.net.sendAction("travel_planet", { planetId }),
+      onOpenPlanetModal: () => this.hud.setPlanetsModalOpen(true, this.latestGameState),
+      onFavoritesChanged: () => {
+        if (this.latestGameState && this.catalog) {
+          this.hud.renderGameHud(this.latestGameState, this.catalog, this.uiState);
+        }
+      },
       onContinueSave: (slot) => this._continueSavedSlot(slot),
       onExportSaveSlot: (slot) => this._exportSavedSlot(slot),
       onDeleteSaveSlot: (slot) => this._deleteSavedSlot(slot)
@@ -63,20 +71,31 @@ class PlanetForgeApp {
     this.input = new InputController(this.canvas, this.renderer, {
       onMove: (dx, dy) => this.net.sendAction("move", { dx, dy }),
       onMine: (x, y) => this.net.sendAction("mine", { x, y }),
-      onPlaceMachine: (machineId, x, y) => {
+      onPlaceMachine: (machineId, x, y, dirOverride = null) => {
         this.net.sendAction("place_machine", {
           machineId,
           x,
           y,
-          dir: this.uiState.buildDir
+          dir: dirOverride !== null && dirOverride !== undefined ? dirOverride : this.uiState.buildDir
         });
       },
+      onPlaceTnt: (x, y) => this.net.sendAction("place_tnt", { x, y }),
+      onSetBuildDir: (dir) => {
+        this.uiState.buildDir = ((dir % 4) + 4) % 4;
+        this.renderer.setBuildPreview(this.uiState.buildTool, this.uiState.buildDir);
+        if (this.latestGameState && this.catalog) {
+          this.hud.renderGameHud(this.latestGameState, this.catalog, this.uiState);
+        }
+      },
+      getFavoriteMachines: () => this.hud.getFavoriteMachines(),
       onSelectMachine: (pos) => this._setSelectedMachine(pos),
       onRotateDir: () => this._rotateDir(),
       onSelectBuildTool: (machineId) => this._setBuildTool(machineId),
       onToggleGuide: () => this.hud.toggleGuideTab(),
       onClearSelection: () => {
-        if (this.hud.isLobbyGuideOpen()) {
+        if (this.hud.isPlanetsModalOpen()) {
+          this.hud.setPlanetsModalOpen(false);
+        } else if (this.hud.isLobbyGuideOpen()) {
           this.hud.setLobbyGuideOpen(false);
         } else if (this.hud.activeTab === "guide") {
           this.hud.setActiveTab("factory");
@@ -112,9 +131,11 @@ class PlanetForgeApp {
         if (this.leftRoomGuard) {
           return;
         }
+        const prevPlanetId = this.latestGameState ? (this.latestGameState.planetId || "home") : null;
         const wasHubPlaced = Boolean(this.latestGameState && this.latestGameState.hubPlaced);
         const wasInGame = this.uiState.inGame;
         this.latestGameState = state;
+        const nextPlanetId = state.planetId || "home";
 
         if (!this.uiState.inGame && state.phase === "playing") {
           this.uiState.inGame = true;
@@ -122,6 +143,12 @@ class PlanetForgeApp {
           this.renderer.resetCamera();
           this.hud.showGameScreen();
           this.input.setGameActive(true);
+        } else if (wasInGame && prevPlanetId && prevPlanetId !== nextPlanetId) {
+          this.hud.triggerPlanetFade();
+          this.renderer.resetCamera();
+          this._setSelectedMachine(null);
+          this._setBuildTool(null);
+          this.hud.showToast("Arrived at " + (state.planetName || nextPlanetId) + "!", false);
         }
 
         if (state.hubPlaced && this.uiState.buildTool === "hub") {
@@ -622,6 +649,25 @@ class PlanetForgeApp {
 
     if (dom.tabBtnFactory) {
       dom.tabBtnFactory.addEventListener("click", () => this.hud.setActiveTab("factory"));
+    }
+    if (dom.tabBtnBuild) {
+      dom.tabBtnBuild.addEventListener("click", () => {
+        this.hud.setActiveTab("build");
+        this.hud.lastBuildCatalogSig = null;
+        if (this.latestGameState && this.catalog) {
+          this.hud.renderGameHud(this.latestGameState, this.catalog, this.uiState);
+        }
+      });
+    }
+    if (dom.btnClosePlanetsModal) {
+      dom.btnClosePlanetsModal.addEventListener("click", () => this.hud.setPlanetsModalOpen(false));
+    }
+    if (dom.modalPlanets) {
+      dom.modalPlanets.addEventListener("click", (e) => {
+        if (e.target === dom.modalPlanets) {
+          this.hud.setPlanetsModalOpen(false);
+        }
+      });
     }
     if (dom.tabBtnWorkbench) {
       dom.tabBtnWorkbench.addEventListener("click", () => {

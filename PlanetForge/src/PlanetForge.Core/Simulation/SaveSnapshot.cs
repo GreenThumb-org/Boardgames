@@ -28,7 +28,8 @@ public sealed record SavedMachineDto(
     double ActiveCraftRemainingMs,
     string? ActiveCraftRecipeId,
     Dictionary<string, int> ActiveCraftConsumedInputs,
-    string? StalledReason);
+    string? StalledReason,
+    int RoundRobinIndex = 0);
 
 public sealed record SavedPlayerDto(
     string PlayerId,
@@ -37,7 +38,35 @@ public sealed record SavedPlayerDto(
     double X,
     double Y,
     Dictionary<string, int> Inventory,
-    string? ScannerOreId = null);
+    string? ScannerOreId = null,
+    string PlanetId = "home");
+
+public sealed record SavedTntDto(
+    string Id,
+    int X,
+    int Y,
+    string OwnerPlayerId);
+
+public sealed record SavedPlanetDto(
+    string Id,
+    string Name,
+    int Seed,
+    int Width,
+    int Height,
+    bool IsHome,
+    bool Visited,
+    int SpawnX,
+    int SpawnY,
+    bool HubPlaced,
+    int? HubX,
+    int? HubY,
+    long ExploredRev,
+    string ExploredRleB64,
+    long MountainRev,
+    string MountainRleB64,
+    IReadOnlyList<SavedMineDto> Mines,
+    IReadOnlyList<SavedMachineDto> Machines,
+    IReadOnlyList<SavedTntDto> TntCharges);
 
 public sealed record SaveSnapshot(
     string Format,
@@ -69,12 +98,15 @@ public sealed record SaveSnapshot(
     IReadOnlyList<SavedMineDto> Mines,
     IReadOnlyList<SavedMachineDto> Machines,
     IReadOnlyDictionary<string, int> GoalProgress,
-    IReadOnlyList<SavedPlayerDto> SavedPlayers);
+    IReadOnlyList<SavedPlayerDto> SavedPlayers,
+    string? MountainRleB64 = null,
+    IReadOnlyList<SavedTntDto>? TntCharges = null,
+    IReadOnlyList<SavedPlanetDto>? Planets = null);
 
 public static class SaveSerializer
 {
     public const string SaveFormat = "planetforge-save";
-    public const int SaveVersion = 3;
+    public const int SaveVersion = 4;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -95,37 +127,61 @@ public static class SaveSerializer
 
         var world = state.World;
         string exploredRleB64 = world.EncodeExploredRleB64();
+        string mountainRleB64 = world.EncodeMountainsRleB64();
 
-        var mines = new SavedMineDto[world.Mines.Count];
-        for (int i = 0; i < world.Mines.Count; i++)
-        {
-            var m = world.Mines[i];
-            mines[i] = new SavedMineDto(m.Id, m.X, m.Y, m.OreId, m.Purity, m.PurityMul, m.Infinite);
-        }
+        var mines = BuildSavedMines(world);
+        var machines = BuildSavedMachines(state.Machines);
+        var homeTnt = state.HomePlanet.TntCharges.Select(t => new SavedTntDto(t.Id, t.X, t.Y, t.OwnerPlayerId)).ToArray();
 
-        var orderedMachines = state.Machines.Values
-            .OrderBy(m => m.Y)
-            .ThenBy(m => m.X)
-            .ToArray();
-        var machines = new SavedMachineDto[orderedMachines.Length];
-        for (int i = 0; i < orderedMachines.Length; i++)
+        var savedPlanets = new List<SavedPlanetDto>(state.Planets.Count);
+        foreach (var p in state.Planets.Values)
         {
-            var m = orderedMachines[i];
-            machines[i] = new SavedMachineDto(
-                m.X,
-                m.Y,
-                m.W,
-                m.H,
-                m.MachineId,
-                m.Dir,
-                m.RecipeId,
-                new Dictionary<string, int>(m.InputBuffer, StringComparer.Ordinal),
-                new Dictionary<string, int>(m.OutputBuffer, StringComparer.Ordinal),
-                m.ProgressMs,
-                m.ActiveCraftRemainingMs,
-                m.ActiveCraftRecipeId,
-                new Dictionary<string, int>(m.ActiveCraftConsumedInputs, StringComparer.Ordinal),
-                m.StalledReason);
+            if (p.World is not null)
+            {
+                savedPlanets.Add(new SavedPlanetDto(
+                    p.Id,
+                    p.Name,
+                    p.Seed,
+                    p.Width,
+                    p.Height,
+                    p.IsHome,
+                    p.Visited,
+                    p.World.SpawnX,
+                    p.World.SpawnY,
+                    p.HubPlaced,
+                    p.World.HubX,
+                    p.World.HubY,
+                    p.World.ExploredRev,
+                    p.World.EncodeExploredRleB64(),
+                    p.World.MountainRev,
+                    p.World.EncodeMountainsRleB64(),
+                    BuildSavedMines(p.World),
+                    BuildSavedMachines(p.Machines),
+                    p.TntCharges.Select(t => new SavedTntDto(t.Id, t.X, t.Y, t.OwnerPlayerId)).ToArray()));
+            }
+            else
+            {
+                savedPlanets.Add(new SavedPlanetDto(
+                    p.Id,
+                    p.Name,
+                    p.Seed,
+                    p.Width,
+                    p.Height,
+                    p.IsHome,
+                    false,
+                    p.Width / 2,
+                    p.Height / 2,
+                    false,
+                    null,
+                    null,
+                    0,
+                    string.Empty,
+                    0,
+                    string.Empty,
+                    Array.Empty<SavedMineDto>(),
+                    Array.Empty<SavedMachineDto>(),
+                    Array.Empty<SavedTntDto>()));
+            }
         }
 
         var goalProgress = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -143,7 +199,7 @@ public static class SaveSerializer
                 if (v > 0)
                     inv[k] = v;
             }
-            savedPlayersById[p.PlayerId] = new SavedPlayerDto(p.PlayerId, p.Name, p.Seat, p.X, p.Y, inv, p.ScannerOreId);
+            savedPlayersById[p.PlayerId] = new SavedPlayerDto(p.PlayerId, p.Name, p.Seat, p.X, p.Y, inv, p.ScannerOreId, p.PlanetId);
         }
         foreach (var saved in state.SavedPlayerStates.Values)
         {
@@ -155,7 +211,7 @@ public static class SaveSerializer
                 if (v > 0)
                     inv[k] = v;
             }
-            savedPlayersById[saved.PlayerId] = new SavedPlayerDto(saved.PlayerId, saved.Name, saved.Seat, saved.X, saved.Y, inv, saved.ScannerOreId);
+            savedPlayersById[saved.PlayerId] = new SavedPlayerDto(saved.PlayerId, saved.Name, saved.Seat, saved.X, saved.Y, inv, saved.ScannerOreId, saved.PlanetId);
         }
         var savedPlayers = savedPlayersById.Values
             .OrderBy(p => p.Seat)
@@ -203,7 +259,51 @@ public static class SaveSerializer
             mines,
             machines,
             goalProgress,
-            savedPlayers);
+            savedPlayers,
+            mountainRleB64,
+            homeTnt,
+            savedPlanets);
+    }
+
+    private static SavedMineDto[] BuildSavedMines(WorldMap world)
+    {
+        var mines = new SavedMineDto[world.Mines.Count];
+        for (int i = 0; i < world.Mines.Count; i++)
+        {
+            var m = world.Mines[i];
+            mines[i] = new SavedMineDto(m.Id, m.X, m.Y, m.OreId, m.Purity, m.PurityMul, m.Infinite);
+        }
+        return mines;
+    }
+
+    private static SavedMachineDto[] BuildSavedMachines(Dictionary<(int X, int Y), MachineInstance> machineMap)
+    {
+        var orderedMachines = machineMap.Values
+            .OrderBy(m => m.Y)
+            .ThenBy(m => m.X)
+            .ToArray();
+        var machines = new SavedMachineDto[orderedMachines.Length];
+        for (int i = 0; i < orderedMachines.Length; i++)
+        {
+            var m = orderedMachines[i];
+            machines[i] = new SavedMachineDto(
+                m.X,
+                m.Y,
+                m.W,
+                m.H,
+                m.MachineId,
+                m.Dir,
+                m.RecipeId,
+                new Dictionary<string, int>(m.InputBuffer, StringComparer.Ordinal),
+                new Dictionary<string, int>(m.OutputBuffer, StringComparer.Ordinal),
+                m.ProgressMs,
+                m.ActiveCraftRemainingMs,
+                m.ActiveCraftRecipeId,
+                new Dictionary<string, int>(m.ActiveCraftConsumedInputs, StringComparer.Ordinal),
+                m.StalledReason,
+                m.RoundRobinIndex);
+        }
+        return machines;
     }
 
     public static GameState RestoreGameState(SaveSnapshot snapshot, GameRegistry? registry = null)
@@ -213,7 +313,7 @@ public static class SaveSerializer
 
         if (!string.Equals(snapshot.Format, SaveFormat, StringComparison.Ordinal))
             throw new InvalidOperationException($"Invalid save format '{snapshot.Format}'.");
-        if (snapshot.Version != SaveVersion)
+        if (snapshot.Version != SaveVersion && snapshot.Version != 3)
             throw new InvalidOperationException($"Unsupported save version '{snapshot.Version}'.");
         if (snapshot.MapWidth < 24 || snapshot.MapHeight < 24)
             throw new InvalidOperationException("Invalid map dimensions in save snapshot.");
@@ -241,6 +341,9 @@ public static class SaveSerializer
         var biomeParams = WorldGenerator.CreateBiomeParams(snapshot.Seed, reg.Biomes.Count);
         int totalTiles = snapshot.MapWidth * snapshot.MapHeight;
         byte[] exploredBitset = WorldMap.DecodeExploredRleB64(snapshot.ExploredRleB64, totalTiles);
+        byte[] mountainBitset = !string.IsNullOrEmpty(snapshot.MountainRleB64)
+            ? WorldMap.DecodeMountainsRleB64(snapshot.MountainRleB64, totalTiles)
+            : new byte[(totalTiles + 7) / 8];
 
         var mines = new List<OreMine>(snapshot.Mines.Count);
         foreach (var m in snapshot.Mines)
@@ -262,7 +365,8 @@ public static class SaveSerializer
             mines,
             snapshot.ExploredRev,
             snapshot.SpawnX,
-            snapshot.SpawnY);
+            snapshot.SpawnY,
+            mountainBitset);
 
         var state = new GameState(world, reg)
         {
@@ -310,7 +414,8 @@ public static class SaveSerializer
                 {
                     ProgressMs = m.ProgressMs,
                     ActiveCraftRemainingMs = m.ActiveCraftRemainingMs,
-                    ActiveCraftRecipeId = m.ActiveCraftRecipeId
+                    ActiveCraftRecipeId = m.ActiveCraftRecipeId,
+                    RoundRobinIndex = m.RoundRobinIndex
                 };
 
                 if (m.InputBuffer is not null)
@@ -370,6 +475,92 @@ public static class SaveSerializer
             state.RegisterMachine(new MachineInstance(ax, ay, "hub", 0, null, null, 3, 3));
         }
 
+        if (snapshot.TntCharges is not null)
+        {
+            foreach (var tc in snapshot.TntCharges)
+            {
+                state.HomePlanet.TntCharges.Add(new TntCharge(tc.Id, tc.X, tc.Y, tc.OwnerPlayerId));
+            }
+        }
+
+        if (snapshot.Planets is not null)
+        {
+            foreach (var spPlanet in snapshot.Planets)
+            {
+                if (string.IsNullOrWhiteSpace(spPlanet.Id) || string.Equals(spPlanet.Id, "home", StringComparison.Ordinal))
+                    continue;
+
+                var pRuntime = new PlanetRuntime(
+                    spPlanet.Id,
+                    spPlanet.Name,
+                    spPlanet.Seed,
+                    spPlanet.Width,
+                    spPlanet.Height,
+                    isHome: false,
+                    world: null,
+                    visited: spPlanet.Visited);
+
+                if (spPlanet.Visited)
+                {
+                    int pTotal = spPlanet.Width * spPlanet.Height;
+                    var pBiome = WorldGenerator.CreateBiomeParams(spPlanet.Seed, reg.Biomes.Count);
+                    var pExp = WorldMap.DecodeExploredRleB64(spPlanet.ExploredRleB64 ?? string.Empty, pTotal);
+                    var pMtn = !string.IsNullOrEmpty(spPlanet.MountainRleB64)
+                        ? WorldMap.DecodeMountainsRleB64(spPlanet.MountainRleB64, pTotal)
+                        : new byte[(pTotal + 7) / 8];
+                    var pMines = spPlanet.Mines.Select(m => new OreMine(m.Id, m.X, m.Y, m.OreId, m.Purity, m.Infinite)).ToList();
+                    pRuntime.World = new WorldMap(
+                        spPlanet.Width,
+                        spPlanet.Height,
+                        spPlanet.HubPlaced ? spPlanet.HubX : null,
+                        spPlanet.HubPlaced ? spPlanet.HubY : null,
+                        spPlanet.Seed,
+                        "custom",
+                        pBiome,
+                        pExp,
+                        pMines,
+                        spPlanet.ExploredRev,
+                        spPlanet.SpawnX,
+                        spPlanet.SpawnY,
+                        pMtn,
+                        spPlanet.MountainRev);
+                    pRuntime.HubPlaced = spPlanet.HubPlaced;
+
+                    if (spPlanet.Machines is not null)
+                    {
+                        foreach (var m in spPlanet.Machines)
+                        {
+                            if (!reg.TryGetMachine(m.MachineId, out var mDef)) continue;
+                            int w = m.W > 0 ? m.W : mDef.FootprintW;
+                            int h = m.H > 0 ? m.H : mDef.FootprintH;
+                            var inst = new MachineInstance(m.X, m.Y, m.MachineId, m.Dir, m.RecipeId, m.StalledReason, w, h)
+                            {
+                                ProgressMs = m.ProgressMs,
+                                ActiveCraftRemainingMs = m.ActiveCraftRemainingMs,
+                                ActiveCraftRecipeId = m.ActiveCraftRecipeId,
+                                RoundRobinIndex = m.RoundRobinIndex
+                            };
+                            if (m.InputBuffer is not null)
+                                foreach (var (k, v) in m.InputBuffer) if (v > 0) inst.InputBuffer[k] = v;
+                            if (m.OutputBuffer is not null)
+                                foreach (var (k, v) in m.OutputBuffer) if (v > 0) inst.OutputBuffer[k] = v;
+                            if (m.ActiveCraftConsumedInputs is not null)
+                                foreach (var (k, v) in m.ActiveCraftConsumedInputs) if (v > 0) inst.ActiveCraftConsumedInputs[k] = v;
+                            pRuntime.RegisterMachine(inst);
+                        }
+                    }
+
+                    if (spPlanet.TntCharges is not null)
+                    {
+                        foreach (var tc in spPlanet.TntCharges)
+                            pRuntime.TntCharges.Add(new TntCharge(tc.Id, tc.X, tc.Y, tc.OwnerPlayerId));
+                    }
+                }
+
+                state.Planets[spPlanet.Id] = pRuntime;
+            }
+        }
+
         if (snapshot.SavedPlayers is not null)
         {
             var validEntries = new List<SavedPlayerState>();
@@ -392,8 +583,9 @@ public static class SaveSerializer
                 double py = double.IsFinite(sp.Y) ? Math.Clamp(sp.Y, 0.5, world.Height - 0.5) : world.SpawnY + 0.5;
                 string cleanName = string.IsNullOrWhiteSpace(sp.Name) ? $"Player {sp.Seat + 1}" : sp.Name;
                 string? scannerOreId = string.IsNullOrWhiteSpace(sp.ScannerOreId) ? null : sp.ScannerOreId;
+                string pId = string.IsNullOrWhiteSpace(sp.PlanetId) ? "home" : sp.PlanetId;
 
-                var savedState = new SavedPlayerState(sp.PlayerId, cleanName, sp.Seat, px, py, inv, scannerOreId);
+                var savedState = new SavedPlayerState(sp.PlayerId, cleanName, sp.Seat, px, py, inv, scannerOreId, pId);
                 state.SavedPlayerStates[sp.PlayerId] = savedState;
                 state.SavedPlayerStates["name:" + cleanName.Trim().ToLowerInvariant()] = savedState;
                 validEntries.Add(savedState);
