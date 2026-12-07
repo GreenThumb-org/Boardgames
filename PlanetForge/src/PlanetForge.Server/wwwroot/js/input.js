@@ -1,4 +1,4 @@
-import { isMachineUnlockedForState } from "./renderer.js";
+import { isMachineUnlockedForState, getVisibleBuildMachines } from "./renderer.js";
 
 function isTypingTarget(target) {
   if (!target || !target.tagName) {
@@ -165,7 +165,7 @@ export class InputController {
 
     if (!e.repeat && key >= "1" && key <= "9" && this.catalog && Array.isArray(this.catalog.raw.machines)) {
       const idx = Number(key) - 1;
-      const machines = this.catalog.raw.machines;
+      const machines = getVisibleBuildMachines(this.latestState, this.catalog);
       if (idx >= 0 && idx < machines.length && this.callbacks.onSelectBuildTool) {
         const chosen = machines[idx];
         if (isMachineUnlocked(this.latestState, chosen)) {

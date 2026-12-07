@@ -469,16 +469,48 @@ public static class MultiplayerIntegrationTests
                     initStates[i] = await clients[i].WaitForGameStateAsync(
                         m => m.GetProperty("phase").GetString() == "playing",
                         description: $"client {i} initial game_state");
-                    Assert.False(initStates[i].TryGetProperty("biomesB64", out _), "biomesB64 must not be sent in V2.");
+                    Assert.False(initStates[i].TryGetProperty("biomesB64", out _), "biomesB64 must not be sent in V3.");
+                    Assert.False(initStates[i].TryGetProperty("sharedInventory", out _), "sharedInventory must be absent in V3.");
+                    Assert.False(initStates[i].GetProperty("hubPlaced").GetBoolean(), "hubPlaced must be false at game start.");
+                    Assert.Equal(JsonValueKind.Null, initStates[i].GetProperty("hubX").ValueKind);
+                    Assert.Equal(JsonValueKind.Null, initStates[i].GetProperty("hubY").ValueKind);
                     Assert.Equal("small", initStates[i].GetProperty("mapSizeId").GetString());
                     Assert.Equal(200, initStates[i].GetProperty("mapWidth").GetInt32());
                     Assert.True(initStates[i].GetProperty("exploredRleB64").GetString()!.Length > 0);
                     Assert.Equal(6, initStates[i].GetProperty("players").GetArrayLength());
                 }
 
-                int hubX = initStates[0].GetProperty("hubX").GetInt32();
-                int hubY = initStates[0].GetProperty("hubY").GetInt32();
+                int spawnX = initStates[0].GetProperty("spawnX").GetInt32();
+                int spawnY = initStates[0].GetProperty("spawnY").GetInt32();
                 long initialRev = initStates[0].GetProperty("exploredRev").GetInt64();
+                long reqCounter = 100;
+
+                // 0. Before Hub placement: Workbench-only recipe fails with WORKBENCH_OUT_OF_RANGE and deliver_goal fails with HUB_NOT_PLACED
+                var probeState = GameState.Create(1, "small");
+                var wbRecipe = probeState.Registry.ManualRecipes.First(r => r.RequiresWorkbench && probeState.IsManualRecipeUnlocked(r));
+                long craftReq = reqCounter++;
+                await clients[3].SendJsonAsync(new { type = "action", reqId = craftReq, action = new { kind = "craft_manual", recipeId = wbRecipe.Id, amount = 1 } });
+                var craftRes = await clients[3].WaitForMessageAsync(
+                    m => m.GetProperty("type").GetString() == "action_result" && m.GetProperty("reqId").GetInt64() == craftReq);
+                Assert.False(craftRes.GetProperty("ok").GetBoolean());
+                Assert.Equal("WORKBENCH_OUT_OF_RANGE", craftRes.GetProperty("errorCode").GetString());
+
+                long preHubDelivReq = reqCounter++;
+                await clients[4].SendJsonAsync(new { type = "action", reqId = preHubDelivReq, action = new { kind = "deliver_goal", itemId = "iron_plate", amount = 1 } });
+                var preHubDelivRes = await clients[4].WaitForMessageAsync(
+                    m => m.GetProperty("type").GetString() == "action_result" && m.GetProperty("reqId").GetInt64() == preHubDelivReq);
+                Assert.False(preHubDelivRes.GetProperty("ok").GetBoolean());
+                Assert.Equal("HUB_NOT_PLACED", preHubDelivRes.GetProperty("errorCode").GetString());
+
+                // Client 0 places the 3x3 Expedition Hub on the mine-free spawn pad
+                long hubReq = reqCounter++;
+                await clients[0].SendJsonAsync(new { type = "action", reqId = hubReq, action = new { kind = "place_hub", x = spawnX - 1, y = spawnY - 1 } });
+                var hubRes = await clients[0].WaitForMessageAsync(
+                    m => m.GetProperty("type").GetString() == "action_result" && m.GetProperty("reqId").GetInt64() == hubReq);
+                Assert.True(hubRes.GetProperty("ok").GetBoolean(), hubRes.GetProperty("message").GetString());
+
+                int hubX = spawnX;
+                int hubY = spawnY;
 
                 foreach (var mine in initStates[0].GetProperty("mines").EnumerateArray())
                 {
@@ -521,12 +553,16 @@ public static class MultiplayerIntegrationTests
                 // 2. Client 3 walks to nearest Tier-1 mine, mines 1 ore, and places a Belt Mk1
                 JsonElement targetMine = default;
                 double bestDist = double.MaxValue;
+                var mineSet = new HashSet<(int, int)>();
                 foreach (var mine in initStates[0].GetProperty("mines").EnumerateArray())
                 {
+                    int mx = mine.GetProperty("x").GetInt32();
+                    int my = mine.GetProperty("y").GetInt32();
+                    mineSet.Add((mx, my));
                     string oreId = mine.GetProperty("oreId").GetString()!;
                     if (oreId != "iron_ore" && oreId != "copper_ore") continue;
-                    double dx = (mine.GetProperty("x").GetInt32() + 0.5) - (hubX + 0.5);
-                    double dy = (mine.GetProperty("y").GetInt32() + 0.5) - (hubY + 0.5);
+                    double dx = (mx + 0.5) - (hubX + 0.5);
+                    double dy = (my + 0.5) - (hubY + 0.5);
                     double dist = Math.Sqrt(dx * dx + dy * dy);
                     if (dist < bestDist)
                     {
@@ -542,7 +578,6 @@ public static class MultiplayerIntegrationTests
                 double cx = hubX + 0.5;
                 double cy = hubY + 0.5;
                 long c2Rev = initStates[2].GetProperty("rev").GetInt64();
-                long reqCounter = 100;
                 for (int step = 0; step < 80; step++)
                 {
                     double remX = (mineX + 0.5) - cx;
@@ -588,6 +623,7 @@ public static class MultiplayerIntegrationTests
 
                 int placeX = hubX + 3;
                 int placeY = hubY;
+                while (mineSet.Contains((placeX, placeY))) placeY++;
                 long placeReq = reqCounter++;
                 await clients[2].SendJsonAsync(new
                 {
@@ -599,17 +635,7 @@ public static class MultiplayerIntegrationTests
                     m => m.GetProperty("type").GetString() == "action_result" && m.GetProperty("reqId").GetInt64() == placeReq);
                 Assert.True(placeRes.GetProperty("ok").GetBoolean(), placeRes.GetProperty("message").GetString());
 
-                // 3. Client 4 tries a Workbench-only recipe far from any workbench -> WORKBENCH_OUT_OF_RANGE
-                var probeState = GameState.Create(1, "small");
-                var wbRecipe = probeState.Registry.ManualRecipes.First(r => r.RequiresWorkbench && probeState.IsManualRecipeUnlocked(r));
-                long craftReq = reqCounter++;
-                await clients[3].SendJsonAsync(new { type = "action", reqId = craftReq, action = new { kind = "craft_manual", recipeId = wbRecipe.Id, amount = 1 } });
-                var craftRes = await clients[3].WaitForMessageAsync(
-                    m => m.GetProperty("type").GetString() == "action_result" && m.GetProperty("reqId").GetInt64() == craftReq);
-                Assert.False(craftRes.GetProperty("ok").GetBoolean());
-                Assert.Equal("WORKBENCH_OUT_OF_RANGE", craftRes.GetProperty("errorCode").GetString());
-
-                // 4. Client 5 delivers 1 iron_plate to the Hub goal
+                // 3. Client 5 delivers 1 iron_plate to the placed Hub goal (Client 5 is at spawn within 4.5 tiles)
                 long delivReq = reqCounter++;
                 await clients[4].SendJsonAsync(new
                 {
@@ -624,15 +650,35 @@ public static class MultiplayerIntegrationTests
                 for (int i = 0; i < 6; i++)
                 {
                     var synced = await clients[i].WaitForGameStateAsync(
-                        m => m.GetProperty("machines").GetArrayLength() == 1 &&
+                        m => m.GetProperty("machines").GetArrayLength() == 2 &&
                              m.GetProperty("goalProgress").TryGetProperty("iron_plate", out var gp) && gp.GetInt32() == 1,
                         description: $"client {i} final synchronized state");
 
-                    var placed = synced.GetProperty("machines")[0];
-                    Assert.Equal("conveyor_mk1", placed.GetProperty("machineId").GetString());
-                    Assert.Equal(placeX, placed.GetProperty("x").GetInt32());
-                    Assert.Equal(placeY, placed.GetProperty("y").GetInt32());
-                    Assert.True(synced.GetProperty("sharedInventory").GetProperty(mineOreId).GetInt32() >= 1);
+                    Assert.False(synced.TryGetProperty("sharedInventory", out _), "sharedInventory must stay absent.");
+                    Assert.True(synced.GetProperty("hubPlaced").GetBoolean());
+                    Assert.Equal(hubX, synced.GetProperty("hubX").GetInt32());
+                    Assert.Equal(hubY, synced.GetProperty("hubY").GetInt32());
+
+                    JsonElement placedBelt = default;
+                    bool foundBelt = false;
+                    foreach (var mach in synced.GetProperty("machines").EnumerateArray())
+                    {
+                        if (mach.GetProperty("machineId").GetString() == "conveyor_mk1")
+                        {
+                            placedBelt = mach;
+                            foundBelt = true;
+                        }
+                    }
+                    Assert.True(foundBelt);
+                    Assert.Equal(placeX, placedBelt.GetProperty("x").GetInt32());
+                    Assert.Equal(placeY, placedBelt.GetProperty("y").GetInt32());
+
+                    // Personal inventories: c2 has mined ore & 23 iron_plate (placed 1 belt); c0 still has 24 iron_plate & no mined ore; c4 has 23 iron_plate (delivered 1)
+                    var players = synced.GetProperty("players").EnumerateArray().ToDictionary(p => p.GetProperty("playerId").GetString()!);
+                    Assert.True(players["c2"].GetProperty("inventory").GetProperty(mineOreId).GetInt32() >= 1);
+                    Assert.False(players["c0"].GetProperty("inventory").TryGetProperty(mineOreId, out _));
+                    Assert.Equal(24, players["c0"].GetProperty("inventory").GetProperty("iron_plate").GetInt32());
+                    Assert.Equal(23, players["c4"].GetProperty("inventory").GetProperty("iron_plate").GetInt32());
                     Assert.Equal(1, synced.GetProperty("currentTier").GetInt32() >= 1 ? 1 : 0);
                 }
             }
@@ -666,8 +712,16 @@ public static class MultiplayerIntegrationTests
             await c1.WaitForTypeAsync("welcome");
 
             await c0.SendJsonAsync(new { type = "start_game" });
-            await c0.WaitForGameStateAsync(m => m.GetProperty("phase").GetString() == "playing");
+            var c0Init = await c0.WaitForGameStateAsync(m => m.GetProperty("phase").GetString() == "playing");
             await c1.WaitForGameStateAsync(m => m.GetProperty("phase").GetString() == "playing");
+
+            int sx = c0Init.GetProperty("spawnX").GetInt32();
+            int sy = c0Init.GetProperty("spawnY").GetInt32();
+            await c0.SendJsonAsync(new { type = "action", reqId = 100, action = new { kind = "place_hub", x = sx - 1, y = sy - 1 } });
+            var hubRes = await c0.WaitForMessageAsync(
+                m => m.GetProperty("type").GetString() == "action_result" && m.GetProperty("reqId").GetInt64() == 100);
+            Assert.True(hubRes.GetProperty("ok").GetBoolean(), hubRes.GetProperty("message").GetString());
+            await c1.WaitForGameStateAsync(m => m.GetProperty("hubPlaced").GetBoolean());
 
             for (int req = 1; req <= 2; req++)
             {

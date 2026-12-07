@@ -276,6 +276,10 @@ public sealed class GameRegistry
             new("drill_mk3", "Mining Drill Mk3", MachineCategory.Extractor, 3, "m2_3", 250, Cost(("modular_frame", 4), ("circuit_board", 4), ("stator", 4)), "#c084fc", 1, 1, 0, 3),
 
             new("workbench", "Workbench", MachineCategory.Workbench, 1, null, 1000, Cost(("iron_ore", 4)), "#d97706", 1, 1, 0, 0),
+            new("hub", "Expedition Hub", MachineCategory.Hub, 1, null, 1000, Cost(), "#f59e0b", 3, 3, 0, 0, 200),
+            new("storage_mk1", "Storage Container Mk1", MachineCategory.Storage, 1, null, 500, Cost(("iron_plate", 6), ("iron_rod", 4)), "#ca8a04", 1, 1, 0, 0, 40),
+            new("storage_mk2", "Storage Container Mk2", MachineCategory.Storage, 2, "m1_3", 250, Cost(("reinforced_plate", 6), ("steel_ingot", 6), ("iron_plate", 12)), "#0284c7", 2, 2, 0, 0, 160),
+            new("storage_mk3", "Storage Container Mk3", MachineCategory.Storage, 3, "m2_3", 125, Cost(("modular_frame", 6), ("steel_ingot", 12), ("circuit_board", 4)), "#9333ea", 3, 3, 0, 0, 500),
             new("smelter", "Smelter", MachineCategory.Processor, 1, null, 1000, Cost(("iron_rod", 5), ("copper_wire", 6)), "#ef4444", 2, 2, 1, 0),
             new("constructor", "Constructor", MachineCategory.Processor, 1, "m1_1", 1200, Cost(("iron_plate", 6), ("copper_wire", 6)), "#3b82f6", 2, 2, 1, 0),
             new("assembler", "Assembler", MachineCategory.Processor, 2, "m2_1", 2000, Cost(("iron_plate", 10), ("iron_rod", 8), ("cable", 8)), "#10b981", 3, 3, 2, 0),
@@ -351,9 +355,9 @@ public sealed class GameRegistry
                 Cost(("iron_plate", 30), ("copper_wire", 25), ("iron_rod", 15)),
                 ["make_cable", "make_concrete", "wb_reinforced_plate", "wb_rotor"]),
 
-            new("m1_3", 1, 2, "1.3 Tier 2 Expansion", "Unlock Tier 2, Drill Mk2, Conveyor Mk2 (5/s), and Steel/Quartz.",
+            new("m1_3", 1, 2, "1.3 Tier 2 Expansion", "Unlock Tier 2, Drill Mk2, Conveyor Mk2 (5/s), Storage Mk2, and Steel/Quartz.",
                 Cost(("iron_plate", 50), ("concrete", 20), ("cable", 20)),
-                ["conveyor_mk2", "drill_mk2", "wb_steel_ingot", "wb_quartz_crystal"]),
+                ["conveyor_mk2", "drill_mk2", "storage_mk2", "wb_steel_ingot", "wb_quartz_crystal"]),
 
             new("m2_1", 2, 3, "2.1 Heavy Assembly", "Unlock 3x3 Assembler (2-input) and Steel/Rotor/Reinforced Plate automation.",
                 Cost(("iron_plate", 80), ("reinforced_plate", 15), ("rotor", 12)),
@@ -363,9 +367,9 @@ public sealed class GameRegistry
                 Cost(("iron_plate", 120), ("steel_ingot", 25), ("modular_frame", 10)),
                 ["make_quartz_crystal", "assemble_modular_frame", "assemble_stator", "assemble_circuit_board", "wb_circuit_board"]),
 
-            new("m2_3", 2, 5, "2.3 Tier 3 Expansion", "Unlock Tier 3, Drill Mk3, Conveyor Mk3 (10/s), and Titanium/Quickwire.",
+            new("m2_3", 2, 5, "2.3 Tier 3 Expansion", "Unlock Tier 3, Drill Mk3, Conveyor Mk3 (10/s), Storage Mk3, and Titanium/Quickwire.",
                 Cost(("iron_plate", 180), ("circuit_board", 20), ("stator", 16)),
-                ["conveyor_mk3", "drill_mk3", "smelt_titanium", "make_quickwire", "wb_titanium_ingot", "wb_quickwire"]),
+                ["conveyor_mk3", "drill_mk3", "storage_mk3", "smelt_titanium", "make_quickwire", "wb_titanium_ingot", "wb_quickwire"]),
 
             new("m3_1", 3, 6, "3.1 High-Tech Prototyping", "Unlock Workbench Heavy Modular Frames, Motors, and Computers.",
                 Cost(("iron_plate", 260), ("quickwire", 40), ("circuit_board", 25)),

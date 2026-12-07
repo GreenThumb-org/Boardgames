@@ -13,5 +13,6 @@ MultiplayerIntegrationTests.Register(runner);
 StaticContractTests.Register(runner);
 AdversarialRegressionTests.Register(runner);
 SaveAndLauncherTests.Register(runner);
+R1ToR5AcceptanceTests.Register(runner);
 
 return await runner.RunAllAsync();

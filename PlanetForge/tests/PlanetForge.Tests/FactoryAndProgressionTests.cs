@@ -57,7 +57,8 @@ public static class FactoryAndProgressionTests
                     var state = Kit.Flat();
                     Kit.Stock(state);
                     Assert.Equal(cycleMs, state.Registry.GetMachine(beltId).BaseCycleMs);
-                    int hx = state.World.HubX, hy = state.World.HubY;
+                    int hx = state.World.HubX!.Value, hy = state.World.HubY!.Value;
+                    var hubMachine = state.Machines[(hx - 1, hy - 1)];
                     var (dx, dy) = SimulationEngine.GetDirectionDelta(dir);
                     var tiles = new List<(int X, int Y)>();
                     for (int k = 2; k <= 6; k++) tiles.Add((hx - dx * k, hy - dy * k)); // belts approach Hub, flowing toward it
@@ -67,13 +68,13 @@ public static class FactoryAndProgressionTests
 
                     int Run(int ms)
                     {
-                        int before = state.GetInventoryCount("iron_ore");
+                        hubMachine.OutputBuffer.Clear();
                         for (int t = 0; t < ms / 10; t++)
                         {
                             if (first.GetTotalOutputCount() == 0) first.AddOutput("iron_ore", 1);
                             SimulationEngine.Tick(state, 10);
                         }
-                        return state.GetInventoryCount("iron_ore") - before;
+                        return hubMachine.GetOutputCount("iron_ore");
                     }
 
                     Run(3000);
@@ -87,16 +88,17 @@ public static class FactoryAndProgressionTests
         {
             var state = Kit.Flat();
             Kit.Stock(state, 50);
-            int hx = state.World.HubX, hy = state.World.HubY;
+            int hx = state.World.HubX!.Value, hy = state.World.HubY!.Value;
+            var p1 = state.Players["p1"];
             Ok(SimulationEngine.PlaceMachine(state, "p1", "conveyor_mk1", hx - 4, hy, 1), "mk1");
             Assert.False(SimulationEngine.PlaceMachine(state, "p1", "conveyor_mk1", hx - 4, hy, 1).Ok, "same tier must be rejected");
             state.Machines[(hx - 4, hy)].AddOutput("iron_ore", 1);
-            int plates = state.GetInventoryCount("iron_plate");
+            int plates = p1.GetInventoryCount("iron_plate");
             Ok(SimulationEngine.PlaceMachine(state, "p1", "conveyor_mk2", hx - 4, hy, 1), "upgrade mk2");
             Assert.Equal("conveyor_mk2", state.Machines[(hx - 4, hy)].MachineId);
-            Assert.Equal(1, state.Machines.Count);
+            Assert.Equal(2, state.Machines.Count); // Hub + upgraded belt
             Assert.Equal(1, state.Machines[(hx - 4, hy)].GetOutputCount("iron_ore"), "buffer preserved");
-            Assert.Equal(plates + 1, state.GetInventoryCount("iron_plate"), "mk1 cost refunded");
+            Assert.Equal(plates + 1, p1.GetInventoryCount("iron_plate"), "mk1 cost refunded");
             Ok(SimulationEngine.PlaceMachine(state, "p1", "conveyor_mk3", hx - 4, hy, 2), "upgrade mk3");
             Assert.Equal("conveyor_mk3", state.Machines[(hx - 4, hy)].MachineId);
             Assert.Equal(2, state.Machines[(hx - 4, hy)].Dir);
@@ -145,7 +147,7 @@ public static class FactoryAndProgressionTests
                 Assert.False(SimulationEngine.PlaceMachine(state, "p1", "smelter", x - 1, y - 1, 0).Ok, $"{id} overlap from top-left");
             }
 
-            int hx = state.World.HubX, hy = state.World.HubY;
+            int hx = state.World.HubX!.Value, hy = state.World.HubY!.Value;
             Assert.False(SimulationEngine.PlaceMachine(state, "p1", "manufacturer", hx - 2, hy - 2, 0).Ok, "4x4 over Hub pad");
             Assert.False(SimulationEngine.PlaceMachine(state, "p1", "assembler", hx + 1, hy + 1, 0).Ok, "3x3 touching Hub pad");
             Assert.False(SimulationEngine.PlaceMachine(state, "p1", "manufacturer", 62, 62, 0).Ok, "4x4 out of bounds");
@@ -175,7 +177,8 @@ public static class FactoryAndProgressionTests
 
                 var state = Kit.Flat(64, 64, 4);
                 Kit.Stock(state);
-                int hx = state.World.HubX, hy = state.World.HubY;
+                int hx = state.World.HubX!.Value, hy = state.World.HubY!.Value;
+                var hubMachine = state.Machines[(hx - 1, hy - 1)];
                 int mx = hx - 1 - def.FootprintW, my = hy - 1;
                 Ok(SimulationEngine.PlaceMachine(state, "p1", recipe.MachineId, mx, my, 1, recipe.Id), recipe.Id);
                 var belts = new List<(MachineInstance Belt, string Item)>();
@@ -186,14 +189,14 @@ public static class FactoryAndProgressionTests
                     belts.Add((state.Machines[(mx - 1, my + i)], item));
                     i++;
                 }
-                var before = recipe.Outputs.ToDictionary(kv => kv.Key, kv => state.GetInventoryCount(kv.Key));
+                var before = recipe.Outputs.ToDictionary(kv => kv.Key, kv => hubMachine.GetOutputCount(kv.Key));
                 bool done = false;
                 for (int t = 0; t < 12000 && !done; t++)
                 {
                     foreach (var (belt, item) in belts)
                         if (belt.GetTotalOutputCount() == 0) belt.AddOutput(item, 1);
                     SimulationEngine.Tick(state, 100);
-                    done = recipe.Outputs.All(kv => state.GetInventoryCount(kv.Key) >= before[kv.Key] + kv.Value);
+                    done = recipe.Outputs.All(kv => hubMachine.GetOutputCount(kv.Key) >= before[kv.Key] + kv.Value);
                 }
                 Assert.True(done, $"{recipe.Id} never delivered {string.Join(",", recipe.Outputs.Keys)} into the Hub.");
             }
@@ -201,15 +204,15 @@ public static class FactoryAndProgressionTests
 
         runner.Add(Suite, "Workbench proximity: <= 4.5 tiles unlocks Workbench recipes, farther only Pocket recipes (WORKBENCH_OUT_OF_RANGE)", () =>
         {
-            var state = Kit.Flat(unlockAll: false);
+            var state = Kit.Flat(unlockAll: false, placeHub: false);
             Kit.Stock(state);
             var pocket = state.Registry.ManualRecipes.First(r => !r.RequiresWorkbench && state.IsManualRecipeUnlocked(r));
             var bench = state.Registry.ManualRecipes.First(r => r.RequiresWorkbench && state.IsManualRecipeUnlocked(r));
-            int hx = state.World.HubX, hy = state.World.HubY;
+            int hx = state.World.SpawnX, hy = state.World.SpawnY;
             Assert.Equal(3, state.Registry.ManualRecipes.Count(r => !r.RequiresWorkbench));
             Assert.True(state.Registry.ManualRecipes.Count(r => r.RequiresWorkbench) >= 15);
 
-            // No workbench placed at all
+            // No workbench or Hub placed at all
             var none = SimulationEngine.CraftManual(state, "p1", bench.Id, 1);
             Assert.False(none.Ok);
             Assert.Equal("WORKBENCH_OUT_OF_RANGE", none.ErrorCode);
@@ -221,17 +224,17 @@ public static class FactoryAndProgressionTests
 
             p.X = wx + 0.5 + 4.5; p.Y = wy + 0.5; // exactly 4.5 away
             Assert.True(SimulationEngine.IsPlayerNearWorkbench(state, p));
-            int before = state.GetInventoryCount(bench.Outputs.Keys.First());
+            int before = p.GetInventoryCount(bench.Outputs.Keys.First());
             Ok(SimulationEngine.CraftManual(state, "p1", bench.Id, 1), "workbench recipe at 4.5");
-            Assert.Equal(before + bench.Outputs.Values.First(), state.GetInventoryCount(bench.Outputs.Keys.First()));
+            Assert.Equal(before + bench.Outputs.Values.First(), p.GetInventoryCount(bench.Outputs.Keys.First()));
 
             p.X = wx + 0.5 + 4.6;
             Assert.False(SimulationEngine.IsPlayerNearWorkbench(state, p));
-            int invBefore = state.GetInventoryCount(bench.Outputs.Keys.First());
+            int invBefore = p.GetInventoryCount(bench.Outputs.Keys.First());
             var far = SimulationEngine.CraftManual(state, "p1", bench.Id, 1);
             Assert.False(far.Ok);
             Assert.Equal("WORKBENCH_OUT_OF_RANGE", far.ErrorCode);
-            Assert.Equal(invBefore, state.GetInventoryCount(bench.Outputs.Keys.First()), "rejected craft must not change inventory");
+            Assert.Equal(invBefore, p.GetInventoryCount(bench.Outputs.Keys.First()), "rejected craft must not change inventory");
             Ok(SimulationEngine.CraftManual(state, "p1", pocket.Id, 2), "pocket recipe far from workbench");
 
             p.X = wx + 0.5; p.Y = wy + 0.5 - 3.0;
@@ -246,6 +249,7 @@ public static class FactoryAndProgressionTests
         runner.Add(Suite, "Progression: milestones 1.1..3.3 -> tier cap 3 -> Final Goal -> Endless Waves 1, 2, 3 (iron_plate escalates)", () =>
         {
             var state = Kit.Flat(unlockAll: false);
+            var p1 = state.Players["p1"];
             var reg = state.Registry;
             Assert.Equal(9, reg.Milestones.Count);
             Assert.Equal(3, GameRegistry.MaxTier);
@@ -262,7 +266,7 @@ public static class FactoryAndProgressionTests
                 Assert.True(state.CurrentTier <= 3);
                 foreach (var (item, amount) in m.Required)
                 {
-                    state.AddInventory(item, amount);
+                    p1.AddInventory(item, amount);
                     Assert.False(SimulationEngine.DeliverGoal(state, "p1", "definitely_not_required", 1).Ok);
                     Ok(SimulationEngine.DeliverGoal(state, "p1", item, amount), $"deliver {item} for {m.Id}");
                 }
@@ -275,7 +279,7 @@ public static class FactoryAndProgressionTests
             }
             Assert.Equal(3, state.CurrentTier);
             Assert.Equal("final_goal", state.CurrentStageId);
-            state.AddInventory("reinforced_plate", 1);
+            p1.AddInventory("reinforced_plate", 1);
             Ok(SimulationEngine.PlaceMachine(state, "p1", "conveyor_mk2", 5, 5, 0), "Mk2 unlocked");
 
             var stageIron = new List<int> { reg.GetStageRequired(0)["iron_plate"] };
@@ -291,7 +295,7 @@ public static class FactoryAndProgressionTests
                 plates[round] = required["iron_plate"];
                 foreach (var (item, amount) in required)
                 {
-                    state.AddInventory(item, amount);
+                    p1.AddInventory(item, amount);
                     Ok(SimulationEngine.DeliverGoal(state, "p1", item, amount), $"deliver {item} round {round}");
                 }
                 if (round == 0)
@@ -314,7 +318,7 @@ public static class FactoryAndProgressionTests
         {
             var state = Kit.Flat();
             Kit.Stock(state);
-            int hx = state.World.HubX, hy = state.World.HubY;
+            int hx = state.World.HubX!.Value, hy = state.World.HubY!.Value;
             int ax = hx - 6, ay = hy - 1;
             Ok(SimulationEngine.PlaceMachine(state, "p1", "assembler", ax, ay, 1), "assembler");
             var rec = state.Registry.GetRecipesForMachine("assembler")[0];
@@ -326,9 +330,10 @@ public static class FactoryAndProgressionTests
             var m = state.Machines[(ax, ay)];
             foreach (var (item, amt) in rec.Outputs) Assert.True(m.GetOutputCount(item) >= amt, $"missing {item} in output buffer");
             var any = rec.Outputs.Keys.First();
-            int inv = state.GetInventoryCount(any);
+            var p1 = state.Players["p1"];
+            int inv = p1.GetInventoryCount(any);
             Ok(SimulationEngine.CollectMachine(state, "p1", ax + 2, ay + 2, any), "collect");
-            Assert.True(state.GetInventoryCount(any) > inv);
+            Assert.True(p1.GetInventoryCount(any) > inv);
             Assert.False(SimulationEngine.SetRecipe(state, "p1", ax, ay, "smelt_iron").Ok, "recipe of other machine rejected");
         });
     }

@@ -1,4 +1,4 @@
-import { createBiomeParams, getBiomeIndexAt, isTileExplored } from "./engine.js";
+import { createBiomeParams, getBiomeIndexAt, isTileExplored, scanNearestResource } from "./engine.js";
 
 export const SEAT_COLORS = [
   "#38bdf8",
@@ -29,6 +29,7 @@ export function isMachineUnlockedForState(state, machineDef) {
 }
 
 const MACHINE_SHORT_CODES = {
+  hub: "HUB",
   conveyor_mk1: "B1",
   conveyor_mk2: "B2",
   conveyor_mk3: "B3",
@@ -38,12 +39,29 @@ const MACHINE_SHORT_CODES = {
   drill_mk3: "D3",
   extractor: "EXT",
   workbench: "WB",
+  storage_mk1: "ST1",
+  storage_mk2: "ST2",
+  storage_mk3: "ST3",
   smelter: "SML",
   constructor: "CNS",
   assembler: "ASM",
   manufacturer: "MNF",
   quantum_fabricator: "QNT"
 };
+
+export function getVisibleBuildMachines(state, catalog) {
+  const rawMachines = catalog && catalog.raw && Array.isArray(catalog.raw.machines)
+    ? catalog.raw.machines
+    : [];
+  const hubPlaced = Boolean(state && state.hubPlaced);
+  const filtered = rawMachines.filter((m) => !(m.id === "hub" && hubPlaced));
+  if (!hubPlaced) {
+    const hubList = filtered.filter((m) => m.id === "hub");
+    const rest = filtered.filter((m) => m.id !== "hub");
+    return hubList.concat(rest);
+  }
+  return filtered;
+}
 
 function cleanAlphaNum(text) {
   let out = "";
@@ -266,7 +284,7 @@ export class GameRenderer {
     return this.cachedBiomeParams;
   }
 
-  render(state, catalog, localPlayerId) {
+  render(state, catalog, localPlayerId, scannerOreId = undefined) {
     this._resizeCanvasIfNeeded();
     const ctx = this.ctx;
     const w = this.viewWidth;
@@ -291,6 +309,7 @@ export class GameRenderer {
     const players = Array.isArray(state.players) ? state.players : [];
     const activeIds = new Set();
     let localPlayer = null;
+    let localPlayerEntity = null;
 
     for (const p of players) {
       activeIds.add(p.playerId);
@@ -313,6 +332,7 @@ export class GameRenderer {
       }
       if (p.playerId === localPlayerId) {
         localPlayer = dp;
+        localPlayerEntity = p;
       }
     }
 
@@ -322,8 +342,20 @@ export class GameRenderer {
       }
     }
 
-    const targetCamX = localPlayer ? localPlayer.x : (state.hubX + 0.5);
-    const targetCamY = localPlayer ? localPlayer.y : (state.hubY + 0.5);
+    const mapW = state.mapWidth || 200;
+    const mapH = state.mapHeight || 200;
+    let fallbackCamX = mapW / 2 + 0.5;
+    let fallbackCamY = mapH / 2 + 0.5;
+    if (state.hubPlaced && typeof state.hubX === "number" && typeof state.hubY === "number") {
+      fallbackCamX = state.hubX + 0.5;
+      fallbackCamY = state.hubY + 0.5;
+    } else if (typeof state.spawnX === "number" && typeof state.spawnY === "number") {
+      fallbackCamX = state.spawnX + 0.5;
+      fallbackCamY = state.spawnY + 0.5;
+    }
+
+    const targetCamX = localPlayer ? localPlayer.x : fallbackCamX;
+    const targetCamY = localPlayer ? localPlayer.y : fallbackCamY;
     if (!this.cameraInitialized) {
       this.cameraX = targetCamX;
       this.cameraY = targetCamY;
@@ -338,8 +370,6 @@ export class GameRenderer {
     const offsetX = w / 2 - this.cameraX * ts;
     const offsetY = h / 2 - this.cameraY * ts;
 
-    const mapW = state.mapWidth || 200;
-    const mapH = state.mapHeight || 200;
     const startX = Math.max(0, Math.floor(this.cameraX - w / (2 * ts) - 1));
     const endX = Math.min(mapW - 1, Math.ceil(this.cameraX + w / (2 * ts) + 1));
     const startY = Math.max(0, Math.floor(this.cameraY - h / (2 * ts) - 1));
@@ -387,8 +417,10 @@ export class GameRenderer {
       }
     }
 
-    // 2. Hub Landing Pad (3x3 around hubX, hubY)
-    this._drawHub(ctx, state, offsetX, offsetY, ts);
+    // 2. Hub Landing Pad (3x3 around hubX, hubY when placed)
+    if (state.hubPlaced && typeof state.hubX === "number" && typeof state.hubY === "number") {
+      this._drawHub(ctx, state, offsetX, offsetY, ts);
+    }
 
     // Build quick lookup maps for mines and multi-tile machine occupancy
     const mines = Array.isArray(state.mines) ? state.mines : [];
@@ -427,7 +459,7 @@ export class GameRenderer {
       this._drawMachine(ctx, m, mDef, mw, mh, catalog, offsetX, offsetY, ts);
     }
 
-    // 5. Build Placement Ghost (supports multi-tile w x h + ports)
+    // 5. Build Placement Ghost (supports multi-tile w x h + ports + Hub)
     if (this.buildTool && this.hoverTile) {
       const hx = this.hoverTile.x;
       const hy = this.hoverTile.y;
@@ -436,15 +468,25 @@ export class GameRenderer {
       const gh = (mDef && mDef.footprintH) || 1;
       const isExtractor = isDrillId(this.buildTool, mDef);
       const isBelt = isBeltId(this.buildTool);
+      const isHubTool = this.buildTool === "hub" || (mDef && mDef.category === "Hub");
 
       let valid = hx >= 0 && hy >= 0 && hx + gw <= mapW && hy + gh <= mapH;
+      if (isHubTool && state.hubPlaced) {
+        valid = false;
+      }
       if (valid) {
         for (let dy = 0; dy < gh && valid; dy += 1) {
           for (let dx = 0; dx < gw && valid; dx += 1) {
             const tx = hx + dx;
             const ty = hy + dy;
             const key = tx + "," + ty;
-            const isHubPad = Math.abs(tx - state.hubX) <= 1 && Math.abs(ty - state.hubY) <= 1;
+            const isHubPad = Boolean(
+              state.hubPlaced &&
+              typeof state.hubX === "number" &&
+              typeof state.hubY === "number" &&
+              Math.abs(tx - state.hubX) <= 1 &&
+              Math.abs(ty - state.hubY) <= 1
+            );
             if (isHubPad) {
               valid = false;
               break;
@@ -474,13 +516,25 @@ export class GameRenderer {
       const pw = gw * ts;
       const ph = gh * ts;
 
-      ctx.fillStyle = valid ? "rgba(56, 189, 248, 0.24)" : "rgba(239, 68, 68, 0.28)";
+      const ghostFill = isHubTool
+        ? (valid ? "rgba(245, 158, 11, 0.24)" : "rgba(239, 68, 68, 0.28)")
+        : (valid ? "rgba(56, 189, 248, 0.24)" : "rgba(239, 68, 68, 0.28)");
+      const ghostStroke = isHubTool
+        ? (valid ? "#f59e0b" : "#ef4444")
+        : (valid ? "#38bdf8" : "#ef4444");
+
+      ctx.fillStyle = ghostFill;
       ctx.fillRect(px + 2, py + 2, pw - 4, ph - 4);
-      ctx.strokeStyle = valid ? "#38bdf8" : "#ef4444";
+      ctx.strokeStyle = ghostStroke;
       ctx.lineWidth = 2;
       ctx.strokeRect(px + 2, py + 2, pw - 4, ph - 4);
 
-      if (gw > 1 || gh > 1) {
+      if (isHubTool) {
+        ctx.fillStyle = valid ? "#fde68a" : "#fecaca";
+        ctx.font = "bold 11px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("HUB 3x3", px + pw / 2, py + ph / 2 + 4);
+      } else if (gw > 1 || gh > 1) {
         this._drawMultiTilePorts(ctx, px, py, gw, gh, ts, this.buildDir, valid);
       } else {
         this._drawDirArrow(ctx, px + pw / 2, py + ph / 2, this.buildDir, valid ? "#e0f2fe" : "#fecaca", Math.max(6, ts * 0.22));
@@ -534,11 +588,78 @@ export class GameRenderer {
       ctx.fillText(label, px, py - radius - 5);
     }
 
+    // 6b. Resource Scanner Compass Chevron near local player
+    const activeOreId = scannerOreId !== undefined
+      ? scannerOreId
+      : (localPlayerEntity && localPlayerEntity.scannerOreId ? localPlayerEntity.scannerOreId : null);
+    if (activeOreId && localPlayer) {
+      this._drawScannerIndicator(ctx, state, catalog, localPlayer, activeOreId, offsetX, offsetY, ts);
+    }
+
     // 7. Offscreen Cached 160x160 Corner Minimap
     this._drawMinimap(ctx, state, catalog, localPlayerId, biomeParams);
   }
 
+  _drawScannerIndicator(ctx, state, catalog, localPlayer, oreId, offsetX, offsetY, ts) {
+    const scan = scanNearestResource(state, { x: localPlayer.x, y: localPlayer.y }, oreId);
+    if (!scan || !scan.found) {
+      return;
+    }
+
+    const oreDef = catalog && catalog.oresById ? catalog.oresById[oreId] : null;
+    const color = oreDef && oreDef.colorHex ? oreDef.colorHex : "#38bdf8";
+    const px = offsetX + localPlayer.x * ts;
+    const py = offsetY + localPlayer.y * ts;
+    const radius = Math.max(7, Math.min(14, ts * 0.3));
+    const orbitR = radius + 16;
+    const ang = typeof scan.angleRad === "number" ? scan.angleRad : Math.atan2(scan.dy, scan.dx);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(px, py, orbitR - 4, ang - 0.55, ang + 0.55);
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    const tipX = px + Math.cos(ang) * (orbitR + 6);
+    const tipY = py + Math.sin(ang) * (orbitR + 6);
+    ctx.translate(tipX, tipY);
+    ctx.rotate(ang);
+    ctx.beginPath();
+    ctx.moveTo(6, 0);
+    ctx.lineTo(-5, -5);
+    ctx.lineTo(-2, 0);
+    ctx.lineTo(-5, 5);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = "#0b0f17";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+
+    if (scan.distance > 1.2) {
+      const lx = px + Math.cos(ang) * (orbitR + 19);
+      const ly = py + Math.sin(ang) * (orbitR + 19);
+      ctx.font = "bold 9px monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const tag = (scan.cardinal || "") + " " + Math.round(scan.distance) + "m";
+      const tw = ctx.measureText(tag).width;
+      ctx.fillStyle = "rgba(11, 15, 23, 0.8)";
+      ctx.fillRect(lx - tw / 2 - 3, ly - 6, tw + 6, 12);
+      ctx.fillStyle = color;
+      ctx.fillText(tag, lx, ly);
+      ctx.textBaseline = "alphabetic";
+    }
+  }
+
   _drawHub(ctx, state, offsetX, offsetY, ts) {
+    if (!state.hubPlaced || typeof state.hubX !== "number" || typeof state.hubY !== "number") {
+      return;
+    }
     const padX = offsetX + (state.hubX - 1) * ts;
     const padY = offsetY + (state.hubY - 1) * ts;
     const padSize = ts * 3;
@@ -659,6 +780,34 @@ export class GameRenderer {
     const color = mDef ? mDef.colorHex : "#94a3b8";
     const isSelected = this.selectedMachinePos && this.selectedMachinePos.x === m.x && this.selectedMachinePos.y === m.y;
 
+    let totalOut = 0;
+    if (m.outputBuffer) {
+      for (const k of Object.keys(m.outputBuffer)) {
+        totalOut += m.outputBuffer[k] || 0;
+      }
+    }
+
+    if (m.machineId === "hub" || (mDef && mDef.category === "Hub")) {
+      if (totalOut > 0) {
+        const badgeText = totalOut > 999 ? "999+" : String(totalOut);
+        const rx = badgeText.length >= 3 ? 9 : 6.5;
+        ctx.beginPath();
+        ctx.arc(px + pw - rx - 3, py + 9, rx, 0, Math.PI * 2);
+        ctx.fillStyle = "#f59e0b";
+        ctx.fill();
+        ctx.fillStyle = "#0b0f17";
+        ctx.font = "bold 8px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(badgeText, px + pw - rx - 3, py + 12);
+      }
+      if (isSelected) {
+        ctx.strokeStyle = "#facc15";
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(px + 1, py + 1, pw - 2, ph - 2);
+      }
+      return;
+    }
+
     if (isBeltId(m.machineId)) {
       const beltTier = getBeltTier(m.machineId);
       const pad = Math.max(2, ts * 0.13);
@@ -722,7 +871,11 @@ export class GameRenderer {
       }
 
       let ratio = 0;
-      if (isDrillId(m.machineId, mDef) && mDef && mDef.baseCycleMs > 0) {
+      let barColor = "#22c55e";
+      if (mDef && mDef.category === "Storage" && (mDef.storageCapacity || 0) > 0) {
+        ratio = Math.min(1, Math.max(0, totalOut / mDef.storageCapacity));
+        barColor = "#38bdf8";
+      } else if (isDrillId(m.machineId, mDef) && mDef && mDef.baseCycleMs > 0) {
         ratio = Math.min(1, Math.max(0, (m.progressMs || 0) / mDef.baseCycleMs));
       } else if (m.recipeId && m.activeCraftRemainingMs > 0) {
         const rec = catalog.recipesById[m.recipeId];
@@ -733,7 +886,7 @@ export class GameRenderer {
       if (ratio > 0) {
         ctx.fillStyle = "rgba(0,0,0,0.6)";
         ctx.fillRect(px + 6, py + ph - 9, pw - 12, 4);
-        ctx.fillStyle = "#22c55e";
+        ctx.fillStyle = barColor;
         ctx.fillRect(px + 6, py + ph - 9, (pw - 12) * ratio, 4);
       }
 
@@ -746,21 +899,17 @@ export class GameRenderer {
         ctx.font = "bold 9px monospace";
         ctx.textAlign = "center";
         ctx.fillText("!", px + pw - 8, py + 11);
-      } else if (m.outputBuffer && Object.keys(m.outputBuffer).length > 0) {
-        let totalOut = 0;
-        for (const k of Object.keys(m.outputBuffer)) {
-          totalOut += m.outputBuffer[k] || 0;
-        }
-        if (totalOut > 0) {
-          ctx.beginPath();
-          ctx.arc(px + pw - 9, py + 9, 6.5, 0, Math.PI * 2);
-          ctx.fillStyle = "#f59e0b";
-          ctx.fill();
-          ctx.fillStyle = "#0b0f17";
-          ctx.font = "bold 8px monospace";
-          ctx.textAlign = "center";
-          ctx.fillText(String(Math.min(99, totalOut)), px + pw - 9, py + 12);
-        }
+      } else if (totalOut > 0) {
+        const badgeText = totalOut > 999 ? "999+" : String(totalOut);
+        const rx = badgeText.length >= 3 ? 9 : 6.5;
+        ctx.beginPath();
+        ctx.arc(px + pw - rx - 2, py + 9, rx, 0, Math.PI * 2);
+        ctx.fillStyle = "#f59e0b";
+        ctx.fill();
+        ctx.fillStyle = "#0b0f17";
+        ctx.font = "bold 8px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(badgeText, px + pw - rx - 2, py + 12);
       }
     }
 
@@ -864,9 +1013,14 @@ export class GameRenderer {
       }
     }
 
-    // Hub marker
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(x0 + state.hubX * scaleX - 2, y0 + state.hubY * scaleY - 2, 4, 4);
+    // Hub marker (only when Hub is placed)
+    if (state.hubPlaced && typeof state.hubX === "number" && typeof state.hubY === "number") {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(x0 + state.hubX * scaleX - 2, y0 + state.hubY * scaleY - 2, 4, 4);
+    } else if (typeof state.spawnX === "number" && typeof state.spawnY === "number") {
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillRect(x0 + state.spawnX * scaleX - 1.5, y0 + state.spawnY * scaleY - 1.5, 3, 3);
+    }
 
     // Camera viewport box
     const viewTilesW = this.viewWidth / this.tileSize;

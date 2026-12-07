@@ -8,6 +8,7 @@ public static class WorldGenerator
     public const int DefaultHeight = 200;
     public const string DefaultMapSizeId = "small";
     public const int InitialHubRevealRadius = 8;
+    public const int InitialSpawnRevealRadius = 8;
 
     private const int MaxSamplingAttempts = 500;
 
@@ -53,18 +54,20 @@ public static class WorldGenerator
         registry ??= GameRegistry.Default;
         var rng = new DeterministicRng(seed);
 
-        int hubX = width / 2;
-        int hubY = height / 2;
-
         var biomeParams = CreateBiomeParamsFromRng(rng, registry.Biomes.Count);
+
+        int margin = Math.Min(12, Math.Max(4, Math.Min(width, height) / 6));
+        int spawnX = rng.NextInt(margin, width - margin);
+        int spawnY = rng.NextInt(margin, height - margin);
+
         string resolvedSizeId = ResolveMapSizeId(registry, width, height, mapSizeId, out int targetMines, out int minSpacing);
 
         byte[] exploredBitset = new byte[(width * height + 7) / 8];
-        var map = new WorldMap(width, height, hubX, hubY, seed, resolvedSizeId, biomeParams, exploredBitset, Array.Empty<OreMine>());
+        var map = new WorldMap(width, height, null, null, seed, resolvedSizeId, biomeParams, exploredBitset, Array.Empty<OreMine>(), 0, spawnX, spawnY);
         var mines = GenerateMines(map, targetMines, minSpacing, registry, rng);
 
-        var finalMap = new WorldMap(width, height, hubX, hubY, seed, resolvedSizeId, biomeParams, exploredBitset, mines);
-        finalMap.RevealAround(hubX, hubY, InitialHubRevealRadius);
+        var finalMap = new WorldMap(width, height, null, null, seed, resolvedSizeId, biomeParams, exploredBitset, mines, 0, spawnX, spawnY);
+        finalMap.RevealAround(spawnX, spawnY, InitialSpawnRevealRadius);
         return finalMap;
     }
 
@@ -115,19 +118,21 @@ public static class WorldGenerator
         var occupied = new HashSet<long>();
         int width = map.Width;
         int height = map.Height;
-        int hubX = map.HubX;
-        int hubY = map.HubY;
+        int spawnX = map.SpawnX;
+        int spawnY = map.SpawnY;
+        int centerX = width / 2;
+        int centerY = height / 2;
 
-        double maxDx = Math.Max(hubX, width - 1 - hubX);
-        double maxDy = Math.Max(hubY, height - 1 - hubY);
+        double maxDx = Math.Max(centerX, width - 1 - centerX);
+        double maxDy = Math.Max(centerY, height - 1 - centerY);
         double maxDist = Math.Max(1.0, Math.Sqrt(maxDx * maxDx + maxDy * maxDy));
 
         int mineCounter = 0;
 
-        // 1. Guarantee 1 iron_ore, 1 copper_ore, 1 limestone within 10..36 tiles of Hub (outside 5x5 pad)
+        // 1. Guarantee 1 iron_ore, 1 copper_ore, 1 limestone within 8..34 tiles of Spawn (outside 3x3 spawn pad)
         string[] starterOres = ["iron_ore", "copper_ore", "limestone"];
-        int maxNearR = Math.Min(36, Math.Max(10, Math.Min(width, height) / 2 - 2));
-        int minNearR = Math.Min(10, Math.Max(4, maxNearR - 3));
+        int maxNearR = Math.Min(34, Math.Max(8, Math.Min(width, height) / 2 - 2));
+        int minNearR = Math.Min(8, Math.Max(3, maxNearR - 3));
         int starterSpacing = Math.Min(minSpacing, Math.Max(3, maxNearR / 4));
 
         var placedCounts = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -136,10 +141,10 @@ public static class WorldGenerator
             if (!registry.TryGetOre(oreId, out _))
                 continue;
 
-            if (TrySampleNearHub(map, hubX, hubY, minNearR, maxNearR, starterSpacing, occupied, mines, rng, out int sx, out int sy))
+            if (TrySampleNearSpawn(map, spawnX, spawnY, minNearR, maxNearR, starterSpacing, occupied, mines, rng, out int sx, out int sy))
             {
                 occupied.Add((long)sy * width + sx);
-                var purity = RollPurity(sx, sy, hubX, hubY, maxDist, rng);
+                var purity = RollPurity(sx, sy, centerX, centerY, maxDist, rng);
                 mines.Add(new OreMine($"mine_{mineCounter++}", sx, sy, oreId, purity, infinite: true));
                 placedCounts[oreId] = placedCounts.GetValueOrDefault(oreId) + 1;
             }
@@ -169,7 +174,7 @@ public static class WorldGenerator
             for (int m = 0; m < countToPlace; m++)
             {
                 if (!TrySampleScarceMine(
-                    map, hubX, hubY, minSpacing,
+                    map, spawnX, spawnY, minSpacing,
                     primaryBiomeIdx, secondaryBiomeIndices,
                     occupied, mines, rng, out int tx, out int ty))
                 {
@@ -177,7 +182,7 @@ public static class WorldGenerator
                 }
 
                 occupied.Add((long)ty * width + tx);
-                var purity = RollPurity(tx, ty, hubX, hubY, maxDist, rng);
+                var purity = RollPurity(tx, ty, centerX, centerY, maxDist, rng);
                 mines.Add(new OreMine($"mine_{mineCounter++}", tx, ty, ore.Id, purity, infinite: true));
             }
         }
@@ -232,10 +237,10 @@ public static class WorldGenerator
         return counts;
     }
 
-    private static bool TrySampleNearHub(
+    private static bool TrySampleNearSpawn(
         WorldMap map,
-        int hubX,
-        int hubY,
+        int spawnX,
+        int spawnY,
         int minR,
         int maxR,
         int spacing,
@@ -250,10 +255,10 @@ public static class WorldGenerator
         {
             double angle = rng.NextDouble() * Math.PI * 2.0;
             double dist = minR + rng.NextDouble() * Math.Max(1, maxR - minR);
-            int x = Math.Clamp((int)Math.Round(hubX + Math.Cos(angle) * dist), 1, map.Width - 2);
-            int y = Math.Clamp((int)Math.Round(hubY + Math.Sin(angle) * dist), 1, map.Height - 2);
+            int x = Math.Clamp((int)Math.Round(spawnX + Math.Cos(angle) * dist), 1, map.Width - 2);
+            int y = Math.Clamp((int)Math.Round(spawnY + Math.Sin(angle) * dist), 1, map.Height - 2);
 
-            if (Math.Abs(x - hubX) <= 2 && Math.Abs(y - hubY) <= 2)
+            if (Math.Abs(x - spawnX) <= 1 && Math.Abs(y - spawnY) <= 1)
                 continue;
 
             long key = (long)y * map.Width + x;
@@ -276,8 +281,8 @@ public static class WorldGenerator
 
     private static bool TrySampleScarceMine(
         WorldMap map,
-        int hubX,
-        int hubY,
+        int spawnX,
+        int spawnY,
         int minSpacing,
         int primaryBiomeIdx,
         HashSet<int> secondaryBiomeIndices,
@@ -298,7 +303,7 @@ public static class WorldGenerator
             int x = rng.NextInt(minX, maxX);
             int y = rng.NextInt(minY, maxY);
 
-            if (Math.Abs(x - hubX) <= 2 && Math.Abs(y - hubY) <= 2)
+            if (Math.Abs(x - spawnX) <= 1 && Math.Abs(y - spawnY) <= 1)
                 continue;
 
             long key = (long)y * map.Width + x;

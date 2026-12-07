@@ -17,21 +17,43 @@ public sealed record ActionOutcome(
         new(false, kind, errorCode, message, false);
 }
 
+public sealed record ScanResult(
+    bool Found,
+    string OreId,
+    int TargetX,
+    int TargetY,
+    MinePurity? Purity,
+    double PurityMul,
+    double Dx,
+    double Dy,
+    double Distance,
+    double AngleRad,
+    double BearingDeg,
+    string Cardinal);
+
 public static class SimulationEngine
 {
     public const int VisionRadius = 7;
     public const double MaxMoveStep = 1.35;
     public const double MaxMineReach = 3.2;
     public const double WorkbenchRange = 4.5;
+    public const double HubInteractRange = WorkbenchRange;
     public const int HandMineCooldownMs = 350;
     public const int MaxMachineBufferPerOutput = 10;
     public const int MaxProcessorInputPerItem = 10;
+    public const int MaxHubBuffer = 200;
 
     public const string ErrorInvalidAction = "INVALID_ACTION";
     public const string ErrorDrillTierTooLow = "DRILL_TIER_TOO_LOW";
     public const string ErrorMachineTierTooLow = "MACHINE_TIER_TOO_LOW";
     public const string ErrorCooldownActive = "COOLDOWN_ACTIVE";
     public const string ErrorWorkbenchOutOfRange = "WORKBENCH_OUT_OF_RANGE";
+    public const string ErrorStorageFull = "STORAGE_FULL";
+    public const string ErrorHubAlreadyPlaced = "HUB_ALREADY_PLACED";
+    public const string ErrorHubNotPlaced = "HUB_NOT_PLACED";
+    public const string ErrorHubOutOfRange = "HUB_OUT_OF_RANGE";
+
+    private static readonly string[] Cardinals = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 
     public static (int Dx, int Dy) GetDirectionDelta(int dir)
     {
@@ -50,7 +72,7 @@ public static class SimulationEngine
         foreach (var machine in state.Machines.Values)
         {
             if (state.Registry.TryGetMachine(machine.MachineId, out var def) &&
-                def.Category == MachineCategory.Workbench)
+                (def.Category == MachineCategory.Workbench || def.Category == MachineCategory.Hub))
             {
                 double cx = machine.X + machine.W * 0.5;
                 double cy = machine.Y + machine.H * 0.5;
@@ -61,6 +83,110 @@ public static class SimulationEngine
             }
         }
         return false;
+    }
+
+    public static bool IsPlayerNearHub(GameState state, PlayerEntity player)
+    {
+        if (!state.HubPlaced || !state.World.HubX.HasValue || !state.World.HubY.HasValue)
+            return false;
+
+        double maxDistSq = HubInteractRange * HubInteractRange + 1e-9;
+        double cx = state.World.HubX.Value + 0.5;
+        double cy = state.World.HubY.Value + 0.5;
+        double dx = player.X - cx;
+        double dy = player.Y - cy;
+        return dx * dx + dy * dy <= maxDistSq;
+    }
+
+    public static ScanResult ScanNearestResource(GameState state, double playerX, double playerY, string? oreId)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+
+        if (string.IsNullOrWhiteSpace(oreId) || !state.Registry.TryGetOre(oreId, out _))
+        {
+            return new ScanResult(false, oreId ?? string.Empty, 0, 0, null, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, "N");
+        }
+
+        OreMine? best = null;
+        double bestDistSq = double.PositiveInfinity;
+
+        foreach (var mine in state.World.Mines)
+        {
+            if (!string.Equals(mine.OreId, oreId, StringComparison.Ordinal))
+                continue;
+
+            double dxMine = (mine.X + 0.5) - playerX;
+            double dyMine = (mine.Y + 0.5) - playerY;
+            double distSq = dxMine * dxMine + dyMine * dyMine;
+
+            if (best is null ||
+                distSq < bestDistSq - 1e-12 ||
+                (Math.Abs(distSq - bestDistSq) <= 1e-12 &&
+                 (mine.Y < best.Y || (mine.Y == best.Y && mine.X < best.X))))
+            {
+                best = mine;
+                bestDistSq = distSq;
+            }
+        }
+
+        if (best is null)
+        {
+            return new ScanResult(false, oreId, 0, 0, null, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, "N");
+        }
+
+        double dx = (best.X + 0.5) - playerX;
+        double dy = (best.Y + 0.5) - playerY;
+        double distance = Math.Sqrt(dx * dx + dy * dy);
+
+        double angleRad;
+        double bearingDeg;
+        string cardinal;
+        if (dx == 0.0 && dy == 0.0)
+        {
+            angleRad = 0.0;
+            bearingDeg = 0.0;
+            cardinal = "N";
+        }
+        else
+        {
+            angleRad = Math.Atan2(dy, dx);
+            bearingDeg = ((Math.Atan2(dx, -dy) * 180.0 / Math.PI) + 360.0) % 360.0;
+            int sector = (int)Math.Round(bearingDeg / 45.0, MidpointRounding.AwayFromZero) % 8;
+            cardinal = Cardinals[sector];
+        }
+
+        return new ScanResult(
+            true,
+            oreId,
+            best.X,
+            best.Y,
+            best.Purity,
+            best.PurityMul,
+            dx,
+            dy,
+            distance,
+            angleRad,
+            bearingDeg,
+            cardinal);
+    }
+
+    public static ActionOutcome SetScanner(GameState state, string playerId, string? oreId)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+
+        if (!state.TryGetPlayer(playerId, out var player) || player is null)
+            return ActionOutcome.Fail("set_scanner", ErrorInvalidAction, "Player not found.");
+
+        string? normalized = string.IsNullOrWhiteSpace(oreId) ? null : oreId.Trim();
+        if (normalized is not null && !state.Registry.TryGetOre(normalized, out _))
+            return ActionOutcome.Fail("set_scanner", ErrorInvalidAction, $"Unknown ore '{normalized}'.");
+
+        if (string.Equals(player.ScannerOreId, normalized, StringComparison.Ordinal))
+            return ActionOutcome.Success("set_scanner", stateChanged: false);
+
+        player.ScannerOreId = normalized;
+        state.Revision++;
+        return ActionOutcome.Success("set_scanner");
     }
 
     public static ActionOutcome MovePlayer(GameState state, string playerId, double dx, double dy)
@@ -131,7 +257,7 @@ public static class SimulationEngine
 
         int extracted = mine.Extract(1);
         player.LastMineMs = nowMs;
-        state.AddInventory(mine.OreId, extracted);
+        player.AddInventory(mine.OreId, extracted);
         state.Revision++;
         return ActionOutcome.Success("mine");
     }
@@ -153,20 +279,40 @@ public static class SimulationEngine
             return ActionOutcome.Fail("craft_manual", ErrorMachineTierTooLow, $"Recipe '{recipe.Name}' is locked.");
 
         if (recipe.RequiresWorkbench && !IsPlayerNearWorkbench(state, player))
-            return ActionOutcome.Fail("craft_manual", ErrorWorkbenchOutOfRange, "Move within 4.5 tiles of a Workbench to craft this recipe.");
+            return ActionOutcome.Fail("craft_manual", ErrorWorkbenchOutOfRange, "Move within 4.5 tiles of a Workbench or Expedition Hub to craft this recipe.");
 
-        if (!state.HasItems(recipe.Inputs, amount))
-            return ActionOutcome.Fail("craft_manual", ErrorInvalidAction, "Insufficient resources in shared inventory.");
+        foreach (var (_, inQty) in recipe.Inputs)
+        {
+            if (inQty > 0 && (long)inQty * amount > int.MaxValue)
+                return ActionOutcome.Fail("craft_manual", ErrorInvalidAction, "Craft amount too large.");
+        }
 
-        state.TryConsumeItems(recipe.Inputs, amount);
+        foreach (var (itemId, outQty) in recipe.Outputs)
+        {
+            if (outQty <= 0) continue;
+            long totalOut = (long)outQty * amount;
+            if (totalOut > int.MaxValue || (long)player.GetInventoryCount(itemId) + totalOut > int.MaxValue)
+                return ActionOutcome.Fail("craft_manual", ErrorInvalidAction, "Craft amount too large.");
+        }
+
+        if (!player.HasItems(recipe.Inputs, amount))
+            return ActionOutcome.Fail("craft_manual", ErrorInvalidAction, "Insufficient resources in personal inventory.");
+
+        player.TryConsumeItems(recipe.Inputs, amount);
         foreach (var (itemId, outQty) in recipe.Outputs)
         {
             if (outQty > 0)
-                state.AddInventory(itemId, outQty * amount);
+                player.AddInventory(itemId, (int)((long)outQty * amount));
         }
 
         state.Revision++;
         return ActionOutcome.Success("craft_manual");
+    }
+
+    public static ActionOutcome PlaceHub(GameState state, string playerId, int x, int y, int dir = 0)
+    {
+        var outcome = PlaceMachine(state, playerId, "hub", x, y, dir);
+        return outcome with { Kind = "place_hub" };
     }
 
     public static ActionOutcome PlaceMachine(
@@ -180,7 +326,7 @@ public static class SimulationEngine
     {
         ArgumentNullException.ThrowIfNull(state);
 
-        if (!state.TryGetPlayer(playerId, out _))
+        if (!state.TryGetPlayer(playerId, out var player) || player is null)
             return ActionOutcome.Fail("place_machine", ErrorInvalidAction, "Player not found.");
 
         if (string.IsNullOrWhiteSpace(machineId) || !state.Registry.TryGetMachine(machineId, out var machineDef))
@@ -192,6 +338,43 @@ public static class SimulationEngine
         int w = machineDef.FootprintW;
         int h = machineDef.FootprintH;
         int normalizedDir = ((dir % 4) + 4) % 4;
+
+        if (machineDef.Category == MachineCategory.Hub)
+        {
+            if (state.HubPlaced)
+                return ActionOutcome.Fail("place_machine", ErrorHubAlreadyPlaced, "Expedition Hub has already been placed.");
+
+            if (!string.IsNullOrWhiteSpace(recipeId))
+                return ActionOutcome.Fail("place_machine", ErrorInvalidAction, "Only processor machines accept recipes.");
+
+            for (int dy = 0; dy < h; dy++)
+            {
+                for (int dx = 0; dx < w; dx++)
+                {
+                    int tx = x + dx;
+                    int ty = y + dy;
+                    if (!state.World.InBounds(tx, ty))
+                        return ActionOutcome.Fail("place_machine", ErrorInvalidAction, "Target footprint is out of bounds.");
+                    if (state.OccupiedMap.ContainsKey((tx, ty)))
+                        return ActionOutcome.Fail("place_machine", ErrorInvalidAction, "Target footprint overlaps an existing machine.");
+                    if (state.World.GetMineAt(tx, ty) is not null)
+                        return ActionOutcome.Fail("place_machine", ErrorInvalidAction, "Cannot place the Expedition Hub on an ore mine.");
+                }
+            }
+
+            if (!player.HasItems(machineDef.BuildCost))
+                return ActionOutcome.Fail("place_machine", ErrorInvalidAction, "Insufficient resources in personal inventory.");
+
+            player.TryConsumeItems(machineDef.BuildCost);
+
+            var hubInstance = new MachineInstance(x, y, machineId, normalizedDir, null, null, w, h);
+            state.RegisterMachine(hubInstance);
+            state.HubPlaced = true;
+            state.World.SetHubPosition(x + 1, y + 1);
+            state.World.RevealAround(x + 1, y + 1, WorldGenerator.InitialHubRevealRadius);
+            state.Revision++;
+            return ActionOutcome.Success("place_machine");
+        }
 
         for (int dy = 0; dy < h; dy++)
         {
@@ -215,12 +398,12 @@ public static class SimulationEngine
             existingDef.Category == machineDef.Category &&
             !string.Equals(existing.MachineId, machineId, StringComparison.Ordinal))
         {
-            if (!state.HasItems(machineDef.BuildCost))
-                return ActionOutcome.Fail("place_machine", ErrorInvalidAction, "Insufficient resources in shared inventory.");
+            if (!player.HasItems(machineDef.BuildCost))
+                return ActionOutcome.Fail("place_machine", ErrorInvalidAction, "Insufficient resources in personal inventory.");
 
-            state.TryConsumeItems(machineDef.BuildCost);
+            player.TryConsumeItems(machineDef.BuildCost);
             foreach (var (itemId, amount) in existingDef.BuildCost)
-                state.AddInventory(itemId, amount);
+                player.AddInventory(itemId, amount);
 
             state.UnregisterMachine(existing);
 
@@ -291,10 +474,10 @@ public static class SimulationEngine
                 return ActionOutcome.Fail("place_machine", ErrorMachineTierTooLow, $"Recipe '{normalizedRecipeId}' is locked.");
         }
 
-        if (!state.HasItems(machineDef.BuildCost))
-            return ActionOutcome.Fail("place_machine", ErrorInvalidAction, "Insufficient resources in shared inventory.");
+        if (!player.HasItems(machineDef.BuildCost))
+            return ActionOutcome.Fail("place_machine", ErrorInvalidAction, "Insufficient resources in personal inventory.");
 
-        state.TryConsumeItems(machineDef.BuildCost);
+        player.TryConsumeItems(machineDef.BuildCost);
 
         string? stalledReason = null;
         if (machineDef.Category == MachineCategory.Extractor && mine is not null)
@@ -314,30 +497,33 @@ public static class SimulationEngine
     {
         ArgumentNullException.ThrowIfNull(state);
 
-        if (!state.TryGetPlayer(playerId, out _))
+        if (!state.TryGetPlayer(playerId, out var player) || player is null)
             return ActionOutcome.Fail("remove_machine", ErrorInvalidAction, "Player not found.");
 
         if (!state.TryGetMachineAtTile(x, y, out var machine) || machine is null)
             return ActionOutcome.Fail("remove_machine", ErrorInvalidAction, "No machine at target tile.");
+
+        if (string.Equals(machine.MachineId, "hub", StringComparison.Ordinal))
+            return ActionOutcome.Fail("remove_machine", ErrorInvalidAction, "Cannot dismantle the Expedition Hub.");
 
         state.UnregisterMachine(machine);
 
         if (state.Registry.TryGetMachine(machine.MachineId, out var machineDef))
         {
             foreach (var (itemId, amount) in machineDef.BuildCost)
-                state.AddInventory(itemId, amount);
+                player.AddInventory(itemId, amount);
         }
 
         foreach (var (itemId, amount) in machine.InputBuffer)
-            state.AddInventory(itemId, amount);
+            player.AddInventory(itemId, amount);
 
         foreach (var (itemId, amount) in machine.OutputBuffer)
-            state.AddInventory(itemId, amount);
+            player.AddInventory(itemId, amount);
 
         if (machine.ActiveCraftRemainingMs > 0)
         {
             foreach (var (itemId, amount) in machine.ActiveCraftConsumedInputs)
-                state.AddInventory(itemId, amount);
+                player.AddInventory(itemId, amount);
         }
 
         state.Revision++;
@@ -348,7 +534,7 @@ public static class SimulationEngine
     {
         ArgumentNullException.ThrowIfNull(state);
 
-        if (!state.TryGetPlayer(playerId, out _))
+        if (!state.TryGetPlayer(playerId, out var player) || player is null)
             return ActionOutcome.Fail("set_recipe", ErrorInvalidAction, "Player not found.");
 
         if (!state.TryGetMachineAtTile(x, y, out var machine) || machine is null)
@@ -373,11 +559,11 @@ public static class SimulationEngine
         if (machine.ActiveCraftRemainingMs > 0)
         {
             foreach (var (itemId, amount) in machine.ActiveCraftConsumedInputs)
-                state.AddInventory(itemId, amount);
+                player.AddInventory(itemId, amount);
         }
 
         foreach (var (itemId, amount) in machine.InputBuffer)
-            state.AddInventory(itemId, amount);
+            player.AddInventory(itemId, amount);
 
         machine.ActiveCraftRemainingMs = 0;
         machine.ActiveCraftRecipeId = null;
@@ -401,7 +587,7 @@ public static class SimulationEngine
     {
         ArgumentNullException.ThrowIfNull(state);
 
-        if (!state.TryGetPlayer(playerId, out _))
+        if (!state.TryGetPlayer(playerId, out var player) || player is null)
             return ActionOutcome.Fail("deposit_machine", ErrorInvalidAction, "Player not found.");
 
         if (amount <= 0)
@@ -414,18 +600,40 @@ public static class SimulationEngine
             return ActionOutcome.Fail("deposit_machine", ErrorInvalidAction, "No machine at target tile.");
 
         var machineDef = state.Registry.GetMachine(machine.MachineId);
-        if (machineDef.Category != MachineCategory.Processor)
-            return ActionOutcome.Fail("deposit_machine", ErrorInvalidAction, "Items can only be deposited into processor machines.");
+        if (machineDef.Category == MachineCategory.Processor)
+        {
+            int available = player.GetInventoryCount(itemId);
+            if (available <= 0)
+                return ActionOutcome.Fail("deposit_machine", ErrorInvalidAction, $"No '{itemId}' available in personal inventory.");
 
-        int available = state.GetInventoryCount(itemId);
-        if (available <= 0)
-            return ActionOutcome.Fail("deposit_machine", ErrorInvalidAction, $"No '{itemId}' available in shared inventory.");
+            int moved = Math.Min(amount, available);
+            if ((long)machine.GetInputCount(itemId) + moved > int.MaxValue)
+                return ActionOutcome.Fail("deposit_machine", ErrorInvalidAction, "Machine input buffer capacity exceeded.");
 
-        int moved = Math.Min(amount, available);
-        state.ConsumeInventory(itemId, moved);
-        machine.AddInput(itemId, moved);
-        state.Revision++;
-        return ActionOutcome.Success("deposit_machine");
+            player.ConsumeInventory(itemId, moved);
+            machine.AddInput(itemId, moved);
+            state.Revision++;
+            return ActionOutcome.Success("deposit_machine");
+        }
+
+        if (machineDef.Category == MachineCategory.Storage)
+        {
+            long remaining = (long)machineDef.StorageCapacity - machine.GetTotalOutputCount();
+            if (remaining <= 0)
+                return ActionOutcome.Fail("deposit_machine", ErrorStorageFull, "Storage container is full.");
+
+            int available = player.GetInventoryCount(itemId);
+            if (available <= 0)
+                return ActionOutcome.Fail("deposit_machine", ErrorInvalidAction, $"No '{itemId}' available in personal inventory.");
+
+            int moved = (int)Math.Min(amount, Math.Min((long)available, remaining));
+            player.ConsumeInventory(itemId, moved);
+            machine.AddOutput(itemId, moved);
+            state.Revision++;
+            return ActionOutcome.Success("deposit_machine");
+        }
+
+        return ActionOutcome.Fail("deposit_machine", ErrorInvalidAction, "Items can only be deposited into processor machines or storage containers.");
     }
 
     public static ActionOutcome CollectMachine(
@@ -438,7 +646,7 @@ public static class SimulationEngine
     {
         ArgumentNullException.ThrowIfNull(state);
 
-        if (!state.TryGetPlayer(playerId, out _))
+        if (!state.TryGetPlayer(playerId, out var player) || player is null)
             return ActionOutcome.Fail("collect_machine", ErrorInvalidAction, "Player not found.");
 
         if (amount.HasValue && amount.Value <= 0)
@@ -454,8 +662,11 @@ public static class SimulationEngine
                 return ActionOutcome.Fail("collect_machine", ErrorInvalidAction, $"No '{itemId}' in machine output buffer.");
 
             int collected = amount.HasValue ? Math.Min(amount.Value, available) : available;
+            if ((long)player.GetInventoryCount(itemId) + collected > int.MaxValue)
+                return ActionOutcome.Fail("collect_machine", ErrorInvalidAction, "Player inventory capacity exceeded.");
+
             machine.RemoveOutput(itemId, collected);
-            state.AddInventory(itemId, collected);
+            player.AddInventory(itemId, collected);
             state.Revision++;
             return ActionOutcome.Success("collect_machine");
         }
@@ -465,6 +676,20 @@ public static class SimulationEngine
 
         int remainingQuota = amount ?? int.MaxValue;
         var keys = machine.OutputBuffer.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray();
+
+        foreach (string key in keys)
+        {
+            if (remainingQuota <= 0) break;
+            int available = machine.GetOutputCount(key);
+            if (available <= 0) continue;
+
+            int planned = Math.Min(available, remainingQuota);
+            if ((long)player.GetInventoryCount(key) + planned > int.MaxValue)
+                return ActionOutcome.Fail("collect_machine", ErrorInvalidAction, "Player inventory capacity exceeded.");
+            remainingQuota -= planned;
+        }
+
+        remainingQuota = amount ?? int.MaxValue;
         bool anyCollected = false;
 
         foreach (string key in keys)
@@ -475,7 +700,7 @@ public static class SimulationEngine
 
             int collected = Math.Min(available, remainingQuota);
             machine.RemoveOutput(key, collected);
-            state.AddInventory(key, collected);
+            player.AddInventory(key, collected);
             remainingQuota -= collected;
             anyCollected = true;
         }
@@ -491,8 +716,14 @@ public static class SimulationEngine
     {
         ArgumentNullException.ThrowIfNull(state);
 
-        if (!state.TryGetPlayer(playerId, out _))
+        if (!state.TryGetPlayer(playerId, out var player) || player is null)
             return ActionOutcome.Fail("deliver_goal", ErrorInvalidAction, "Player not found.");
+
+        if (!state.HubPlaced)
+            return ActionOutcome.Fail("deliver_goal", ErrorHubNotPlaced, "Place the Expedition Hub on the map before delivering goal materials.");
+
+        if (!IsPlayerNearHub(state, player))
+            return ActionOutcome.Fail("deliver_goal", ErrorHubOutOfRange, "Move within 4.5 tiles of the Expedition Hub to deliver goal materials.");
 
         if (amount <= 0)
             return ActionOutcome.Fail("deliver_goal", ErrorInvalidAction, "Delivery amount must be positive.");
@@ -505,12 +736,12 @@ public static class SimulationEngine
         if (current >= required)
             return ActionOutcome.Fail("deliver_goal", ErrorInvalidAction, $"Goal requirement for '{itemId}' is already satisfied.");
 
-        int available = state.GetInventoryCount(itemId);
+        int available = player.GetInventoryCount(itemId);
         if (available <= 0)
-            return ActionOutcome.Fail("deliver_goal", ErrorInvalidAction, $"No '{itemId}' available in shared inventory.");
+            return ActionOutcome.Fail("deliver_goal", ErrorInvalidAction, $"No '{itemId}' available in personal inventory.");
 
         int delivered = Math.Min(amount, Math.Min(available, required - current));
-        state.ConsumeInventory(itemId, delivered);
+        player.ConsumeInventory(itemId, delivered);
         state.GoalProgress[itemId] = current + delivered;
 
         bool allComplete = true;
@@ -693,8 +924,15 @@ public static class SimulationEngine
 
             if (machine.ActiveCraftRemainingMs <= 0)
             {
-                if (machine.GetTotalOutputCount() < MaxMachineBufferPerOutput &&
-                    machine.HasAllInputs(recipe.Inputs))
+                int totalOutput = machine.GetTotalOutputCount();
+                int recipeOutputTotal = 0;
+                foreach (int outAmt in recipe.Outputs.Values)
+                {
+                    if (outAmt > 0) recipeOutputTotal += outAmt;
+                }
+                bool outputHasRoom = totalOutput == 0 || totalOutput + recipeOutputTotal <= MaxMachineBufferPerOutput;
+
+                if (outputHasRoom && machine.HasAllInputs(recipe.Inputs))
                 {
                     machine.ActiveCraftConsumedInputs.Clear();
                     foreach (var (inItemId, inAmount) in recipe.Inputs)
@@ -712,7 +950,7 @@ public static class SimulationEngine
                     machine.StalledReason = null;
                     stateChanged = true;
                 }
-                else if (machine.GetTotalOutputCount() >= MaxMachineBufferPerOutput)
+                else if (!outputHasRoom)
                 {
                     if (!string.Equals(machine.StalledReason, "OUTPUT_FULL", StringComparison.Ordinal))
                     {
@@ -728,14 +966,16 @@ public static class SimulationEngine
             }
         }
 
-        // Step 3: Output Push (Extractors & Processors) + Downstream-First Conveyor Relaxation
+        // Step 3: Output Push (Extractors, Processors, Storage) + Downstream-First Conveyor Relaxation
         var movedConveyors = new HashSet<(int X, int Y)>();
 
-        // Phase 3a: Output Push from Extractors & Processors along front face
+        // Phase 3a: Output Push from Extractors, Processors, & Storage along front face (Hub excluded)
         foreach (var machine in orderedMachines)
         {
             var machineDef = state.Registry.GetMachine(machine.MachineId);
-            if (machineDef.Category != MachineCategory.Extractor && machineDef.Category != MachineCategory.Processor)
+            if (machineDef.Category != MachineCategory.Extractor &&
+                machineDef.Category != MachineCategory.Processor &&
+                machineDef.Category != MachineCategory.Storage)
                 continue;
 
             if (machine.OutputBuffer.Count == 0)
@@ -872,8 +1112,19 @@ public static class SimulationEngine
     {
         if (state.World.IsHubPad(fx, fy))
         {
-            state.AddInventory(itemId, 1);
-            return true;
+            if (state.TryGetMachineAtTile(fx, fy, out var hubMachine) &&
+                hubMachine is not null &&
+                string.Equals(hubMachine.MachineId, "hub", StringComparison.Ordinal))
+            {
+                var hubDef = state.Registry.GetMachine("hub");
+                int hubCap = hubDef.StorageCapacity > 0 ? hubDef.StorageCapacity : MaxHubBuffer;
+                if (hubMachine.GetTotalOutputCount() < hubCap)
+                {
+                    hubMachine.AddOutput(itemId, 1);
+                    return true;
+                }
+            }
+            return false;
         }
 
         if (!state.TryGetMachineAtTile(fx, fy, out var target) || target is null)
@@ -888,6 +1139,16 @@ public static class SimulationEngine
                 target.AddOutput(itemId, 1);
                 target.ProgressMs = 0;
                 movedConveyors.Add((target.X, target.Y));
+                return true;
+            }
+            return false;
+        }
+
+        if (targetDef.Category == MachineCategory.Storage)
+        {
+            if (target.GetTotalOutputCount() < targetDef.StorageCapacity)
+            {
+                target.AddOutput(itemId, 1);
                 return true;
             }
             return false;

@@ -17,12 +17,15 @@ export const MAX_PLAYERS = 6;
 export const TICK_INTERVAL_MS = 100;
 
 export const INITIAL_HUB_REVEAL_RADIUS = 8;
+export const INITIAL_SPAWN_REVEAL_RADIUS = 8;
 export const VISION_RADIUS = 7;
 export const MAX_MOVE_STEP = 1.35;
 export const MAX_MINE_REACH = 3.2;
 export const WORKBENCH_RANGE = 4.5;
+export const HUB_INTERACT_RANGE = 4.5;
 export const MAX_MACHINE_BUFFER_PER_OUTPUT = 10;
 export const MAX_PROCESSOR_INPUT_PER_ITEM = 24;
+export const MAX_HUB_BUFFER = 200;
 
 export const ERROR_INVALID_ACTION = "INVALID_ACTION";
 export const ERROR_DRILL_TIER_TOO_LOW = "DRILL_TIER_TOO_LOW";
@@ -30,6 +33,10 @@ export const ERROR_MACHINE_TIER_TOO_LOW = "MACHINE_TIER_TOO_LOW";
 export const ERROR_COOLDOWN_ACTIVE = "COOLDOWN_ACTIVE";
 export const ERROR_WORKBENCH_OUT_OF_RANGE = "WORKBENCH_OUT_OF_RANGE";
 export const ERROR_LOCKED_TIER = "LOCKED_TIER";
+export const ERROR_STORAGE_FULL = "STORAGE_FULL";
+export const ERROR_HUB_ALREADY_PLACED = "HUB_ALREADY_PLACED";
+export const ERROR_HUB_NOT_PLACED = "HUB_NOT_PLACED";
+export const ERROR_HUB_OUT_OF_RANGE = "HUB_OUT_OF_RANGE";
 
 const SPLITMIX_GAMMA = 0x9E3779B97F4A7C15n;
 const SPLITMIX_MUL1 = 0xBF58476D1CE4E5B9n;
@@ -116,8 +123,33 @@ function inBounds(world, x, y) {
     return x >= 0 && x < world.width && y >= 0 && y < world.height;
 }
 
+export function generateRandomSeed() {
+    let s = 0;
+    const cryptoObj = typeof globalThis !== "undefined" ? globalThis.crypto : null;
+    if (cryptoObj && typeof cryptoObj.getRandomValues === "function") {
+        const buf = new Int32Array(1);
+        while (s === 0) {
+            cryptoObj.getRandomValues(buf);
+            s = buf[0] | 0;
+        }
+        return s;
+    }
+    while (s === 0) {
+        s = ((Math.random() * 0x7FFFFFFF) | 0) ^ ((Date.now() & 0xFFFF) << 15);
+    }
+    return s;
+}
+
 export function isOnHubPad(world, x, y) {
-    return Math.abs(x - world.hubX) <= 1 && Math.abs(y - world.hubY) <= 1;
+    if (!world || world.hubPlaced === false) {
+        return false;
+    }
+    if (world.hubX === null || world.hubX === undefined || world.hubY === null || world.hubY === undefined) {
+        return false;
+    }
+    const hx = world.hubX | 0;
+    const hy = world.hubY | 0;
+    return Math.abs(x - hx) <= 1 && Math.abs(y - hy) <= 1;
 }
 
 export function createBiomeParams(seed) {
@@ -418,21 +450,27 @@ function rollMinePurity(normDist, rng) {
     return { purity: "pure", purityMul: 2.0 };
 }
 
-function generateScarceMines(width, height, hubX, hubY, biomeParams, catalogIndex, rng, profile) {
+function generateScarceMines(width, height, spawnX, spawnY, biomeParams, catalogIndex, rng, profile) {
     const ores = catalogIndex.raw.ores || [];
     const mines = [];
     if (ores.length === 0) return mines;
 
     const occupied = new Set();
-    const maxDx = Math.max(hubX, width - 1 - hubX);
-    const maxDy = Math.max(hubY, height - 1 - hubY);
+    const centerX = Math.floor(width / 2);
+    const centerY = Math.floor(height / 2);
+    const maxDx = Math.max(centerX, width - 1 - centerX);
+    const maxDy = Math.max(centerY, height - 1 - centerY);
     const maxDist = Math.max(1.0, Math.hypot(maxDx, maxDy));
     let mineIdCounter = 0;
+
+    function isInSpawnPad(x, y) {
+        return Math.abs(x - spawnX) <= 1 && Math.abs(y - spawnY) <= 1;
+    }
 
     function addMine(x, y, oreId) {
         const key = y * width + x;
         occupied.add(key);
-        const normDist = Math.hypot(x - hubX, y - hubY) / maxDist;
+        const normDist = Math.hypot(x - centerX, y - centerY) / maxDist;
         const { purity, purityMul } = rollMinePurity(normDist, rng);
         mines.push({
             id: "mine_" + (mineIdCounter++),
@@ -445,10 +483,10 @@ function generateScarceMines(width, height, hubX, hubY, biomeParams, catalogInde
         });
     }
 
-    // Step 1: Guarantee at least 1 iron_ore, 1 copper_ore, and 1 limestone within radius 10..36 of Hub
+    // Step 1: Guarantee at least 1 iron_ore, 1 copper_ore, and 1 limestone within radius 8..34 of spawn (clamped for tiny maps)
     const starterOres = ["iron_ore", "copper_ore", "limestone"];
-    const maxStarterRadius = Math.min(36, Math.max(6, Math.floor(Math.min(width, height) / 2) - 1));
-    const minStarterRadius = Math.min(10, Math.max(4, Math.floor(maxStarterRadius * 0.4)));
+    const maxStarterRadius = Math.min(34, Math.max(6, Math.floor(Math.min(width, height) / 2) - 1));
+    const minStarterRadius = Math.min(8, Math.max(3, Math.floor(maxStarterRadius * 0.4)));
     const starterSpacing = Math.max(3, Math.min(profile.minSpacing, Math.floor(maxStarterRadius * 0.45)));
 
     for (const oreId of starterOres) {
@@ -457,9 +495,9 @@ function generateScarceMines(width, height, hubX, hubY, biomeParams, catalogInde
         for (let attempt = 0; attempt < 500; attempt++) {
             const angle = rng.nextDouble() * 2 * Math.PI;
             const r = minStarterRadius + rng.nextDouble() * (maxStarterRadius - minStarterRadius);
-            const x = clamp(Math.round(hubX + Math.cos(angle) * r), 0, width - 1);
-            const y = clamp(Math.round(hubY + Math.sin(angle) * r), 0, height - 1);
-            if (Math.abs(x - hubX) <= 2 && Math.abs(y - hubY) <= 2) continue;
+            const x = clamp(Math.round(spawnX + Math.cos(angle) * r), 0, width - 1);
+            const y = clamp(Math.round(spawnY + Math.sin(angle) * r), 0, height - 1);
+            if (isInSpawnPad(x, y)) continue;
             if (occupied.has(y * width + x)) continue;
             const spacing = attempt < 350 ? starterSpacing : 2;
             if (isTooCloseToMines(x, y, mines, spacing)) continue;
@@ -468,13 +506,22 @@ function generateScarceMines(width, height, hubX, hubY, biomeParams, catalogInde
             break;
         }
         if (!placed) {
-            // Deterministic fallback outside 5x5 hub pad
-            for (let radius = 3; radius < Math.max(width, height) && !placed; radius++) {
-                const x = clamp(hubX + radius, 0, width - 1);
-                const y = clamp(hubY, 0, height - 1);
-                if ((Math.abs(x - hubX) > 2 || Math.abs(y - hubY) > 2) && !occupied.has(y * width + x)) {
-                    addMine(x, y, oreId);
-                    placed = true;
+            // Deterministic fallback outside 3x3 spawn pad
+            for (let radius = 2; radius < Math.max(width, height) && !placed; radius++) {
+                const candidates = [
+                    [spawnX + radius, spawnY],
+                    [spawnX - radius, spawnY],
+                    [spawnX, spawnY + radius],
+                    [spawnX, spawnY - radius]
+                ];
+                for (const [cx, cy] of candidates) {
+                    const x = clamp(cx, 0, width - 1);
+                    const y = clamp(cy, 0, height - 1);
+                    if (!isInSpawnPad(x, y) && !occupied.has(y * width + x)) {
+                        addMine(x, y, oreId);
+                        placed = true;
+                        break;
+                    }
                 }
             }
         }
@@ -499,7 +546,7 @@ function generateScarceMines(width, height, hubX, hubY, biomeParams, catalogInde
         for (let attempt = 0; attempt < 500; attempt++) {
             const x = rng.nextInt(0, width);
             const y = rng.nextInt(0, height);
-            if (Math.abs(x - hubX) <= 2 && Math.abs(y - hubY) <= 2) continue;
+            if (isInSpawnPad(x, y)) continue;
             if (occupied.has(y * width + x)) continue;
 
             if (attempt < 300) {
@@ -537,7 +584,7 @@ function generateScarceMines(width, height, hubX, hubY, biomeParams, catalogInde
         for (let attempt = 0; attempt < 500; attempt++) {
             const x = rng.nextInt(0, width);
             const y = rng.nextInt(0, height);
-            if (Math.abs(x - hubX) <= 2 && Math.abs(y - hubY) <= 2) continue;
+            if (isInSpawnPad(x, y)) continue;
             if (occupied.has(y * width + x)) continue;
 
             if (attempt < 280) {
@@ -561,7 +608,16 @@ export function generateWorld(seed, catalogIndex = buildCatalogIndex(), width = 
     if (width < 24) throw new RangeError("Width must be at least 24.");
     if (height < 24) throw new RangeError("Height must be at least 24.");
 
-    const intSeed = seed | 0;
+    let intSeed;
+    if (seed === null || seed === undefined) {
+        intSeed = generateRandomSeed();
+    } else if (typeof seed === "number") {
+        intSeed = Number.isFinite(seed) ? (seed | 0) : generateRandomSeed();
+    } else {
+        const parsed = Number(seed);
+        intSeed = Number.isFinite(parsed) && String(seed).trim().length > 0 ? (parsed | 0) : generateRandomSeed();
+    }
+
     const rng = new DeterministicRng(intSeed);
     const p1 = rng.nextDouble() * 2 * Math.PI;
     const p2 = rng.nextDouble() * 2 * Math.PI;
@@ -570,10 +626,12 @@ export function generateWorld(seed, catalogIndex = buildCatalogIndex(), width = 
     const freq2 = 7.0 + rng.nextDouble() * 4.0;
     const biomeParams = { p1, p2, p3, freq1, freq2, biomeCount: 4 };
 
-    const hubX = Math.floor(width / 2);
-    const hubY = Math.floor(height / 2);
+    const margin = Math.min(12, Math.max(4, Math.floor(Math.min(width, height) / 6)));
+    const spawnX = rng.nextInt(margin, width - margin);
+    const spawnY = rng.nextInt(margin, height - margin);
+
     const profile = resolveMapSizeProfile(width, height);
-    const mines = generateScarceMines(width, height, hubX, hubY, biomeParams, catalogIndex, rng, profile);
+    const mines = generateScarceMines(width, height, spawnX, spawnY, biomeParams, catalogIndex, rng, profile);
 
     const totalTiles = width * height;
     const exploredBitset = new Uint8Array(Math.ceil(totalTiles / 8));
@@ -586,8 +644,10 @@ export function generateWorld(seed, catalogIndex = buildCatalogIndex(), width = 
         width,
         height,
         mapSizeId: profile.mapSizeId,
-        hubX,
-        hubY,
+        spawnX,
+        spawnY,
+        hubX: null,
+        hubY: null,
         seed: intSeed,
         biomeParams,
         exploredBitset,
@@ -597,22 +657,13 @@ export function generateWorld(seed, catalogIndex = buildCatalogIndex(), width = 
         minesByTile
     };
 
-    revealAround(world, hubX, hubY, INITIAL_HUB_REVEAL_RADIUS);
+    revealAround(world, spawnX, spawnY, INITIAL_SPAWN_REVEAL_RADIUS);
     return world;
 }
 
 export function createGameState(seed, catalogIndex = buildCatalogIndex(), width = 200, height = 200) {
     const world = generateWorld(seed, catalogIndex, width, height);
     const raw = catalogIndex.raw || DEFAULT_CATALOG;
-
-    const sharedInventory = {};
-    if (raw.starterInventory) {
-        for (const [itemId, amount] of Object.entries(raw.starterInventory)) {
-            if (amount > 0) {
-                sharedInventory[itemId] = amount;
-            }
-        }
-    }
 
     const milestones = Array.isArray(raw.milestones) && raw.milestones.length > 0
         ? raw.milestones
@@ -639,12 +690,29 @@ export function createGameState(seed, catalogIndex = buildCatalogIndex(), width 
         goalRequired,
         goalProgress,
         goalCompleted: false,
-        sharedInventory,
+        hubPlaced: false,
         machines: new Map(),
         occupiedMap: new Map(),
         players: new Map(),
-        savedPlayerPositions: new Map()
+        savedPlayerStates: new Map()
     };
+}
+
+function clonePositiveIntMap(obj) {
+    const out = {};
+    if (!obj || typeof obj !== "object") return out;
+    for (const [k, v] of Object.entries(obj)) {
+        const n = Math.trunc(Number(v));
+        if (Number.isFinite(n) && n > 0) {
+            out[k] = n;
+        }
+    }
+    return out;
+}
+
+function createStarterInventory(catalogIndex) {
+    const raw = (catalogIndex && catalogIndex.raw) || DEFAULT_CATALOG;
+    return clonePositiveIntMap(raw.starterInventory || DEFAULT_CATALOG.starterInventory);
 }
 
 export function sanitizePlayerName(rawName, seat = 0) {
@@ -672,21 +740,57 @@ export function addOrReconnectPlayer(state, playerId, name, seat, connected = tr
             existing.name = cleanName;
         }
         existing.connected = Boolean(connected);
+        if (!existing.inventory || typeof existing.inventory !== "object") {
+            existing.inventory = createStarterInventory(state.catalog);
+        }
+        if (existing.scannerOreId === undefined) {
+            existing.scannerOreId = null;
+        }
         revealAround(state.world, Math.floor(existing.x), Math.floor(existing.y), VISION_RADIUS);
         state.revision++;
         return existing;
     }
 
-    let spawnX = state.world.hubX + 0.5;
-    let spawnY = state.world.hubY + 0.5;
+    const defaultSpawnX = Number.isFinite(state.world.spawnX)
+        ? state.world.spawnX + 0.5
+        : Math.floor(state.world.width / 2) + 0.5;
+    const defaultSpawnY = Number.isFinite(state.world.spawnY)
+        ? state.world.spawnY + 0.5
+        : Math.floor(state.world.height / 2) + 0.5;
 
-    const savedById = state.savedPlayerPositions.get(playerId);
-    const savedByName = state.savedPlayerPositions.get("name:" + cleanName.toLowerCase());
-    const saved = savedById || savedByName;
+    let spawnX = defaultSpawnX;
+    let spawnY = defaultSpawnY;
+
+    const savedMap = state.savedPlayerStates;
+    const savedById = savedMap ? savedMap.get(playerId) : null;
+    const savedByName = savedMap ? savedMap.get("name:" + cleanName.toLowerCase()) : null;
+    let saved = savedById || savedByName || null;
+    let matchedByFallback = false;
+
+    if (!saved && seat === 0 && savedMap && savedMap.has("__singleplayer_fallback__")) {
+        saved = savedMap.get("__singleplayer_fallback__") || null;
+        matchedByFallback = Boolean(saved);
+    }
+
+    if (saved) {
+        consumeSavedPlayerState(state, saved, matchedByFallback);
+    } else if (seat === 0 && savedMap && savedMap.has("__singleplayer_fallback__")) {
+        savedMap.delete("__singleplayer_fallback__");
+    }
+
     if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
         spawnX = clamp(saved.x, 0.5, state.world.width - 0.5);
         spawnY = clamp(saved.y, 0.5, state.world.height - 0.5);
     }
+
+    const inventory = saved && saved.inventory
+        ? clonePositiveIntMap(saved.inventory)
+        : createStarterInventory(state.catalog);
+
+    const scannerOreId = saved && typeof saved.scannerOreId === "string" &&
+        state.catalog && state.catalog.oresById && state.catalog.oresById.has(saved.scannerOreId)
+        ? saved.scannerOreId
+        : null;
 
     const player = {
         seat,
@@ -695,6 +799,8 @@ export function addOrReconnectPlayer(state, playerId, name, seat, connected = tr
         connected: Boolean(connected),
         x: spawnX,
         y: spawnY,
+        inventory,
+        scannerOreId,
         lastMineMs: null
     };
 
@@ -712,6 +818,37 @@ export function setPlayerConnected(state, playerId, connected) {
     return true;
 }
 
+function consumeSavedPlayerState(state, saved, matchedByFallback = false) {
+    const savedMap = state && state.savedPlayerStates;
+    if (!savedMap || !saved) return;
+
+    if (matchedByFallback) {
+        savedMap.clear();
+        return;
+    }
+
+    if (typeof saved.playerId === "string" && saved.playerId.length > 0) {
+        savedMap.delete(saved.playerId);
+    }
+    if (typeof saved.name === "string" && saved.name.trim().length > 0) {
+        const nameKey = "name:" + saved.name.trim().toLowerCase();
+        if (savedMap.get(nameKey) === saved) {
+            savedMap.delete(nameKey);
+        }
+    }
+    if (savedMap.has("__singleplayer_fallback__")) {
+        const fb = savedMap.get("__singleplayer_fallback__");
+        if (fb === saved || (fb && fb.name === saved.name)) {
+            savedMap.delete("__singleplayer_fallback__");
+        }
+    }
+    for (const [key, val] of Array.from(savedMap.entries())) {
+        if (val === saved) {
+            savedMap.delete(key);
+        }
+    }
+}
+
 export function removePlayer(state, playerId) {
     if (typeof playerId !== "string" || playerId.trim().length === 0) {
         return false;
@@ -719,9 +856,20 @@ export function removePlayer(state, playerId) {
     const player = state.players.get(playerId);
     if (!player) return false;
 
-    const posRecord = { x: player.x, y: player.y, name: player.name };
-    state.savedPlayerPositions.set(playerId, posRecord);
-    state.savedPlayerPositions.set("name:" + player.name.toLowerCase(), posRecord);
+    const savedRecord = {
+        playerId: player.playerId,
+        x: player.x,
+        y: player.y,
+        name: player.name,
+        seat: player.seat,
+        inventory: clonePositiveIntMap(player.inventory),
+        scannerOreId: typeof player.scannerOreId === "string" ? player.scannerOreId : null
+    };
+    if (!state.savedPlayerStates) {
+        state.savedPlayerStates = new Map();
+    }
+    state.savedPlayerStates.set(playerId, savedRecord);
+    state.savedPlayerStates.set("name:" + player.name.toLowerCase(), savedRecord);
 
     state.players.delete(playerId);
     state.revision++;
@@ -730,44 +878,47 @@ export function removePlayer(state, playerId) {
 
 // --- Inventory & Machine buffer helpers ---
 
-function getInventoryCount(state, itemId) {
-    return state.sharedInventory[itemId] || 0;
+function getInventoryCount(player, itemId) {
+    return (player && player.inventory && player.inventory[itemId]) || 0;
 }
 
-function addInventory(state, itemId, amount) {
-    if (amount <= 0) return;
-    state.sharedInventory[itemId] = getInventoryCount(state, itemId) + amount;
+function addInventory(player, itemId, amount) {
+    if (!player || amount <= 0) return;
+    if (!player.inventory || typeof player.inventory !== "object") {
+        player.inventory = {};
+    }
+    player.inventory[itemId] = getInventoryCount(player, itemId) + amount;
 }
 
-function consumeInventory(state, itemId, amount) {
+function consumeInventory(player, itemId, amount) {
     if (amount <= 0) return true;
-    const current = getInventoryCount(state, itemId);
+    const current = getInventoryCount(player, itemId);
     if (current < amount) return false;
     const remaining = current - amount;
     if (remaining === 0) {
-        delete state.sharedInventory[itemId];
+        delete player.inventory[itemId];
     } else {
-        state.sharedInventory[itemId] = remaining;
+        player.inventory[itemId] = remaining;
     }
     return true;
 }
 
-function hasItems(state, required) {
+function hasItems(player, required) {
     if (!required) return true;
     for (const [itemId, amount] of Object.entries(required)) {
-        if (amount > 0 && getInventoryCount(state, itemId) < amount) {
+        if (amount > 0 && getInventoryCount(player, itemId) < amount) {
             return false;
         }
     }
     return true;
 }
 
-function tryConsumeItems(state, cost) {
-    if (!hasItems(state, cost)) return false;
+function tryConsumeItems(player, cost) {
+    if (!hasItems(player, cost)) return false;
     if (!cost) return true;
     for (const [itemId, amount] of Object.entries(cost)) {
         if (amount > 0) {
-            consumeInventory(state, itemId, amount);
+            consumeInventory(player, itemId, amount);
         }
     }
     return true;
@@ -896,9 +1047,12 @@ function isMachineUnlocked(state, machineDef) {
 }
 
 export function isPlayerNearWorkbench(state, player) {
-    if (!player) return false;
-    for (const machine of state.machines.values()) {
-        if (machine.machineId === "workbench") {
+    if (!state || !player) return false;
+    const machines = state.machines instanceof Map
+        ? state.machines.values()
+        : (Array.isArray(state.machines) ? state.machines : []);
+    for (const machine of machines) {
+        if (machine && (machine.machineId === "workbench" || machine.machineId === "hub")) {
             const cx = machine.x + (machine.w || 1) * 0.5;
             const cy = machine.y + (machine.h || 1) * 0.5;
             const dist = Math.hypot(player.x - cx, player.y - cy);
@@ -908,6 +1062,106 @@ export function isPlayerNearWorkbench(state, player) {
         }
     }
     return false;
+}
+
+export function isPlayerNearHub(state, player) {
+    if (!state || !state.hubPlaced || !player) return false;
+    const world = state.world || state;
+    if (world.hubX === null || world.hubX === undefined || world.hubY === null || world.hubY === undefined) {
+        return false;
+    }
+    const cx = world.hubX + 0.5;
+    const cy = world.hubY + 0.5;
+    return Math.hypot(player.x - cx, player.y - cy) <= HUB_INTERACT_RANGE + 1e-9;
+}
+
+export function scanNearestResource(state, playerOrPos, oreId) {
+    const cleanOreId = typeof oreId === "string" && oreId.trim().length > 0 ? oreId.trim() : null;
+    const emptyResult = {
+        found: false,
+        oreId: cleanOreId,
+        targetX: null,
+        targetY: null,
+        purity: null,
+        purityMul: 0,
+        dx: 0,
+        dy: 0,
+        distance: 0,
+        angleRad: 0,
+        bearingDeg: 0,
+        cardinal: "N"
+    };
+    if (!state || !cleanOreId || !playerOrPos) {
+        return emptyResult;
+    }
+    const px = Array.isArray(playerOrPos) ? Number(playerOrPos[0]) : Number(playerOrPos.x);
+    const py = Array.isArray(playerOrPos) ? Number(playerOrPos[1]) : Number(playerOrPos.y);
+    if (!Number.isFinite(px) || !Number.isFinite(py)) {
+        return emptyResult;
+    }
+    const mines = state.world && Array.isArray(state.world.mines)
+        ? state.world.mines
+        : (Array.isArray(state.mines) ? state.mines : []);
+
+    let best = null;
+    let bestDistSq = Infinity;
+    for (let i = 0; i < mines.length; i++) {
+        const m = mines[i];
+        if (!m || m.oreId !== cleanOreId) continue;
+        const dx = (m.x + 0.5) - px;
+        const dy = (m.y + 0.5) - py;
+        const distSq = dx * dx + dy * dy;
+        if (
+            distSq < bestDistSq - 1e-9 ||
+            (Math.abs(distSq - bestDistSq) <= 1e-9 && best && (m.y < best.y || (m.y === best.y && m.x < best.x)))
+        ) {
+            best = m;
+            bestDistSq = distSq;
+        }
+    }
+    if (!best) {
+        return emptyResult;
+    }
+
+    const dx = (best.x + 0.5) - px;
+    const dy = (best.y + 0.5) - py;
+    if (dx === 0 && dy === 0) {
+        return {
+            found: true,
+            oreId: cleanOreId,
+            targetX: best.x,
+            targetY: best.y,
+            purity: best.purity || "normal",
+            purityMul: Number.isFinite(Number(best.purityMul)) ? Number(best.purityMul) : 1.0,
+            dx: 0,
+            dy: 0,
+            distance: 0,
+            angleRad: 0,
+            bearingDeg: 0,
+            cardinal: "N"
+        };
+    }
+
+    const distance = Math.hypot(dx, dy);
+    const angleRad = Math.atan2(dy, dx);
+    const bearingDeg = ((Math.atan2(dx, -dy) * 180 / Math.PI) + 360) % 360;
+    const cardinals = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+    const cardinal = cardinals[Math.round(bearingDeg / 45) % 8];
+
+    return {
+        found: true,
+        oreId: cleanOreId,
+        targetX: best.x,
+        targetY: best.y,
+        purity: best.purity || "normal",
+        purityMul: Number.isFinite(Number(best.purityMul)) ? Number(best.purityMul) : 1.0,
+        dx,
+        dy,
+        distance,
+        angleRad,
+        bearingDeg,
+        cardinal
+    };
 }
 
 function getMachineFrontTiles(machine) {
@@ -951,6 +1205,12 @@ function outcomeOk(kind, stateChanged = true) {
 
 function outcomeFail(kind, errorCode, message) {
     return { ok: false, kind, errorCode, message, stateChanged: false };
+}
+
+function resolveActionCoords(action) {
+    const rawX = action.x !== undefined && action.x !== null ? action.x : action.tileX;
+    const rawY = action.y !== undefined && action.y !== null ? action.y : action.tileY;
+    return [rawX | 0, rawY | 0];
 }
 
 export function applyAction(state, playerId, action, nowMs = Date.now()) {
@@ -1010,8 +1270,7 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
         const player = state.players.get(playerId);
         if (!player) return outcomeFail(kind, ERROR_INVALID_ACTION, "Player not found.");
 
-        const x = action.x | 0;
-        const y = action.y | 0;
+        const [x, y] = resolveActionCoords(action);
         const mine = getMineAt(state.world, x, y);
         if (!mine) return outcomeFail(kind, ERROR_INVALID_ACTION, "No ore mine at target tile.");
 
@@ -1042,21 +1301,21 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
 
         const extracted = Math.max(1, Math.round(drillDef.extractYield * (mine.purityMul || 1.0)));
         player.lastMineMs = nowMs;
-        addInventory(state, mine.oreId, extracted);
+        addInventory(player, mine.oreId, extracted);
         state.revision++;
         return outcomeOk(kind, true);
     }
 
-    if (kind === "place_machine") {
-        if (!state.players.has(playerId)) {
+    if (kind === "place_machine" || kind === "place_hub") {
+        const player = state.players.get(playerId);
+        if (!player) {
             return outcomeFail(kind, ERROR_INVALID_ACTION, "Player not found.");
         }
 
-        const machineId = action.machineId;
-        const x = action.x | 0;
-        const y = action.y | 0;
-        const dir = action.dir | 0;
-        const recipeId = action.recipeId;
+        const machineId = kind === "place_hub" ? "hub" : action.machineId;
+        const [x, y] = resolveActionCoords(action);
+        const dir = action.dir !== undefined && action.dir !== null ? (action.dir | 0) : 0;
+        const recipeId = kind === "place_hub" ? null : action.recipeId;
 
         if (typeof machineId !== "string" || machineId.trim().length === 0) {
             return outcomeFail(kind, ERROR_INVALID_ACTION, "Unknown machine ''.");
@@ -1064,6 +1323,10 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
         const machineDef = state.catalog.machinesById.get(machineId);
         if (!machineDef) {
             return outcomeFail(kind, ERROR_INVALID_ACTION, "Unknown machine '" + machineId + "'.");
+        }
+
+        if (machineId === "hub" && state.hubPlaced) {
+            return outcomeFail(kind, ERROR_HUB_ALREADY_PLACED, "Expedition Hub has already been placed.");
         }
 
         if (!isMachineUnlocked(state, machineDef)) {
@@ -1084,7 +1347,7 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
                 if (!inBounds(state.world, tx, ty)) {
                     return outcomeFail(kind, ERROR_INVALID_ACTION, "Target footprint is out of bounds.");
                 }
-                if (isOnHubPad(state.world, tx, ty)) {
+                if (machineId !== "hub" && isOnHubPad(state.world, tx, ty)) {
                     return outcomeFail(kind, ERROR_INVALID_ACTION, "Cannot place a machine on the 3x3 Hub pad.");
                 }
             }
@@ -1100,13 +1363,13 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
                 (machineDef.category === "Transport" || machineDef.category === "Extractor") &&
                 existingAtAnchor.machineId !== machineId
             ) {
-                if (!hasItems(state, machineDef.buildCost)) {
-                    return outcomeFail(kind, ERROR_INVALID_ACTION, "Insufficient resources in shared inventory.");
+                if (!hasItems(player, machineDef.buildCost)) {
+                    return outcomeFail(kind, ERROR_INVALID_ACTION, "Insufficient resources in personal inventory.");
                 }
-                tryConsumeItems(state, machineDef.buildCost);
+                tryConsumeItems(player, machineDef.buildCost);
                 if (existingDef.buildCost) {
                     for (const [itemId, amount] of Object.entries(existingDef.buildCost)) {
-                        addInventory(state, itemId, amount);
+                        addInventory(player, itemId, amount);
                     }
                 }
                 existingAtAnchor.machineId = machineId;
@@ -1176,11 +1439,11 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
             }
         }
 
-        if (!hasItems(state, machineDef.buildCost)) {
-            return outcomeFail(kind, ERROR_INVALID_ACTION, "Insufficient resources in shared inventory.");
+        if (!hasItems(player, machineDef.buildCost)) {
+            return outcomeFail(kind, ERROR_INVALID_ACTION, "Insufficient resources in personal inventory.");
         }
 
-        tryConsumeItems(state, machineDef.buildCost);
+        tryConsumeItems(player, machineDef.buildCost);
 
         let stalledReason = null;
         if (machineDef.category === "Extractor" && mine) {
@@ -1210,20 +1473,30 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
         });
         setOccupiedTiles(state, key, x, y, w, h);
 
+        if (machineId === "hub") {
+            state.hubPlaced = true;
+            state.world.hubX = x + 1;
+            state.world.hubY = y + 1;
+            revealAround(state.world, x + 1, y + 1, INITIAL_HUB_REVEAL_RADIUS);
+        }
+
         state.revision++;
         return outcomeOk(kind, true);
     }
 
     if (kind === "remove_machine" || kind === "dismantle_machine") {
-        if (!state.players.has(playerId)) {
+        const player = state.players.get(playerId);
+        if (!player) {
             return outcomeFail(kind, ERROR_INVALID_ACTION, "Player not found.");
         }
 
-        const x = action.x | 0;
-        const y = action.y | 0;
+        const [x, y] = resolveActionCoords(action);
         const machine = getMachineAtTile(state, x, y);
         if (!machine) {
             return outcomeFail(kind, ERROR_INVALID_ACTION, "No machine at target tile.");
+        }
+        if (machine.machineId === "hub") {
+            return outcomeFail(kind, ERROR_INVALID_ACTION, "Cannot dismantle the Expedition Hub.");
         }
 
         const anchorKey = tileKey(machine.x, machine.y);
@@ -1233,19 +1506,19 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
         const machineDef = state.catalog.machinesById.get(machine.machineId);
         if (machineDef && machineDef.buildCost) {
             for (const [itemId, amount] of Object.entries(machineDef.buildCost)) {
-                addInventory(state, itemId, amount);
+                addInventory(player, itemId, amount);
             }
         }
 
         for (const [itemId, amount] of Object.entries(machine.inputBuffer)) {
-            addInventory(state, itemId, amount);
+            addInventory(player, itemId, amount);
         }
         for (const [itemId, amount] of Object.entries(machine.outputBuffer)) {
-            addInventory(state, itemId, amount);
+            addInventory(player, itemId, amount);
         }
         if (machine.activeCraftRemainingMs > 0 && machine.activeCraftConsumedInputs) {
             for (const [itemId, amount] of Object.entries(machine.activeCraftConsumedInputs)) {
-                addInventory(state, itemId, amount);
+                addInventory(player, itemId, amount);
             }
         }
 
@@ -1254,12 +1527,12 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
     }
 
     if (kind === "set_recipe") {
-        if (!state.players.has(playerId)) {
+        const player = state.players.get(playerId);
+        if (!player) {
             return outcomeFail(kind, ERROR_INVALID_ACTION, "Player not found.");
         }
 
-        const x = action.x | 0;
-        const y = action.y | 0;
+        const [x, y] = resolveActionCoords(action);
         const recipeId = action.recipeId;
         const machine = getMachineAtTile(state, x, y);
         if (!machine) {
@@ -1299,11 +1572,11 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
 
         if (machine.activeCraftRemainingMs > 0 && machine.activeCraftConsumedInputs) {
             for (const [itemId, amount] of Object.entries(machine.activeCraftConsumedInputs)) {
-                addInventory(state, itemId, amount);
+                addInventory(player, itemId, amount);
             }
         }
         for (const [itemId, amount] of Object.entries(machine.inputBuffer)) {
-            addInventory(state, itemId, amount);
+            addInventory(player, itemId, amount);
         }
 
         machine.activeCraftRemainingMs = 0;
@@ -1318,13 +1591,13 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
         return outcomeOk(kind, true);
     }
 
-    if (kind === "deposit_machine") {
-        if (!state.players.has(playerId)) {
+    if (kind === "deposit_machine" || kind === "deposit_storage") {
+        const player = state.players.get(playerId);
+        if (!player) {
             return outcomeFail(kind, ERROR_INVALID_ACTION, "Player not found.");
         }
 
-        const x = action.x | 0;
-        const y = action.y | 0;
+        const [x, y] = resolveActionCoords(action);
         const itemId = action.itemId;
         const amount = action.amount | 0;
 
@@ -1341,29 +1614,42 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
         }
 
         const machineDef = state.catalog.machinesById.get(machine.machineId);
-        if (!machineDef || machineDef.category !== "Processor") {
-            return outcomeFail(kind, ERROR_INVALID_ACTION, "Items can only be deposited into processor machines.");
+        if (!machineDef || (machineDef.category !== "Processor" && machineDef.category !== "Storage")) {
+            return outcomeFail(kind, ERROR_INVALID_ACTION, "Items can only be deposited into processor or storage machines.");
         }
 
-        const available = getInventoryCount(state, itemId);
+        const available = getInventoryCount(player, itemId);
         if (available <= 0) {
-            return outcomeFail(kind, ERROR_INVALID_ACTION, "No '" + itemId + "' available in shared inventory.");
+            return outcomeFail(kind, ERROR_INVALID_ACTION, "No '" + itemId + "' available in personal inventory.");
+        }
+
+        if (machineDef.category === "Storage") {
+            const capacity = machineDef.storageCapacity || 0;
+            const remaining = capacity - getTotalOutputCount(machine);
+            if (remaining <= 0) {
+                return outcomeFail(kind, ERROR_STORAGE_FULL, "Storage container is full.");
+            }
+            const moved = Math.min(amount, available, remaining);
+            consumeInventory(player, itemId, moved);
+            addOutput(machine, itemId, moved);
+            state.revision++;
+            return outcomeOk(kind, true);
         }
 
         const moved = Math.min(amount, available);
-        consumeInventory(state, itemId, moved);
+        consumeInventory(player, itemId, moved);
         addInput(machine, itemId, moved);
         state.revision++;
         return outcomeOk(kind, true);
     }
 
-    if (kind === "collect_machine") {
-        if (!state.players.has(playerId)) {
+    if (kind === "collect_machine" || kind === "withdraw_storage") {
+        const player = state.players.get(playerId);
+        if (!player) {
             return outcomeFail(kind, ERROR_INVALID_ACTION, "Player not found.");
         }
 
-        const x = action.x | 0;
-        const y = action.y | 0;
+        const [x, y] = resolveActionCoords(action);
         const itemId = action.itemId;
         const hasAmount = action.amount !== undefined && action.amount !== null;
         const amount = hasAmount ? (action.amount | 0) : null;
@@ -1384,7 +1670,7 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
             }
             const collected = hasAmount ? Math.min(amount, available) : available;
             removeOutput(machine, itemId, collected);
-            addInventory(state, itemId, collected);
+            addInventory(player, itemId, collected);
             state.revision++;
             return outcomeOk(kind, true);
         }
@@ -1404,7 +1690,7 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
 
             const collected = Math.min(available, remainingQuota);
             removeOutput(machine, key, collected);
-            addInventory(state, key, collected);
+            addInventory(player, key, collected);
             remainingQuota -= collected;
             anyCollected = true;
         }
@@ -1446,7 +1732,7 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
             return outcomeFail(
                 kind,
                 ERROR_WORKBENCH_OUT_OF_RANGE,
-                "Move within " + WORKBENCH_RANGE + " tiles of a placed Workbench to craft '" + recipe.name + "'."
+                "Move within " + WORKBENCH_RANGE + " tiles of a placed Workbench or Expedition Hub to craft '" + recipe.name + "'."
             );
         }
 
@@ -1454,13 +1740,13 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
         for (const [inItem, inAmt] of Object.entries(recipe.inputs || {})) {
             scaledInputs[inItem] = inAmt * amount;
         }
-        if (!hasItems(state, scaledInputs)) {
-            return outcomeFail(kind, ERROR_INVALID_ACTION, "Insufficient resources in shared inventory.");
+        if (!hasItems(player, scaledInputs)) {
+            return outcomeFail(kind, ERROR_INVALID_ACTION, "Insufficient resources in personal inventory.");
         }
 
-        tryConsumeItems(state, scaledInputs);
+        tryConsumeItems(player, scaledInputs);
         for (const [outItem, outAmt] of Object.entries(recipe.outputs || {})) {
-            addInventory(state, outItem, outAmt * amount);
+            addInventory(player, outItem, outAmt * amount);
         }
 
         state.revision++;
@@ -1468,7 +1754,8 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
     }
 
     if (kind === "upgrade_drill") {
-        if (!state.players.has(playerId)) {
+        const player = state.players.get(playerId);
+        if (!player) {
             return outcomeFail(kind, ERROR_INVALID_ACTION, "Player not found.");
         }
 
@@ -1483,18 +1770,19 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
             return outcomeFail(kind, ERROR_INVALID_ACTION, "Drill is already at maximum tier.");
         }
 
-        if (!hasItems(state, nextTier.cost)) {
+        if (!hasItems(player, nextTier.cost)) {
             return outcomeFail(kind, ERROR_INVALID_ACTION, "Insufficient resources for drill upgrade.");
         }
 
-        tryConsumeItems(state, nextTier.cost);
+        tryConsumeItems(player, nextTier.cost);
         state.drillTier = nextTier.tier;
         state.revision++;
         return outcomeOk(kind, true);
     }
 
     if (kind === "upgrade_machine_tier") {
-        if (!state.players.has(playerId)) {
+        const player = state.players.get(playerId);
+        if (!player) {
             return outcomeFail(kind, ERROR_INVALID_ACTION, "Player not found.");
         }
 
@@ -1508,11 +1796,11 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
             return outcomeFail(kind, ERROR_INVALID_ACTION, "Machine tier is already at maximum.");
         }
 
-        if (!hasItems(state, nextTier.cost)) {
+        if (!hasItems(player, nextTier.cost)) {
             return outcomeFail(kind, ERROR_INVALID_ACTION, "Insufficient resources for machine tier upgrade.");
         }
 
-        tryConsumeItems(state, nextTier.cost);
+        tryConsumeItems(player, nextTier.cost);
         state.machineTier = nextTier.tier;
         state.currentTier = Math.min(MAX_TIER, Math.max(state.currentTier || 1, nextTier.tier));
         state.drillTier = Math.min(MAX_TIER, Math.max(state.drillTier || 1, nextTier.tier));
@@ -1521,8 +1809,24 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
     }
 
     if (kind === "deliver_goal") {
-        if (!state.players.has(playerId)) {
+        const player = state.players.get(playerId);
+        if (!player) {
             return outcomeFail(kind, ERROR_INVALID_ACTION, "Player not found.");
+        }
+
+        if (!state.hubPlaced) {
+            return outcomeFail(
+                kind,
+                ERROR_HUB_NOT_PLACED,
+                "Place the Expedition Hub on the map before delivering goal materials."
+            );
+        }
+        if (!isPlayerNearHub(state, player)) {
+            return outcomeFail(
+                kind,
+                ERROR_HUB_OUT_OF_RANGE,
+                "Move within " + HUB_INTERACT_RANGE + " tiles of the Expedition Hub to deliver goal materials."
+            );
         }
 
         const itemId = action.itemId;
@@ -1542,13 +1846,13 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
             return outcomeFail(kind, ERROR_INVALID_ACTION, "Goal requirement for '" + itemId + "' is already satisfied.");
         }
 
-        const available = getInventoryCount(state, itemId);
+        const available = getInventoryCount(player, itemId);
         if (available <= 0) {
-            return outcomeFail(kind, ERROR_INVALID_ACTION, "No '" + itemId + "' available in shared inventory.");
+            return outcomeFail(kind, ERROR_INVALID_ACTION, "No '" + itemId + "' available in personal inventory.");
         }
 
         const delivered = Math.min(amount, Math.min(available, required - current));
-        consumeInventory(state, itemId, delivered);
+        consumeInventory(player, itemId, delivered);
         state.goalProgress[itemId] = current + delivered;
 
         let allComplete = true;
@@ -1563,6 +1867,36 @@ export function applyAction(state, playerId, action, nowMs = Date.now()) {
             advanceStage(state);
         }
 
+        state.revision++;
+        return outcomeOk(kind, true);
+    }
+
+    if (kind === "set_scanner") {
+        const player = state.players.get(playerId);
+        if (!player) {
+            return outcomeFail(kind, ERROR_INVALID_ACTION, "Player not found.");
+        }
+
+        const rawOreId = action.oreId;
+        let nextOreId = null;
+        if (rawOreId !== null && rawOreId !== undefined) {
+            if (typeof rawOreId !== "string") {
+                return outcomeFail(kind, ERROR_INVALID_ACTION, "Invalid oreId for scanner.");
+            }
+            const trimmed = rawOreId.trim();
+            if (trimmed.length > 0) {
+                if (!state.catalog.oresById.has(trimmed)) {
+                    return outcomeFail(kind, ERROR_INVALID_ACTION, "Unknown ore '" + trimmed + "'.");
+                }
+                nextOreId = trimmed;
+            }
+        }
+
+        if (player.scannerOreId === nextOreId) {
+            return outcomeOk(kind, false);
+        }
+
+        player.scannerOreId = nextOreId;
         state.revision++;
         return outcomeOk(kind, true);
     }
@@ -1625,7 +1959,16 @@ function tryPushItemToTile(state, fx, fy, itemId) {
         return false;
     }
     if (isOnHubPad(state.world, fx, fy)) {
-        addInventory(state, itemId, 1);
+        const hubMachine = getMachineAtTile(state, fx, fy);
+        if (!hubMachine || hubMachine.machineId !== "hub") {
+            return false;
+        }
+        const hubDef = state.catalog.machinesById.get("hub");
+        const hubCap = (hubDef && hubDef.storageCapacity) || MAX_HUB_BUFFER;
+        if (getTotalOutputCount(hubMachine) >= hubCap) {
+            return false;
+        }
+        addOutput(hubMachine, itemId, 1);
         return true;
     }
 
@@ -1639,6 +1982,15 @@ function tryPushItemToTile(state, fx, fy, itemId) {
         if (getTotalOutputCount(target) === 0) {
             addOutput(target, itemId, 1);
             target.progressMs = 0;
+            return true;
+        }
+        return false;
+    }
+
+    if (targetDef.category === "Storage") {
+        const cap = targetDef.storageCapacity || 0;
+        if (getTotalOutputCount(target) < cap) {
+            addOutput(target, itemId, 1);
             return true;
         }
         return false;
@@ -1775,7 +2127,14 @@ export function tickSimulation(state, dtMs = TICK_INTERVAL_MS) {
         }
 
         if (machine.activeCraftRemainingMs <= 0) {
-            if (getTotalOutputCount(machine) < MAX_MACHINE_BUFFER_PER_OUTPUT && hasAllInputs(machine, recipe.inputs)) {
+            let recipeOutputTotal = 0;
+            for (const outAmt of Object.values(recipe.outputs || {})) {
+                if (outAmt > 0) recipeOutputTotal += outAmt;
+            }
+            const curOutTotal = getTotalOutputCount(machine);
+            const canFitOutput = curOutTotal === 0 || (curOutTotal + recipeOutputTotal <= MAX_MACHINE_BUFFER_PER_OUTPUT);
+
+            if (canFitOutput && hasAllInputs(machine, recipe.inputs)) {
                 machine.activeCraftConsumedInputs = {};
                 for (const [inItemId, inAmount] of Object.entries(recipe.inputs)) {
                     if (inAmount > 0) {
@@ -1788,7 +2147,7 @@ export function tickSimulation(state, dtMs = TICK_INTERVAL_MS) {
                 machine.progressMs = 0;
                 machine.stalledReason = null;
                 stateChanged = true;
-            } else if (getTotalOutputCount(machine) >= MAX_MACHINE_BUFFER_PER_OUTPUT) {
+            } else if (!canFitOutput) {
                 if (machine.stalledReason !== "OUTPUT_FULL") {
                     machine.stalledReason = "OUTPUT_FULL";
                     stateChanged = true;
@@ -1800,10 +2159,15 @@ export function tickSimulation(state, dtMs = TICK_INTERVAL_MS) {
         }
     }
 
-    // Step 3a: Output Push (Extractors & Processors -> Front Port)
+    // Step 3a: Output Push (Extractors, Processors & Storage -> Front Port; exclude Transport, Workbench, Hub)
     for (const machine of orderedMachines) {
         const machineDef = state.catalog.machinesById.get(machine.machineId);
-        if (!machineDef || machineDef.category === "Transport" || machineDef.category === "Workbench") {
+        if (
+            !machineDef ||
+            machineDef.category === "Transport" ||
+            machineDef.category === "Workbench" ||
+            machineDef.category === "Hub"
+        ) {
             continue;
         }
 
@@ -1951,8 +2315,12 @@ export function buildGameStatePayload(roomCode, phase, state, includeExplored = 
         name: p.name,
         connected: p.connected,
         x: p.x,
-        y: p.y
+        y: p.y,
+        inventory: Object.assign({}, p.inventory || {}),
+        scannerOreId: typeof p.scannerOreId === "string" && p.scannerOreId.length > 0 ? p.scannerOreId : null
     }));
+
+    const hubPlaced = Boolean(state.hubPlaced);
 
     return {
         type: "game_state",
@@ -1964,14 +2332,16 @@ export function buildGameStatePayload(roomCode, phase, state, includeExplored = 
         mapSizeId: world.mapSizeId,
         mapWidth: world.width,
         mapHeight: world.height,
-        hubX: world.hubX,
-        hubY: world.hubY,
+        spawnX: world.spawnX,
+        spawnY: world.spawnY,
+        hubPlaced,
+        hubX: hubPlaced && world.hubX !== null && world.hubX !== undefined ? world.hubX : null,
+        hubY: hubPlaced && world.hubY !== null && world.hubY !== undefined ? world.hubY : null,
         exploredRev: world.exploredRev || 0,
         exploredRleB64,
         mines,
         machines,
         players,
-        sharedInventory: Object.assign({}, state.sharedInventory),
         drillTier: state.drillTier,
         machineTier: state.machineTier,
         currentTier: state.currentTier,

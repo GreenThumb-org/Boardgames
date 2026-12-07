@@ -35,7 +35,9 @@ public sealed record SavedPlayerDto(
     string Name,
     int Seat,
     double X,
-    double Y);
+    double Y,
+    Dictionary<string, int> Inventory,
+    string? ScannerOreId = null);
 
 public sealed record SaveSnapshot(
     string Format,
@@ -48,8 +50,11 @@ public sealed record SaveSnapshot(
     string MapSizeId,
     int MapWidth,
     int MapHeight,
-    int HubX,
-    int HubY,
+    int SpawnX,
+    int SpawnY,
+    bool HubPlaced,
+    int? HubX,
+    int? HubY,
     long Tick,
     long Rev,
     long ExploredRev,
@@ -63,14 +68,13 @@ public sealed record SaveSnapshot(
     string ExploredRleB64,
     IReadOnlyList<SavedMineDto> Mines,
     IReadOnlyList<SavedMachineDto> Machines,
-    IReadOnlyDictionary<string, int> SharedInventory,
     IReadOnlyDictionary<string, int> GoalProgress,
     IReadOnlyList<SavedPlayerDto> SavedPlayers);
 
 public static class SaveSerializer
 {
     public const string SaveFormat = "planetforge-save";
-    public const int SaveVersion = 2;
+    public const int SaveVersion = 3;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -124,26 +128,39 @@ public static class SaveSerializer
                 m.StalledReason);
         }
 
-        var sharedInventory = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var (k, v) in state.SharedInventory)
-        {
-            if (v > 0)
-                sharedInventory[k] = v;
-        }
-
         var goalProgress = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (string itemId in state.CurrentStageRequired.Keys)
         {
             goalProgress[itemId] = state.GoalProgress.GetValueOrDefault(itemId);
         }
 
-        var orderedPlayers = state.GetOrderedPlayers();
-        var savedPlayers = new SavedPlayerDto[orderedPlayers.Count];
-        for (int i = 0; i < orderedPlayers.Count; i++)
+        var savedPlayersById = new Dictionary<string, SavedPlayerDto>(StringComparer.Ordinal);
+        foreach (var p in state.GetOrderedPlayers())
         {
-            var p = orderedPlayers[i];
-            savedPlayers[i] = new SavedPlayerDto(p.PlayerId, p.Name, p.Seat, p.X, p.Y);
+            var inv = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var (k, v) in p.Inventory)
+            {
+                if (v > 0)
+                    inv[k] = v;
+            }
+            savedPlayersById[p.PlayerId] = new SavedPlayerDto(p.PlayerId, p.Name, p.Seat, p.X, p.Y, inv, p.ScannerOreId);
         }
+        foreach (var saved in state.SavedPlayerStates.Values)
+        {
+            if (savedPlayersById.ContainsKey(saved.PlayerId))
+                continue;
+            var inv = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var (k, v) in saved.Inventory)
+            {
+                if (v > 0)
+                    inv[k] = v;
+            }
+            savedPlayersById[saved.PlayerId] = new SavedPlayerDto(saved.PlayerId, saved.Name, saved.Seat, saved.X, saved.Y, inv, saved.ScannerOreId);
+        }
+        var savedPlayers = savedPlayersById.Values
+            .OrderBy(p => p.Seat)
+            .ThenBy(p => p.PlayerId, StringComparer.Ordinal)
+            .ToArray();
 
         double exploredPct = Math.Round(world.GetExploredPercent() * 10.0) / 10.0;
         double goalPct = ComputeGoalPercent(state);
@@ -167,6 +184,9 @@ public static class SaveSerializer
             world.MapSizeId,
             world.Width,
             world.Height,
+            world.SpawnX,
+            world.SpawnY,
+            state.HubPlaced,
             world.HubX,
             world.HubY,
             state.TickCount,
@@ -182,7 +202,6 @@ public static class SaveSerializer
             exploredRleB64,
             mines,
             machines,
-            sharedInventory,
             goalProgress,
             savedPlayers);
     }
@@ -198,8 +217,24 @@ public static class SaveSerializer
             throw new InvalidOperationException($"Unsupported save version '{snapshot.Version}'.");
         if (snapshot.MapWidth < 24 || snapshot.MapHeight < 24)
             throw new InvalidOperationException("Invalid map dimensions in save snapshot.");
-        if (snapshot.HubX < 0 || snapshot.HubX >= snapshot.MapWidth || snapshot.HubY < 0 || snapshot.HubY >= snapshot.MapHeight)
-            throw new InvalidOperationException("Hub coordinates out of bounds in save snapshot.");
+        if (snapshot.SpawnX < 0 || snapshot.SpawnX >= snapshot.MapWidth || snapshot.SpawnY < 0 || snapshot.SpawnY >= snapshot.MapHeight)
+            throw new InvalidOperationException("Spawn coordinates out of bounds in save snapshot.");
+
+        if (snapshot.HubPlaced)
+        {
+            if (!snapshot.HubX.HasValue || !snapshot.HubY.HasValue)
+                throw new InvalidOperationException("Hub coordinates must be present when HubPlaced is true.");
+            if (snapshot.HubX.Value < 1 || snapshot.HubX.Value >= snapshot.MapWidth - 1 ||
+                snapshot.HubY.Value < 1 || snapshot.HubY.Value >= snapshot.MapHeight - 1)
+            {
+                throw new InvalidOperationException("Hub coordinates out of bounds in save snapshot.");
+            }
+        }
+        else if (snapshot.HubX.HasValue || snapshot.HubY.HasValue)
+        {
+            throw new InvalidOperationException("Hub coordinates must be null when HubPlaced is false.");
+        }
+
         if (snapshot.CurrentTier < 1 || snapshot.CurrentTier > GameRegistry.MaxTier)
             throw new InvalidOperationException($"Invalid tier {snapshot.CurrentTier}.");
 
@@ -218,14 +253,16 @@ public static class SaveSerializer
         var world = new WorldMap(
             snapshot.MapWidth,
             snapshot.MapHeight,
-            snapshot.HubX,
-            snapshot.HubY,
+            snapshot.HubPlaced ? snapshot.HubX : null,
+            snapshot.HubPlaced ? snapshot.HubY : null,
             snapshot.Seed,
             snapshot.MapSizeId,
             biomeParams,
             exploredBitset,
             mines,
-            snapshot.ExploredRev);
+            snapshot.ExploredRev,
+            snapshot.SpawnX,
+            snapshot.SpawnY);
 
         var state = new GameState(world, reg)
         {
@@ -234,7 +271,8 @@ public static class SaveSerializer
             CurrentTier = snapshot.CurrentTier,
             CurrentStageIndex = Math.Max(0, snapshot.CurrentStageIndex),
             EndlessWave = Math.Max(0, snapshot.EndlessWave),
-            GoalCompleted = snapshot.GoalCompleted
+            GoalCompleted = snapshot.GoalCompleted,
+            HubPlaced = snapshot.HubPlaced
         };
 
         if (snapshot.UnlockedIds is not null)
@@ -243,16 +281,6 @@ public static class SaveSerializer
             {
                 if (!string.IsNullOrWhiteSpace(id))
                     state.UnlockedIds.Add(id);
-            }
-        }
-
-        state.SharedInventory.Clear();
-        if (snapshot.SharedInventory is not null)
-        {
-            foreach (var (itemId, amount) in snapshot.SharedInventory)
-            {
-                if (amount > 0)
-                    state.SharedInventory[itemId] = amount;
             }
         }
 
@@ -266,6 +294,7 @@ public static class SaveSerializer
             }
         }
 
+        MachineInstance? restoredHub = null;
         if (snapshot.Machines is not null)
         {
             foreach (var m in snapshot.Machines)
@@ -311,7 +340,68 @@ public static class SaveSerializer
                     }
                 }
 
+                if (string.Equals(m.MachineId, "hub", StringComparison.Ordinal))
+                {
+                    if (!snapshot.HubPlaced)
+                        throw new InvalidOperationException("Hub machine present in save snapshot when HubPlaced is false.");
+                    if (restoredHub is not null)
+                        throw new InvalidOperationException("Multiple Hub machines in save snapshot.");
+                    if (m.X + 1 != snapshot.HubX!.Value || m.Y + 1 != snapshot.HubY!.Value)
+                        throw new InvalidOperationException("Hub machine coordinates do not match HubX/HubY in save snapshot.");
+                    restoredHub = instance;
+                }
+
                 state.RegisterMachine(instance);
+            }
+        }
+
+        if (snapshot.HubPlaced && restoredHub is null)
+        {
+            int ax = snapshot.HubX!.Value - 1;
+            int ay = snapshot.HubY!.Value - 1;
+            for (int dy = 0; dy < 3; dy++)
+            {
+                for (int dx = 0; dx < 3; dx++)
+                {
+                    if (state.OccupiedMap.ContainsKey((ax + dx, ay + dy)))
+                        throw new InvalidOperationException("Cannot restore Hub machine at HubX/HubY because tiles are occupied.");
+                }
+            }
+            state.RegisterMachine(new MachineInstance(ax, ay, "hub", 0, null, null, 3, 3));
+        }
+
+        if (snapshot.SavedPlayers is not null)
+        {
+            var validEntries = new List<SavedPlayerState>();
+            foreach (var sp in snapshot.SavedPlayers)
+            {
+                if (string.IsNullOrWhiteSpace(sp.PlayerId))
+                    continue;
+
+                var inv = new Dictionary<string, int>(StringComparer.Ordinal);
+                if (sp.Inventory is not null)
+                {
+                    foreach (var (k, v) in sp.Inventory)
+                    {
+                        if (v > 0)
+                            inv[k] = v;
+                    }
+                }
+
+                double px = double.IsFinite(sp.X) ? Math.Clamp(sp.X, 0.5, world.Width - 0.5) : world.SpawnX + 0.5;
+                double py = double.IsFinite(sp.Y) ? Math.Clamp(sp.Y, 0.5, world.Height - 0.5) : world.SpawnY + 0.5;
+                string cleanName = string.IsNullOrWhiteSpace(sp.Name) ? $"Player {sp.Seat + 1}" : sp.Name;
+                string? scannerOreId = string.IsNullOrWhiteSpace(sp.ScannerOreId) ? null : sp.ScannerOreId;
+
+                var savedState = new SavedPlayerState(sp.PlayerId, cleanName, sp.Seat, px, py, inv, scannerOreId);
+                state.SavedPlayerStates[sp.PlayerId] = savedState;
+                state.SavedPlayerStates["name:" + cleanName.Trim().ToLowerInvariant()] = savedState;
+                validEntries.Add(savedState);
+            }
+
+            if (validEntries.Count == 1)
+            {
+                state.SinglePlayerFallback = validEntries[0];
             }
         }
 

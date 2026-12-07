@@ -1,5 +1,5 @@
 // PlanetForge/js/save.js
-// Lossless V2 save/restore for PlanetForge GameState and client game_state payloads.
+// Lossless V3 save/restore for PlanetForge GameState and client game_state payloads.
 
 import {
     MAX_TIER,
@@ -16,8 +16,8 @@ import {
 } from "./engine.js";
 
 export const SAVE_FORMAT = "planetforge-save";
-export const SAVE_VERSION = 2;
-export const STORAGE_KEY_SAVES = "planetforge_saves_v2";
+export const SAVE_VERSION = 3;
+export const STORAGE_KEY_SAVES = "planetforge_saves_v3";
 
 function cloneIntMapObj(obj) {
     const out = {};
@@ -75,8 +75,26 @@ export function createSaveSnapshot(source, meta = {}) {
     const mapSizeId = isEngineState
         ? (typeof source.world.mapSizeId === "string" ? source.world.mapSizeId : "custom")
         : (typeof source.mapSizeId === "string" ? source.mapSizeId : "custom");
-    const hubX = isEngineState ? (source.world.hubX | 0) : (source.hubX | 0);
-    const hubY = isEngineState ? (source.world.hubY | 0) : (source.hubY | 0);
+
+    const rawSpawnX = isEngineState ? source.world.spawnX : source.spawnX;
+    const rawSpawnY = isEngineState ? source.world.spawnY : source.spawnY;
+    const spawnX = rawSpawnX !== null && rawSpawnX !== undefined && Number.isFinite(Number(rawSpawnX))
+        ? (Number(rawSpawnX) | 0)
+        : Math.floor(mapWidth / 2);
+    const spawnY = rawSpawnY !== null && rawSpawnY !== undefined && Number.isFinite(Number(rawSpawnY))
+        ? (Number(rawSpawnY) | 0)
+        : Math.floor(mapHeight / 2);
+
+    const hubPlaced = Boolean(source.hubPlaced);
+    const rawHubX = isEngineState ? source.world.hubX : source.hubX;
+    const rawHubY = isEngineState ? source.world.hubY : source.hubY;
+    const hubX = hubPlaced && rawHubX !== null && rawHubX !== undefined && Number.isFinite(Number(rawHubX))
+        ? (Number(rawHubX) | 0)
+        : null;
+    const hubY = hubPlaced && rawHubY !== null && rawHubY !== undefined && Number.isFinite(Number(rawHubY))
+        ? (Number(rawHubY) | 0)
+        : null;
+
     const seed = isEngineState
         ? (source.world.seed | 0)
         : (Number.isFinite(source.seed) ? (source.seed | 0) : (meta.seed ? (meta.seed | 0) : 0));
@@ -164,7 +182,6 @@ export function createSaveSnapshot(source, meta = {}) {
                 : null
         }));
 
-    const sharedInventory = cloneIntMapObj(source.sharedInventory);
     const goalRequired = source.goalRequired && typeof source.goalRequired === "object"
         ? cloneIntMapObj(source.goalRequired)
         : resolveStageGoalRequired(currentStageIndex, currentStageId, endlessWave, source.catalog);
@@ -176,6 +193,8 @@ export function createSaveSnapshot(source, meta = {}) {
         goalProgress[itemId] = val;
     }
 
+    const defaultPlayerX = spawnX + 0.5;
+    const defaultPlayerY = spawnY + 0.5;
     const savedPlayers = [];
     const seenPlayerIds = new Set();
     const rawPlayers = isEngineState
@@ -189,21 +208,33 @@ export function createSaveSnapshot(source, meta = {}) {
             playerId: p.playerId,
             name: typeof p.name === "string" ? p.name : "Player",
             seat: p.seat | 0,
-            x: Number.isFinite(Number(p.x)) ? Number(p.x) : hubX + 0.5,
-            y: Number.isFinite(Number(p.y)) ? Number(p.y) : hubY + 0.5
+            x: Number.isFinite(Number(p.x)) ? Number(p.x) : defaultPlayerX,
+            y: Number.isFinite(Number(p.y)) ? Number(p.y) : defaultPlayerY,
+            inventory: cloneIntMapObj(p.inventory),
+            scannerOreId: typeof p.scannerOreId === "string" && p.scannerOreId.length > 0 ? p.scannerOreId : null
         });
     }
 
-    if (isEngineState && source.savedPlayerPositions instanceof Map) {
-        for (const [key, pos] of source.savedPlayerPositions.entries()) {
-            if (typeof key === "string" && !key.startsWith("name:") && !seenPlayerIds.has(key) && pos) {
+    if (isEngineState && source.savedPlayerStates instanceof Map) {
+        for (const [key, saved] of source.savedPlayerStates.entries()) {
+            if (
+                typeof key === "string" &&
+                !key.startsWith("name:") &&
+                key !== "__singleplayer_fallback__" &&
+                !seenPlayerIds.has(key) &&
+                saved
+            ) {
                 seenPlayerIds.add(key);
                 savedPlayers.push({
                     playerId: key,
-                    name: typeof pos.name === "string" ? pos.name : "Player",
-                    seat: 0,
-                    x: Number.isFinite(Number(pos.x)) ? Number(pos.x) : hubX + 0.5,
-                    y: Number.isFinite(Number(pos.y)) ? Number(pos.y) : hubY + 0.5
+                    name: typeof saved.name === "string" ? saved.name : "Player",
+                    seat: Number.isFinite(Number(saved.seat)) ? (Number(saved.seat) | 0) : 0,
+                    x: Number.isFinite(Number(saved.x)) ? Number(saved.x) : defaultPlayerX,
+                    y: Number.isFinite(Number(saved.y)) ? Number(saved.y) : defaultPlayerY,
+                    inventory: cloneIntMapObj(saved.inventory),
+                    scannerOreId: typeof saved.scannerOreId === "string" && saved.scannerOreId.length > 0
+                        ? saved.scannerOreId
+                        : null
                 });
             }
         }
@@ -233,6 +264,9 @@ export function createSaveSnapshot(source, meta = {}) {
         mapSizeId,
         mapWidth,
         mapHeight,
+        spawnX,
+        spawnY,
+        hubPlaced,
         hubX,
         hubY,
         tick,
@@ -253,7 +287,6 @@ export function createSaveSnapshot(source, meta = {}) {
         goalPct: computeGoalPct(goalProgress, goalRequired, goalCompleted),
         mines,
         machines,
-        sharedInventory,
         savedPlayers
     };
 }
@@ -275,10 +308,37 @@ export function validateSaveSnapshot(data, catalogIndex = buildCatalogIndex()) {
         return { ok: false, error: "Invalid map dimensions.", snapshot: null };
     }
 
-    const hubX = data.hubX | 0;
-    const hubY = data.hubY | 0;
-    if (hubX < 0 || hubX >= mapWidth || hubY < 0 || hubY >= mapHeight) {
-        return { ok: false, error: "Hub coordinates out of bounds.", snapshot: null };
+    if (
+        data.spawnX === null || data.spawnX === undefined || !Number.isFinite(Number(data.spawnX)) ||
+        data.spawnY === null || data.spawnY === undefined || !Number.isFinite(Number(data.spawnY))
+    ) {
+        return { ok: false, error: "Missing spawn coordinates.", snapshot: null };
+    }
+    const spawnX = Number(data.spawnX) | 0;
+    const spawnY = Number(data.spawnY) | 0;
+    if (spawnX < 0 || spawnX >= mapWidth || spawnY < 0 || spawnY >= mapHeight) {
+        return { ok: false, error: "Spawn coordinates out of bounds.", snapshot: null };
+    }
+
+    const hubPlaced = Boolean(data.hubPlaced);
+    let hubX = null;
+    let hubY = null;
+    if (hubPlaced) {
+        if (
+            data.hubX === null || data.hubX === undefined || !Number.isFinite(Number(data.hubX)) ||
+            data.hubY === null || data.hubY === undefined || !Number.isFinite(Number(data.hubY))
+        ) {
+            return { ok: false, error: "Missing Hub coordinates when hubPlaced is true.", snapshot: null };
+        }
+        hubX = Number(data.hubX) | 0;
+        hubY = Number(data.hubY) | 0;
+        if (hubX < 1 || hubX >= mapWidth - 1 || hubY < 1 || hubY >= mapHeight - 1) {
+            return { ok: false, error: "Hub coordinates out of bounds.", snapshot: null };
+        }
+    } else if (data.hubX !== null && data.hubX !== undefined) {
+        return { ok: false, error: "Hub coordinates must be null when hubPlaced is false.", snapshot: null };
+    } else if (data.hubY !== null && data.hubY !== undefined) {
+        return { ok: false, error: "Hub coordinates must be null when hubPlaced is false.", snapshot: null };
     }
 
     if (typeof data.exploredRleB64 !== "string") {
@@ -322,6 +382,7 @@ export function validateSaveSnapshot(data, catalogIndex = buildCatalogIndex()) {
     if (!Array.isArray(data.machines)) {
         return { ok: false, error: "Machines must be an array.", snapshot: null };
     }
+    let hubMachineCount = 0;
     for (const mach of data.machines) {
         if (!mach || typeof mach !== "object") {
             return { ok: false, error: "Invalid machine entry.", snapshot: null };
@@ -334,11 +395,23 @@ export function validateSaveSnapshot(data, catalogIndex = buildCatalogIndex()) {
         if (typeof mach.machineId !== "string" || !catalogIndex.machinesById.has(mach.machineId)) {
             return { ok: false, error: "Unknown machineId: " + mach.machineId, snapshot: null };
         }
+        if (mach.machineId === "hub") {
+            hubMachineCount++;
+            if (!hubPlaced) {
+                return { ok: false, error: "Hub machine present while hubPlaced is false.", snapshot: null };
+            }
+            if (mx + 1 !== hubX || my + 1 !== hubY) {
+                return { ok: false, error: "Hub machine coordinates do not match hubX/hubY.", snapshot: null };
+            }
+        }
         if (mach.recipeId !== null && mach.recipeId !== undefined) {
             if (typeof mach.recipeId !== "string" || !catalogIndex.recipesById.has(mach.recipeId)) {
                 return { ok: false, error: "Unknown recipeId: " + mach.recipeId, snapshot: null };
             }
         }
+    }
+    if (hubMachineCount > 1) {
+        return { ok: false, error: "Multiple Hub machines in save snapshot.", snapshot: null };
     }
 
     const currentStageIndex = Math.max(0, Number(data.currentStageIndex || 0) | 0);
@@ -365,6 +438,9 @@ export function validateSaveSnapshot(data, catalogIndex = buildCatalogIndex()) {
         mapSizeId: typeof data.mapSizeId === "string" && data.mapSizeId.length > 0 ? data.mapSizeId : "custom",
         mapWidth,
         mapHeight,
+        spawnX,
+        spawnY,
+        hubPlaced,
         hubX,
         hubY,
         tick: Math.max(0, Number(data.tick || 0)),
@@ -425,7 +501,6 @@ export function validateSaveSnapshot(data, catalogIndex = buildCatalogIndex()) {
                     : null
             };
         }),
-        sharedInventory: cloneIntMapObj(data.sharedInventory),
         savedPlayers: Array.isArray(data.savedPlayers)
             ? data.savedPlayers
                 .filter((p) => p && typeof p.playerId === "string")
@@ -433,8 +508,12 @@ export function validateSaveSnapshot(data, catalogIndex = buildCatalogIndex()) {
                     playerId: p.playerId,
                     name: typeof p.name === "string" ? p.name : "Player",
                     seat: p.seat | 0,
-                    x: Number.isFinite(Number(p.x)) ? Number(p.x) : hubX + 0.5,
-                    y: Number.isFinite(Number(p.y)) ? Number(p.y) : hubY + 0.5
+                    x: Number.isFinite(Number(p.x)) ? Number(p.x) : spawnX + 0.5,
+                    y: Number.isFinite(Number(p.y)) ? Number(p.y) : spawnY + 0.5,
+                    inventory: cloneIntMapObj(p.inventory),
+                    scannerOreId: typeof p.scannerOreId === "string" && p.scannerOreId.length > 0
+                        ? p.scannerOreId
+                        : null
                 }))
             : []
     };
@@ -473,8 +552,10 @@ export function restoreGameStateFromSnapshot(snapshotData, catalogIndex = buildC
         width: snap.mapWidth,
         height: snap.mapHeight,
         mapSizeId: snap.mapSizeId,
-        hubX: snap.hubX,
-        hubY: snap.hubY,
+        spawnX: snap.spawnX,
+        spawnY: snap.spawnY,
+        hubX: snap.hubPlaced ? snap.hubX : null,
+        hubY: snap.hubPlaced ? snap.hubY : null,
         seed: snap.seed,
         biomeParams,
         exploredBitset,
@@ -486,7 +567,11 @@ export function restoreGameStateFromSnapshot(snapshotData, catalogIndex = buildC
 
     const machines = new Map();
     const occupiedMap = new Map();
+    let hasHubMachine = false;
     for (const m of snap.machines) {
+        if (m.machineId === "hub") {
+            hasHubMachine = true;
+        }
         const anchorKey = m.x + "," + m.y;
         machines.set(anchorKey, {
             x: m.x,
@@ -511,19 +596,64 @@ export function restoreGameStateFromSnapshot(snapshotData, catalogIndex = buildC
         }
     }
 
+    if (snap.hubPlaced && !hasHubMachine && snap.hubX !== null && snap.hubY !== null) {
+        const hx = snap.hubX - 1;
+        const hy = snap.hubY - 1;
+        const hubKey = hx + "," + hy;
+        machines.set(hubKey, {
+            x: hx,
+            y: hy,
+            w: 3,
+            h: 3,
+            machineId: "hub",
+            dir: 0,
+            recipeId: null,
+            inputBuffer: {},
+            outputBuffer: {},
+            progressMs: 0,
+            activeCraftRemainingMs: 0,
+            activeCraftRecipeId: null,
+            activeCraftConsumedInputs: {},
+            stalledReason: null
+        });
+        for (let dy = 0; dy < 3; dy++) {
+            for (let dx = 0; dx < 3; dx++) {
+                occupiedMap.set((hx + dx) + "," + (hy + dy), hubKey);
+            }
+        }
+    }
+
     const goalRequired = Object.assign({}, snap.goalRequired);
     const goalProgress = {};
     for (const itemId of Object.keys(goalRequired)) {
         goalProgress[itemId] = snap.goalProgress[itemId] || 0;
     }
 
-    const savedPlayerPositions = new Map();
+    const savedPlayerStates = new Map();
     for (const p of snap.savedPlayers) {
-        const pos = { x: p.x, y: p.y, name: p.name };
-        savedPlayerPositions.set(p.playerId, pos);
+        const savedRecord = {
+            x: p.x,
+            y: p.y,
+            name: p.name,
+            seat: p.seat,
+            inventory: cloneIntMapObj(p.inventory),
+            scannerOreId: typeof p.scannerOreId === "string" && p.scannerOreId.length > 0 ? p.scannerOreId : null
+        };
+        savedPlayerStates.set(p.playerId, savedRecord);
         if (p.name) {
-            savedPlayerPositions.set("name:" + p.name.toLowerCase(), pos);
+            savedPlayerStates.set("name:" + p.name.toLowerCase(), savedRecord);
         }
+    }
+    if (snap.savedPlayers.length === 1) {
+        const p0 = snap.savedPlayers[0];
+        savedPlayerStates.set("__singleplayer_fallback__", {
+            x: p0.x,
+            y: p0.y,
+            name: p0.name,
+            seat: 0,
+            inventory: cloneIntMapObj(p0.inventory),
+            scannerOreId: typeof p0.scannerOreId === "string" && p0.scannerOreId.length > 0 ? p0.scannerOreId : null
+        });
     }
 
     return {
@@ -541,11 +671,11 @@ export function restoreGameStateFromSnapshot(snapshotData, catalogIndex = buildC
         goalRequired,
         goalProgress,
         goalCompleted: snap.goalCompleted,
-        sharedInventory: cloneIntMapObj(snap.sharedInventory),
+        hubPlaced: Boolean(snap.hubPlaced),
         machines,
         occupiedMap,
         players: new Map(),
-        savedPlayerPositions
+        savedPlayerStates
     };
 }
 

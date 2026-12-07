@@ -32,7 +32,8 @@ public static class StaticContractTests
         "select-map-size", "btn-lobby-guide", "modal-guide", "modal-guide-body", "btn-close-guide-modal", "lobby-map-size",
         "tab-btn-factory", "tab-btn-workbench", "tab-btn-guide",
         "tab-panel-factory", "tab-panel-workbench", "tab-panel-guide",
-        "workbench-proximity-banner", "workbench-recipe-list", "guide-content-body"
+        "workbench-proximity-banner", "workbench-recipe-list", "guide-content-body",
+        "panel-scanner", "scanner-resource-select", "scanner-readout"
     ];
 
     private static string FindPlanetForgeRoot()
@@ -73,11 +74,15 @@ public static class StaticContractTests
             }
         });
 
-        runner.Add(Suite, "index.html has all 43 required V2 DOM IDs without duplicates and loads js/main.js as module", () =>
+        runner.Add(Suite, "index.html has all 46 required V3 DOM IDs without duplicates, omits Shared Stockpile, and loads js/main.js as module", () =>
         {
             string root = FindPlanetForgeRoot();
             string htmlPath = Path.Combine(root, "src", "PlanetForge.Server", "wwwroot", "index.html");
             string html = File.ReadAllText(htmlPath);
+
+            Assert.False(html.Contains("Shared Stockpile", StringComparison.OrdinalIgnoreCase), "index.html must not contain 'Shared Stockpile'.");
+            Assert.False(html.Contains("sharedInventory", StringComparison.OrdinalIgnoreCase), "index.html must not contain 'sharedInventory'.");
+            Assert.Contains("Personal Inventory", html, "index.html must show 'Personal Inventory'.");
 
             var idMatches = Regex.Matches(html, @"\bid\s*=\s*""([^""]+)""");
             var seenIds = new HashSet<string>(StringComparer.Ordinal);
@@ -99,7 +104,7 @@ public static class StaticContractTests
             Assert.True(hasModuleScript, "index.html must load js/main.js via <script type=\"module\" src=\"js/main.js\">.");
         });
 
-        runner.Add(Suite, "wwwroot/js/*.js have balanced delimiters/quotes, valid ES module imports/exports, catalog dual-lookup, and zero innerHTML", () =>
+        runner.Add(Suite, "wwwroot/js/*.js and tests/unit.test.mjs have balanced delimiters/quotes, valid ES module imports/exports, catalog dual-lookup, zero innerHTML, and no sharedInventory", () =>
         {
             string root = FindPlanetForgeRoot();
             string jsDir = Path.Combine(root, "src", "PlanetForge.Server", "wwwroot", "js");
@@ -116,9 +121,45 @@ public static class StaticContractTests
                 Assert.False(
                     source.Contains("innerHTML", StringComparison.Ordinal),
                     $"{fileName} must not use innerHTML.");
+                Assert.False(
+                    source.Contains("sharedInventory", StringComparison.OrdinalIgnoreCase),
+                    $"{fileName} must not reference sharedInventory.");
+                Assert.False(
+                    source.Contains("Shared Stockpile", StringComparison.OrdinalIgnoreCase),
+                    $"{fileName} must not reference 'Shared Stockpile'.");
 
                 ValidateBalancedJs(fileName, source);
                 exportsByFile[Path.GetFullPath(file)] = ExtractExports(source);
+            }
+
+            // Also validate root JS mirror exports and tests/unit.test.mjs syntax & imports
+            string rootJsDir = Path.Combine(root, "js");
+            var rootExportsByFile = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (string file in Directory.GetFiles(rootJsDir, "*.js", SearchOption.TopDirectoryOnly))
+            {
+                rootExportsByFile[Path.GetFullPath(file)] = ExtractExports(File.ReadAllText(file));
+            }
+
+            string unitTestPath = Path.Combine(root, "tests", "unit.test.mjs");
+            Assert.True(File.Exists(unitTestPath), "Missing tests/unit.test.mjs");
+            string unitSource = File.ReadAllText(unitTestPath);
+            ValidateBalancedJs("unit.test.mjs", unitSource);
+            var mjsImportRegex = new Regex(
+                @"import\s+\{([^}]+)\}\s+from\s+[""'](\.\./js/[^""']+)[""']",
+                RegexOptions.Multiline);
+            foreach (Match match in mjsImportRegex.Matches(unitSource))
+            {
+                string relTarget = match.Groups[2].Value;
+                string targetPath = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(unitTestPath)!, relTarget));
+                Assert.True(File.Exists(targetPath), $"unit.test.mjs imports missing module '{relTarget}'.");
+                var targetExports = rootExportsByFile[targetPath];
+                foreach (string spec in match.Groups[1].Value.Split(',', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string symbol = spec.Trim().Split(" as ", StringSplitOptions.RemoveEmptyEntries)[0].Trim();
+                    Assert.True(
+                        targetExports.Contains(symbol),
+                        $"unit.test.mjs imports '{symbol}' from '{relTarget}', which does not export it.");
+                }
             }
 
             string catalogPath = Path.GetFullPath(Path.Combine(jsDir, "catalog.js"));
@@ -159,7 +200,7 @@ public static class StaticContractTests
             }
         });
 
-        runner.Add(Suite, "GameRegistry.Default V2 integrity: 6 ores, 11 machines, 21+ recipes, 9 milestones, and obtainable Final Goal", () =>
+        runner.Add(Suite, "GameRegistry.Default V3 integrity: 6 ores, 15 machines (incl. Hub & Storage Mk1-3), 21+ recipes, 9 milestones, and obtainable Final Goal", () =>
         {
             var reg = GameRegistry.Default;
 
@@ -167,11 +208,32 @@ public static class StaticContractTests
             Assert.Equal(3, reg.MapSizes.Count);
             Assert.Equal(6, reg.Ores.Count);
             Assert.True(reg.Items.Count >= 22, "Expected at least 22 items.");
-            Assert.Equal(11, reg.Machines.Count);
+            Assert.Equal(15, reg.Machines.Count);
             Assert.Equal(21, reg.Recipes.Count);
             Assert.True(reg.ManualRecipes.Count >= 18, "Expected at least 18 manual recipes.");
             Assert.Equal(9, reg.Milestones.Count);
             Assert.Equal(3, GameRegistry.MaxTier);
+
+            var hubDef = reg.GetMachine("hub");
+            Assert.Equal(MachineCategory.Hub, hubDef.Category);
+            Assert.Equal(3, hubDef.FootprintW);
+            Assert.Equal(3, hubDef.FootprintH);
+            Assert.Equal(0, hubDef.BuildCost.Count);
+            Assert.Equal(200, hubDef.StorageCapacity);
+
+            var s1 = reg.GetMachine("storage_mk1");
+            var s2 = reg.GetMachine("storage_mk2");
+            var s3 = reg.GetMachine("storage_mk3");
+            Assert.Equal(MachineCategory.Storage, s1.Category);
+            Assert.Equal(MachineCategory.Storage, s2.Category);
+            Assert.Equal(MachineCategory.Storage, s3.Category);
+            Assert.True(s1.StorageCapacity == 40 && s2.StorageCapacity == 160 && s3.StorageCapacity == 500);
+            Assert.True(s1.StorageCapacity < s2.StorageCapacity && s2.StorageCapacity < s3.StorageCapacity);
+            Assert.True(s1.FootprintW == 1 && s1.FootprintH == 1);
+            Assert.True(s2.FootprintW == 2 && s2.FootprintH == 2);
+            Assert.True(s3.FootprintW == 3 && s3.FootprintH == 3);
+            Assert.True(s1.FootprintW * s1.FootprintH < s2.FootprintW * s2.FootprintH &&
+                        s2.FootprintW * s2.FootprintH < s3.FootprintW * s3.FootprintH);
 
             var biomeIds = new HashSet<string>(StringComparer.Ordinal);
             foreach (var b in reg.Biomes)

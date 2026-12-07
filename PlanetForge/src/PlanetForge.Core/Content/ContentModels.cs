@@ -8,7 +8,9 @@ public enum MachineCategory
     Extractor,
     Transport,
     Processor,
-    Workbench
+    Workbench,
+    Storage,
+    Hub
 }
 
 public sealed record BiomeDef(
@@ -55,7 +57,8 @@ public sealed record MachineDef(
     int FootprintW = 1,
     int FootprintH = 1,
     int InputCount = 0,
-    int MaxOreTier = 0);
+    int MaxOreTier = 0,
+    int StorageCapacity = 0);
 
 public sealed record RecipeDef(
     string Id,

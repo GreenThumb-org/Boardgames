@@ -1213,3 +1213,102 @@ select:focus {
   background: var(--bg-deep);
   border: 1px solid var(--border);
 }
+
+/* R1–R4 Extensions: Scanner, Hub Prompt, Machine Buffers, Storage */
+.hub-prompt-banner {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: rgba(19, 26, 38, 0.94);
+  border: 1px solid var(--accent-amber);
+  color: #fde68a;
+  font-size: 12px;
+  font-weight: 600;
+  z-index: 15;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5);
+  max-width: min(92%, 560px);
+}
+
+.hub-goal-warning {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  color: #fde68a;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.build-btn-hub-needed {
+  border-color: var(--accent-amber);
+  background: rgba(245, 158, 11, 0.16);
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.35);
+}
+
+.scanner-readout {
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.scanner-readout-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.scanner-bearing {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--accent-cyan);
+}
+
+.scanner-distance {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.scanner-purity {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.buffer-cap-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.buffer-cap-badge {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--accent-amber);
+  font-weight: 600;
+}
+
+.inspector-note {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 5px 7px;
+  border-radius: 4px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+}

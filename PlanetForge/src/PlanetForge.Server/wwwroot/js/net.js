@@ -8,6 +8,7 @@ import {
 import {
   MAX_PLAYERS,
   TICK_INTERVAL_MS,
+  generateRandomSeed,
   createGameState,
   createBiomeParams,
   decodeExploredRleB64,
@@ -409,6 +410,14 @@ export class PlanetForgeNet {
       if (seedOrOptions.snapshot) {
         snapshot = seedOrOptions.snapshot;
       }
+    }
+
+    if (seed === null || seed === undefined) {
+      if (!snapshot) {
+        seed = generateRandomSeed();
+      }
+    } else {
+      seed = seed | 0;
     }
 
     if (this.transportMode === "ws") {
@@ -1219,9 +1228,26 @@ export class PlanetForgeNet {
       const rpId = rp.playerId || rp.id;
       const restored = addOrReconnectPlayer(this.gameState, rpId, rp.name, rp.seat, rp.connected !== false);
       const gp = gamePlayersById.get(rpId);
-      if (restored && gp && typeof gp.x === "number" && typeof gp.y === "number") {
-        restored.x = gp.x;
-        restored.y = gp.y;
+      if (restored && gp) {
+        if (typeof gp.x === "number" && typeof gp.y === "number") {
+          restored.x = gp.x;
+          restored.y = gp.y;
+        }
+        if (gp.inventory && typeof gp.inventory === "object") {
+          const clonedInv = {};
+          for (const [itemId, qty] of Object.entries(gp.inventory)) {
+            const n = Math.trunc(Number(qty));
+            if (Number.isFinite(n) && n > 0) {
+              clonedInv[itemId] = n;
+            }
+          }
+          restored.inventory = clonedInv;
+        }
+        if (typeof gp.scannerOreId === "string" && gp.scannerOreId.length > 0) {
+          restored.scannerOreId = gp.scannerOreId;
+        } else if (gp.scannerOreId === null) {
+          restored.scannerOreId = null;
+        }
       }
       if (rpId !== this.playerId) {
         this._peerLastSeen.set(rpId, Date.now());

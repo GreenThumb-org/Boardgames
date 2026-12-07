@@ -16,6 +16,10 @@ public static class ProtocolErrors
     public const string MachineTierTooLow = "MACHINE_TIER_TOO_LOW";
     public const string CooldownActive = "COOLDOWN_ACTIVE";
     public const string WorkbenchOutOfRange = "WORKBENCH_OUT_OF_RANGE";
+    public const string StorageFull = "STORAGE_FULL";
+    public const string HubAlreadyPlaced = "HUB_ALREADY_PLACED";
+    public const string HubNotPlaced = "HUB_NOT_PLACED";
+    public const string HubOutOfRange = "HUB_OUT_OF_RANGE";
 }
 
 public static class ProtocolJson
@@ -71,7 +75,9 @@ public sealed record PlayerStateDto(
     string Name,
     bool Connected,
     double X,
-    double Y);
+    double Y,
+    IReadOnlyDictionary<string, int> Inventory,
+    string? ScannerOreId);
 
 public sealed record LobbyPlayerDto(
     int Seat,
@@ -110,14 +116,16 @@ public sealed record GameStateMessage(
     string MapSizeId,
     int MapWidth,
     int MapHeight,
-    int HubX,
-    int HubY,
+    int SpawnX,
+    int SpawnY,
+    bool HubPlaced,
+    int? HubX,
+    int? HubY,
     long ExploredRev,
     string? ExploredRleB64,
     IReadOnlyList<MineDto> Mines,
     IReadOnlyList<MachineDto> Machines,
     IReadOnlyList<PlayerStateDto> Players,
-    IReadOnlyDictionary<string, int> SharedInventory,
     int CurrentTier,
     int CurrentStageIndex,
     string CurrentStageId,
@@ -231,7 +239,13 @@ public static class ProtocolSnapshot
         for (int i = 0; i < orderedPlayers.Count; i++)
         {
             var p = orderedPlayers[i];
-            players[i] = new PlayerStateDto(p.Seat, p.PlayerId, p.Name, p.Connected, p.X, p.Y);
+            var inv = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var (k, v) in p.Inventory)
+            {
+                if (v > 0)
+                    inv[k] = v;
+            }
+            players[i] = new PlayerStateDto(p.Seat, p.PlayerId, p.Name, p.Connected, p.X, p.Y, inv, p.ScannerOreId);
         }
 
         return new GameStateMessage(
@@ -243,6 +257,9 @@ public static class ProtocolSnapshot
             world.MapSizeId,
             world.Width,
             world.Height,
+            world.SpawnX,
+            world.SpawnY,
+            state.HubPlaced,
             world.HubX,
             world.HubY,
             world.ExploredRev,
@@ -250,7 +267,6 @@ public static class ProtocolSnapshot
             mines,
             machines,
             players,
-            new Dictionary<string, int>(state.SharedInventory, StringComparer.Ordinal),
             state.CurrentTier,
             state.CurrentStageIndex,
             state.CurrentStageId,

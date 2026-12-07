@@ -18,8 +18,11 @@ class PlanetForgeApp {
       inGame: false,
       buildTool: null,
       buildDir: 1,
-      selectedMachinePos: null
+      selectedMachinePos: null,
+      scannerOreId: undefined
     };
+    this._lastServerScannerOreId = undefined;
+    this._pendingScannerSync = false;
 
     this.latestLobbyState = null;
     this.latestGameState = null;
@@ -35,13 +38,23 @@ class PlanetForgeApp {
       onRotateDir: () => this._rotateDir(),
       onSetRecipe: (x, y, recipeId) => this.net.sendAction("set_recipe", { x, y, recipeId }),
       onDepositMachine: (x, y, itemId, amount) => this.net.sendAction("deposit_machine", { x, y, itemId, amount }),
-      onCollectMachine: (x, y) => this.net.sendAction("collect_machine", { x, y }),
+      onCollectMachine: (x, y, itemId = null, amount = null) => {
+        const payload = { x, y };
+        if (itemId) {
+          payload.itemId = itemId;
+        }
+        if (typeof amount === "number" && amount > 0) {
+          payload.amount = amount;
+        }
+        this.net.sendAction("collect_machine", payload);
+      },
       onRemoveMachine: (x, y) => {
         this.net.sendAction("remove_machine", { x, y });
         this._setSelectedMachine(null);
       },
       onDeliverGoal: (itemId, amount) => this.net.sendAction("deliver_goal", { itemId, amount }),
       onCraftManual: (recipeId, amount) => this.net.sendAction("craft_manual", { recipeId, amount }),
+      onSetScanner: (oreId) => this._setScannerOre(oreId),
       onContinueSave: (slot) => this._continueSavedSlot(slot),
       onExportSaveSlot: (slot) => this._exportSavedSlot(slot),
       onDeleteSaveSlot: (slot) => this._deleteSavedSlot(slot)
@@ -99,7 +112,10 @@ class PlanetForgeApp {
         if (this.leftRoomGuard) {
           return;
         }
+        const wasHubPlaced = Boolean(this.latestGameState && this.latestGameState.hubPlaced);
+        const wasInGame = this.uiState.inGame;
         this.latestGameState = state;
+
         if (!this.uiState.inGame && state.phase === "playing") {
           this.uiState.inGame = true;
           this.lastAutoSavedRevision = -1;
@@ -107,6 +123,32 @@ class PlanetForgeApp {
           this.hud.showGameScreen();
           this.input.setGameActive(true);
         }
+
+        if (state.hubPlaced && this.uiState.buildTool === "hub") {
+          this.uiState.buildTool = null;
+          this.renderer.setBuildPreview(null, this.uiState.buildDir);
+        }
+        if (wasInGame && !wasHubPlaced && state.hubPlaced) {
+          this.hud.showToast("Expedition Hub deployed! Workbench & Goal delivery unlocked.", false);
+        }
+
+        const players = Array.isArray(state.players) ? state.players : [];
+        const localPlayer = players.find((p) => p.playerId === this.uiState.localPlayerId) || null;
+        const serverOreId = localPlayer && typeof localPlayer.scannerOreId === "string" && localPlayer.scannerOreId.length > 0
+          ? localPlayer.scannerOreId
+          : null;
+        if (serverOreId !== this._lastServerScannerOreId) {
+          this._lastServerScannerOreId = serverOreId;
+          if (this.uiState.scannerOreId === undefined || serverOreId === this.uiState.scannerOreId || !this._pendingScannerSync) {
+            this.uiState.scannerOreId = serverOreId;
+          }
+          if (serverOreId === this.uiState.scannerOreId) {
+            this._pendingScannerSync = false;
+          }
+        } else if (this.uiState.scannerOreId === undefined) {
+          this.uiState.scannerOreId = serverOreId;
+        }
+
         this.input.updateContext(state, this.catalog, this.uiState.buildTool);
         this.hud.renderGameHud(state, this.catalog, this.uiState);
       },
@@ -613,6 +655,9 @@ class PlanetForgeApp {
       this.uiState.inGame = false;
       this.uiState.buildTool = null;
       this.uiState.selectedMachinePos = null;
+      this.uiState.scannerOreId = undefined;
+      this._lastServerScannerOreId = undefined;
+      this._pendingScannerSync = false;
       this.latestGameState = null;
       this.latestLobbyState = null;
       this.activeResumeSnapshot = null;
@@ -649,6 +694,16 @@ class PlanetForgeApp {
     }
   }
 
+  _setScannerOre(oreId) {
+    const normalized = typeof oreId === "string" && oreId.trim().length > 0 ? oreId.trim() : null;
+    this.uiState.scannerOreId = normalized;
+    this._pendingScannerSync = true;
+    this.net.sendAction("set_scanner", { oreId: normalized });
+    if (this.latestGameState && this.catalog) {
+      this.hud.renderGameHud(this.latestGameState, this.catalog, this.uiState);
+    }
+  }
+
   _setSelectedMachine(pos) {
     this.uiState.selectedMachinePos = pos;
     this.renderer.setSelectedMachine(pos);
@@ -660,7 +715,12 @@ class PlanetForgeApp {
   _startRenderLoop() {
     const frame = () => {
       if (this.uiState.inGame) {
-        this.renderer.render(this.latestGameState, this.catalog, this.uiState.localPlayerId);
+        this.renderer.render(
+          this.latestGameState,
+          this.catalog,
+          this.uiState.localPlayerId,
+          this.uiState.scannerOreId
+        );
       }
       this.rafId = window.requestAnimationFrame(frame);
     };

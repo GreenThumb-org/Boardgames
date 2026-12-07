@@ -678,6 +678,17 @@ public sealed class LobbySession : IAsyncDisposable
                 return SimulationEngine.CraftManual(State, playerId, recipeId, amount ?? 1);
             }
 
+            case "place_hub":
+            {
+                if (!TryGetInt32(el, "x", out int x) || !TryGetInt32(el, "y", out int y))
+                    return ActionOutcome.Fail(kind, ProtocolErrors.InvalidAction, "Missing or invalid 'x'/'y' for place_hub.");
+
+                if (!TryGetOptionalInt32(el, "dir", out int? dir))
+                    return ActionOutcome.Fail(kind, ProtocolErrors.InvalidAction, "Invalid 'dir' for place_hub.");
+
+                return SimulationEngine.PlaceHub(State, playerId, x, y, dir ?? 0);
+            }
+
             case "place_machine":
             {
                 if (!TryGetString(el, "machineId", out string? machineId) ||
@@ -696,10 +707,12 @@ public sealed class LobbySession : IAsyncDisposable
             }
 
             case "remove_machine":
+            case "dismantle_machine":
             {
                 if (!TryGetInt32(el, "x", out int x) || !TryGetInt32(el, "y", out int y))
-                    return ActionOutcome.Fail(kind, ProtocolErrors.InvalidAction, "Missing or invalid 'x'/'y' for remove_machine.");
-                return SimulationEngine.RemoveMachine(State, playerId, x, y);
+                    return ActionOutcome.Fail(kind, ProtocolErrors.InvalidAction, $"Missing or invalid 'x'/'y' for {kind}.");
+                var outcome = SimulationEngine.RemoveMachine(State, playerId, x, y);
+                return outcome with { Kind = kind };
             }
 
             case "set_recipe":
@@ -715,6 +728,7 @@ public sealed class LobbySession : IAsyncDisposable
             }
 
             case "deposit_machine":
+            case "deposit_storage":
             {
                 if (!TryGetInt32(el, "x", out int x) ||
                     !TryGetInt32(el, "y", out int y) ||
@@ -722,23 +736,34 @@ public sealed class LobbySession : IAsyncDisposable
                     string.IsNullOrWhiteSpace(itemId) ||
                     !TryGetInt32(el, "amount", out int amount))
                 {
-                    return ActionOutcome.Fail(kind, ProtocolErrors.InvalidAction, "Missing or invalid parameters for deposit_machine.");
+                    return ActionOutcome.Fail(kind, ProtocolErrors.InvalidAction, $"Missing or invalid parameters for {kind}.");
                 }
-                return SimulationEngine.DepositMachine(State, playerId, x, y, itemId, amount);
+                var outcome = SimulationEngine.DepositMachine(State, playerId, x, y, itemId, amount);
+                return outcome with { Kind = kind };
             }
 
             case "collect_machine":
+            case "withdraw_storage":
             {
                 if (!TryGetInt32(el, "x", out int x) || !TryGetInt32(el, "y", out int y))
-                    return ActionOutcome.Fail(kind, ProtocolErrors.InvalidAction, "Missing or invalid 'x'/'y' for collect_machine.");
+                    return ActionOutcome.Fail(kind, ProtocolErrors.InvalidAction, $"Missing or invalid 'x'/'y' for {kind}.");
 
                 if (!TryGetOptionalString(el, "itemId", out string? itemId))
-                    return ActionOutcome.Fail(kind, ProtocolErrors.InvalidAction, "Invalid 'itemId' for collect_machine.");
+                    return ActionOutcome.Fail(kind, ProtocolErrors.InvalidAction, $"Invalid 'itemId' for {kind}.");
 
                 if (!TryGetOptionalInt32(el, "amount", out int? amount))
-                    return ActionOutcome.Fail(kind, ProtocolErrors.InvalidAction, "Invalid 'amount' for collect_machine.");
+                    return ActionOutcome.Fail(kind, ProtocolErrors.InvalidAction, $"Invalid 'amount' for {kind}.");
 
-                return SimulationEngine.CollectMachine(State, playerId, x, y, itemId, amount);
+                var outcome = SimulationEngine.CollectMachine(State, playerId, x, y, itemId, amount);
+                return outcome with { Kind = kind };
+            }
+
+            case "set_scanner":
+            {
+                if (!TryGetOptionalString(el, "oreId", out string? oreId))
+                    return ActionOutcome.Fail(kind, ProtocolErrors.InvalidAction, "Invalid 'oreId' for set_scanner.");
+
+                return SimulationEngine.SetScanner(State, playerId, oreId);
             }
 
             case "deliver_goal":

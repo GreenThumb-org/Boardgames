@@ -134,6 +134,7 @@
       <div class="canvas-stage">
         <canvas id="game-canvas"></canvas>
         <div id="hud-status-toast" class="status-toast hidden" role="status"></div>
+        <div id="hub-prompt-banner" class="hub-prompt-banner hidden" role="status"></div>
         <div class="controls-legend">
           <span><strong>WASD/Arrows</strong> Move</span>
           <span><strong>Wheel</strong> Zoom</span>
@@ -159,6 +160,15 @@
             <div id="goal-list" class="panel-body"></div>
           </section>
 
+          <section id="panel-scanner" class="side-panel">
+            <h2 class="panel-title">Resource Scanner</h2>
+            <div class="panel-body">
+              <label class="field-label" for="scanner-resource-select">Target Resource</label>
+              <select id="scanner-resource-select"></select>
+              <div id="scanner-readout" class="scanner-readout muted">Select an ore deposit to scan direction and distance.</div>
+            </div>
+          </section>
+
           <section id="panel-inspector" class="side-panel">
             <h2 class="panel-title">Machine Inspector</h2>
             <div id="inspector-body" class="panel-body">
@@ -167,7 +177,7 @@
           </section>
 
           <section id="panel-inventory" class="side-panel">
-            <h2 class="panel-title">Shared Stockpile</h2>
+            <h2 class="panel-title">Personal Inventory</h2>
             <div id="inventory-list" class="panel-body"></div>
           </section>
 
@@ -194,7 +204,7 @@
         <div id="tab-panel-workbench" class="tab-panel hidden">
           <section class="side-panel">
             <h2 class="panel-title">Manual Crafting</h2>
-            <div id="workbench-proximity-banner" class="proximity-banner out-of-range">Pocket Crafting Only &mdash; Move near a Workbench for more recipes</div>
+            <div id="workbench-proximity-banner" class="proximity-banner out-of-range">Pocket Crafting Only &mdash; Move near the Expedition Hub or a Workbench for more recipes</div>
             <div id="workbench-recipe-list" class="panel-body"></div>
           </section>
         </div>

@@ -5,21 +5,30 @@ using PlanetForge.Core.World;
 
 namespace PlanetForge.Tests;
 
-/// <summary>Shared builders for V2 tests.</summary>
+/// <summary>Shared builders for V3 tests.</summary>
 public static class Kit
 {
-    public static GameState Flat(int w = 48, int h = 48, int seed = 1, IEnumerable<OreMine>? mines = null, bool unlockAll = true)
+    public static GameState Flat(int w = 48, int h = 48, int seed = 1, IEnumerable<OreMine>? mines = null, bool unlockAll = true, bool placeHub = true)
     {
         var world = new WorldMap(
-            w, h, w / 2, h / 2, seed, "custom",
+            w, h, null, null, seed, "custom",
             WorldGenerator.CreateBiomeParams(seed),
             new byte[(w * h + 7) / 8],
-            mines ?? Array.Empty<OreMine>());
+            mines ?? Array.Empty<OreMine>(),
+            exploredRev: 0,
+            spawnX: w / 2,
+            spawnY: h / 2);
         var state = new GameState(world);
         state.AddOrReconnectPlayer("p1", "Builder", 0);
         var p = state.Players["p1"];
         p.X = w / 2 + 0.5;
         p.Y = h / 2 + 0.5;
+        if (placeHub)
+        {
+            var hubOutcome = SimulationEngine.PlaceHub(state, "p1", w / 2 - 1, h / 2 - 1);
+            if (!hubOutcome.Ok)
+                throw new InvalidOperationException($"Kit.Flat failed to place Hub: {hubOutcome.ErrorCode} {hubOutcome.Message}");
+        }
         if (unlockAll) UnlockAll(state);
         return state;
     }
@@ -30,9 +39,10 @@ public static class Kit
         foreach (var m in state.Registry.Milestones) state.UnlockedIds.Add(m.Id);
     }
 
-    public static void Stock(GameState state, int amount = 500)
+    public static void Stock(GameState state, int amount = 500, string playerId = "p1")
     {
-        foreach (var item in state.Registry.Items) state.AddInventory(item.Id, amount);
+        var player = state.Players[playerId];
+        foreach (var item in state.Registry.Items) player.AddInventory(item.Id, amount);
     }
 }
 
@@ -55,8 +65,12 @@ public static class WorldAndExplorationTests
                 Assert.Equal(size, map.Width);
                 Assert.Equal(size, map.Height);
                 Assert.Equal(id, map.MapSizeId);
-                Assert.Equal(size / 2, map.HubX);
-                Assert.Equal(size / 2, map.HubY);
+                Assert.False(map.HubPlaced);
+                Assert.Null(map.HubX);
+                Assert.Null(map.HubY);
+                int margin = Math.Min(12, Math.Max(4, size / 6));
+                Assert.InRange(map.SpawnX, margin, size - margin - 1);
+                Assert.InRange(map.SpawnY, margin, size - margin - 1);
             }
         });
 
@@ -92,13 +106,14 @@ public static class WorldAndExplorationTests
                     {
                         var m = map.Mines.FirstOrDefault(x =>
                             x.OreId == oreId &&
-                            (Math.Abs(x.X - map.HubX) > 2 || Math.Abs(x.Y - map.HubY) > 2) &&
-                            Math.Sqrt(Math.Pow(x.X - map.HubX, 2) + Math.Pow(x.Y - map.HubY, 2)) <= 40);
-                        Assert.NotNull(m, $"{sizeId}/{seed}: no starter {oreId} near Hub.");
+                            (Math.Abs(x.X - map.SpawnX) > 1 || Math.Abs(x.Y - map.SpawnY) > 1) &&
+                            Math.Sqrt(Math.Pow(x.X - map.SpawnX, 2) + Math.Pow(x.Y - map.SpawnY, 2)) <= 40);
+                        Assert.NotNull(m, $"{sizeId}/{seed}: no starter {oreId} near Spawn.");
                     }
                     foreach (var mine in map.Mines)
                     {
                         Assert.True(mine.Infinite, "mine must be infinite");
+                        Assert.False(Math.Abs(mine.X - map.SpawnX) <= 1 && Math.Abs(mine.Y - map.SpawnY) <= 1, "3x3 spawn pad must be mine-free");
                         Assert.False(map.IsHubPad(mine.X, mine.Y));
                         Assert.True(map.InBounds(mine.X, mine.Y));
                         double expected = mine.Purity switch { MinePurity.Impure => 0.5, MinePurity.Pure => 2.0, _ => 1.0 };
@@ -155,20 +170,21 @@ public static class WorldAndExplorationTests
             Assert.Equal(4, seen.Count);
             for (int dy = -2; dy <= 2; dy++)
                 for (int dx = -2; dx <= 2; dx++)
-                    Assert.Equal((byte)0, a.GetBiomeIndex(a.HubX + dx, a.HubY + dy));
+                    Assert.Equal((byte)0, a.GetBiomeIndex(a.Width / 2 + dx, a.Height / 2 + dy));
             var large = WorldGenerator.Generate(77, "large");
             Assert.Equal(4, Enumerable.Range(0, 40).SelectMany(i => Enumerable.Range(0, 40).Select(j => large.GetBiomeIndex(i * 50, j * 50))).Distinct().Count());
         });
 
-        runner.Add(Suite, "Initial reveal radius 8 around Hub; MovePlayer reveals radius 7 and bumps ExploredRev", () =>
+        runner.Add(Suite, "Initial reveal radius 8 around Spawn; MovePlayer reveals radius 7 and bumps ExploredRev", () =>
         {
             var state = GameState.Create(11, "small");
             state.AddOrReconnectPlayer("p1", "Scout", 0);
             var w = state.World;
-            Assert.True(w.IsExplored(w.HubX, w.HubY));
-            Assert.True(w.IsExplored(w.HubX + 8, w.HubY));
-            Assert.False(w.IsExplored(w.HubX + 9, w.HubY));
-            Assert.False(w.IsExplored(w.HubX + 30, w.HubY));
+            Assert.True(w.IsExplored(w.SpawnX, w.SpawnY));
+            Assert.True(w.IsExplored(w.SpawnX + 8, w.SpawnY));
+            Assert.False(w.IsExplored(w.SpawnX + 9, w.SpawnY));
+            int farX = w.SpawnX >= w.Width / 2 ? w.SpawnX - 30 : w.SpawnX + 30;
+            Assert.False(w.IsExplored(farX, w.SpawnY));
 
             var p = state.Players["p1"];
             long rev = w.ExploredRev;
@@ -180,7 +196,7 @@ public static class WorldAndExplorationTests
             }
             Assert.True(w.ExploredRev > rev);
             Assert.True(w.ExploredCount > count);
-            Assert.True(w.IsExplored((int)p.X + 7, (int)p.Y));
+            Assert.True(w.IsExplored(Math.Min(w.Width - 1, (int)p.X + 7), (int)p.Y));
             Assert.Equal(SimulationEngine.MaxMoveStep, 1.35);
             // Move clamps to MaxMoveStep
             double before = p.X;
@@ -209,7 +225,7 @@ public static class WorldAndExplorationTests
             Assert.True(random.AsSpan().SequenceEqual(randRt), "random bitset mismatch");
 
             var map = WorldGenerator.Generate(42, "large");
-            map.RevealAround(map.HubX, map.HubY, 30);
+            map.RevealAround(map.SpawnX, map.SpawnY, 30);
             map.RevealAround(100, 100, 20);
             map.RevealAround(1999, 1999, 15);
             map.RevealAround(0, 1999, 9);
@@ -229,7 +245,7 @@ public static class WorldAndExplorationTests
             var state = Kit.Flat(48, 48, 5, [mine, new OreMine("m2", 30, 30, "iron_ore", MinePurity.Normal)]);
             var p = state.Players["p1"];
             p.X = 20.5; p.Y = 21.5;
-            int start = state.GetInventoryCount("iron_ore");
+            int start = p.GetInventoryCount("iron_ore");
             long now = 0;
             for (int i = 0; i < 1000; i++)
             {
@@ -237,7 +253,7 @@ public static class WorldAndExplorationTests
                 Assert.True(r.Ok, $"mine #{i}: {r.Message}");
                 now += SimulationEngine.HandMineCooldownMs;
             }
-            Assert.Equal(start + 1000, state.GetInventoryCount("iron_ore"));
+            Assert.Equal(start + 1000, p.GetInventoryCount("iron_ore"));
             Assert.False(SimulationEngine.Mine(state, "p1", 20, 20, now - 10).Ok, "cooldown must apply");
 
             Kit.Stock(state);

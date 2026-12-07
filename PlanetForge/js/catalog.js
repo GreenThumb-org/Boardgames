@@ -63,9 +63,9 @@ export const MILESTONES = [
         tier: 1,
         stageIndex: 2,
         name: "1.3 Logistics Mk2",
-        description: "Advance to Tier 2 and unlock Mk2 Belts (5/s) and Mk2 Drills.",
+        description: "Advance to Tier 2 and unlock Mk2 Belts (5/s), Mk2 Drills, and Mk2 Storage.",
         required: { iron_plate: 75, concrete: 35, cable: 30 },
-        unlocks: ["conveyor_mk2", "drill_mk2", "tier_2"],
+        unlocks: ["conveyor_mk2", "drill_mk2", "storage_mk2", "tier_2"],
         nextTier: 2
     },
     {
@@ -93,9 +93,9 @@ export const MILESTONES = [
         tier: 2,
         stageIndex: 5,
         name: "2.3 Logistics Mk3",
-        description: "Advance to Tier 3 and unlock Mk3 Belts (10/s) and Mk3 Drills.",
+        description: "Advance to Tier 3 and unlock Mk3 Belts (10/s), Mk3 Drills, and Mk3 Storage.",
         required: { iron_plate: 260, circuit_board: 25, stator: 20 },
-        unlocks: ["conveyor_mk3", "drill_mk3", "tier_3"],
+        unlocks: ["conveyor_mk3", "drill_mk3", "storage_mk3", "tier_3"],
         nextTier: 3
     },
     {
@@ -467,14 +467,76 @@ export const DEFAULT_CATALOG = {
             id: "manufacturer",
             name: "Manufacturer",
             category: "Processor",
+            tier: 3,
             requiredMachineTier: 3,
             unlockedByMilestone: "m3_2",
             baseCycleMs: 3200,
             footprintW: 4,
             footprintH: 4,
             inputCount: 4,
+            storageCapacity: 0,
             buildCost: { modular_frame: 8, circuit_board: 6, stator: 6, cable: 12 },
             colorHex: "#a855f7"
+        },
+        {
+            id: "hub",
+            name: "Expedition Hub",
+            category: "Hub",
+            tier: 1,
+            requiredMachineTier: 1,
+            unlockedByMilestone: null,
+            baseCycleMs: 1000,
+            footprintW: 3,
+            footprintH: 3,
+            inputCount: 0,
+            storageCapacity: 200,
+            buildCost: {},
+            colorHex: "#f59e0b"
+        },
+        {
+            id: "storage_mk1",
+            name: "Storage Container Mk1",
+            category: "Storage",
+            tier: 1,
+            requiredMachineTier: 1,
+            unlockedByMilestone: null,
+            baseCycleMs: 500,
+            footprintW: 1,
+            footprintH: 1,
+            inputCount: 1,
+            storageCapacity: 40,
+            buildCost: { iron_plate: 6, iron_rod: 4 },
+            colorHex: "#0ea5e9"
+        },
+        {
+            id: "storage_mk2",
+            name: "Storage Container Mk2",
+            category: "Storage",
+            tier: 2,
+            requiredMachineTier: 2,
+            unlockedByMilestone: "m1_3",
+            baseCycleMs: 250,
+            footprintW: 2,
+            footprintH: 2,
+            inputCount: 1,
+            storageCapacity: 160,
+            buildCost: { reinforced_plate: 6, steel_ingot: 6, iron_plate: 12 },
+            colorHex: "#0284c7"
+        },
+        {
+            id: "storage_mk3",
+            name: "Storage Container Mk3",
+            category: "Storage",
+            tier: 3,
+            requiredMachineTier: 3,
+            unlockedByMilestone: "m2_3",
+            baseCycleMs: 125,
+            footprintW: 3,
+            footprintH: 3,
+            inputCount: 1,
+            storageCapacity: 500,
+            buildCost: { modular_frame: 6, steel_ingot: 12, circuit_board: 4 },
+            colorHex: "#0369a1"
         }
     ],
     recipes: [
@@ -888,21 +950,101 @@ export const DEFAULT_CATALOG = {
     goalRequired: MILESTONES[0].required
 };
 
+function normalizeMachineDef(m) {
+    if (!m || typeof m !== "object") return m;
+    const requiredMachineTier = m.requiredMachineTier !== undefined ? m.requiredMachineTier : (m.tier ?? 1);
+    const tier = m.tier !== undefined ? m.tier : requiredMachineTier;
+    const unlockedByMilestone = m.unlockedByMilestone !== undefined
+        ? m.unlockedByMilestone
+        : (m.requiredMilestoneId ?? null);
+    const storageCapacity = m.storageCapacity !== undefined ? m.storageCapacity : 0;
+    if (
+        m.requiredMachineTier === requiredMachineTier &&
+        m.tier === tier &&
+        m.unlockedByMilestone === unlockedByMilestone &&
+        m.storageCapacity === storageCapacity
+    ) {
+        return m;
+    }
+    return Object.assign({}, m, {
+        tier,
+        requiredMachineTier,
+        unlockedByMilestone,
+        storageCapacity
+    });
+}
+
+function normalizeRecipeDef(r) {
+    if (!r || typeof r !== "object") return r;
+    const requiredMachineTier = r.requiredMachineTier !== undefined ? r.requiredMachineTier : (r.tier ?? 1);
+    const tier = r.tier !== undefined ? r.tier : requiredMachineTier;
+    const unlockedByMilestone = r.unlockedByMilestone !== undefined
+        ? r.unlockedByMilestone
+        : (r.requiredMilestoneId ?? null);
+    if (
+        r.requiredMachineTier === requiredMachineTier &&
+        r.tier === tier &&
+        r.unlockedByMilestone === unlockedByMilestone
+    ) {
+        return r;
+    }
+    return Object.assign({}, r, {
+        tier,
+        requiredMachineTier,
+        unlockedByMilestone
+    });
+}
+
+function normalizeManualRecipeDef(r) {
+    if (!r || typeof r !== "object") return r;
+    const requiredTier = r.requiredTier !== undefined ? r.requiredTier : (r.tier ?? 1);
+    const tier = r.tier !== undefined ? r.tier : requiredTier;
+    const unlockedByMilestone = r.unlockedByMilestone !== undefined
+        ? r.unlockedByMilestone
+        : (r.requiredMilestoneId ?? null);
+    if (
+        r.requiredTier === requiredTier &&
+        r.tier === tier &&
+        r.unlockedByMilestone === unlockedByMilestone
+    ) {
+        return r;
+    }
+    return Object.assign({}, r, {
+        tier,
+        requiredTier,
+        unlockedByMilestone
+    });
+}
+
 export function buildCatalogIndex(rawCatalog = DEFAULT_CATALOG) {
-    const raw = rawCatalog || DEFAULT_CATALOG;
-    const biomes = Array.isArray(raw.biomes) ? raw.biomes : DEFAULT_CATALOG.biomes;
-    const ores = Array.isArray(raw.ores) ? raw.ores : DEFAULT_CATALOG.ores;
-    const items = Array.isArray(raw.items) ? raw.items : DEFAULT_CATALOG.items;
-    const machines = Array.isArray(raw.machines) ? raw.machines : DEFAULT_CATALOG.machines;
-    const recipes = Array.isArray(raw.recipes) ? raw.recipes : DEFAULT_CATALOG.recipes;
-    const manualRecipes = Array.isArray(raw.manualRecipes) ? raw.manualRecipes : DEFAULT_CATALOG.manualRecipes;
-    const drillTiers = Array.isArray(raw.drillTiers)
-        ? raw.drillTiers.slice().sort((a, b) => a.tier - b.tier)
+    const rawInput = rawCatalog || DEFAULT_CATALOG;
+    const biomes = Array.isArray(rawInput.biomes) ? rawInput.biomes : DEFAULT_CATALOG.biomes;
+    const ores = Array.isArray(rawInput.ores) ? rawInput.ores : DEFAULT_CATALOG.ores;
+    const items = Array.isArray(rawInput.items) ? rawInput.items : DEFAULT_CATALOG.items;
+    const rawMachines = Array.isArray(rawInput.machines) ? rawInput.machines : DEFAULT_CATALOG.machines;
+    const rawRecipes = Array.isArray(rawInput.recipes) ? rawInput.recipes : DEFAULT_CATALOG.recipes;
+    const rawManualRecipes = Array.isArray(rawInput.manualRecipes) ? rawInput.manualRecipes : DEFAULT_CATALOG.manualRecipes;
+    const machines = rawMachines.map(normalizeMachineDef);
+    const recipes = rawRecipes.map(normalizeRecipeDef);
+    const manualRecipes = rawManualRecipes.map(normalizeManualRecipeDef);
+    const drillTiers = Array.isArray(rawInput.drillTiers)
+        ? rawInput.drillTiers.slice().sort((a, b) => a.tier - b.tier)
         : DEFAULT_CATALOG.drillTiers;
-    const machineTiers = Array.isArray(raw.machineTiers)
-        ? raw.machineTiers.slice().sort((a, b) => a.tier - b.tier)
+    const machineTiers = Array.isArray(rawInput.machineTiers)
+        ? rawInput.machineTiers.slice().sort((a, b) => a.tier - b.tier)
         : DEFAULT_CATALOG.machineTiers;
-    const milestones = Array.isArray(raw.milestones) ? raw.milestones : DEFAULT_CATALOG.milestones;
+    const milestones = Array.isArray(rawInput.milestones) ? rawInput.milestones : DEFAULT_CATALOG.milestones;
+    const raw = Object.assign({}, rawInput, {
+        biomes,
+        ores,
+        items,
+        machines,
+        recipes,
+        manualRecipes,
+        drillTiers,
+        machineTiers,
+        milestones
+    });
 
     const biomesByIndex = biomes.slice();
     const biomesById = createDualLookup(biomesByIndex, (b) => b.id);

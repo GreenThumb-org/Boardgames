@@ -361,14 +361,14 @@ public static class AdversarialRegressionTests
 
                 // Remaining player continues playing with working tick loop (place conveyor + check state)
                 var gs = await p1.WaitForGameStateAsync(m => m.GetProperty("players").GetArrayLength() == 1);
-                int hubX = gs.GetProperty("hubX").GetInt32();
-                int hubY = gs.GetProperty("hubY").GetInt32();
+                int spawnX = gs.GetProperty("spawnX").GetInt32();
+                int spawnY = gs.GetProperty("spawnY").GetInt32();
 
                 await p1.SendJsonAsync(new
                 {
                     type = "action",
                     reqId = 1,
-                    action = new { kind = "place_machine", machineId = "conveyor_mk1", x = hubX + 3, y = hubY, dir = 3 }
+                    action = new { kind = "place_machine", machineId = "conveyor_mk1", x = spawnX, y = spawnY, dir = 3 }
                 });
                 var placeRes = await p1.WaitForMessageAsync(
                     m => m.GetProperty("type").GetString() == "action_result" && m.GetProperty("reqId").GetInt64() == 1);
@@ -412,8 +412,22 @@ public static class AdversarialRegressionTests
 
                 await clients[0].SendJsonAsync(new { type = "start_game" });
                 var init = await clients[0].WaitForGameStateAsync(m => m.GetProperty("phase").GetString() == "playing");
-                int hubX = init.GetProperty("hubX").GetInt32();
-                int hubY = init.GetProperty("hubY").GetInt32();
+                int spawnX = init.GetProperty("spawnX").GetInt32();
+                int spawnY = init.GetProperty("spawnY").GetInt32();
+                var mineTiles = new HashSet<(int, int)>();
+                foreach (var m in init.GetProperty("mines").EnumerateArray())
+                    mineTiles.Add((m.GetProperty("x").GetInt32(), m.GetProperty("y").GetInt32()));
+                var beltSpots = new List<(int X, int Y)>();
+                for (int dx = -1; dx <= 1 && beltSpots.Count < 6; dx++)
+                {
+                    for (int dy = -1; dy <= 1 && beltSpots.Count < 6; dy++)
+                    {
+                        int bx = spawnX + dx, by = spawnY + dy;
+                        if (!mineTiles.Contains((bx, by))) beltSpots.Add((bx, by));
+                    }
+                }
+                Assert.Equal(6, beltSpots.Count);
+
                 for (int i = 1; i < 6; i++)
                     await clients[i].WaitForGameStateAsync(m => m.GetProperty("phase").GetString() == "playing");
 
@@ -434,12 +448,13 @@ public static class AdversarialRegressionTests
                         Assert.True(res.GetProperty("ok").GetBoolean());
                     }
 
-                    // Each client places 1 conveyor at a distinct offset from Hub
+                    // Each client places 1 conveyor at a distinct mine-free tile on the spawn pad
+                    var (bx, by) = beltSpots[idx];
                     await client.SendJsonAsync(new
                     {
                         type = "action",
                         reqId = 99,
-                        action = new { kind = "place_machine", machineId = "conveyor_mk1", x = hubX + 2 + idx, y = hubY + 2, dir = 1 }
+                        action = new { kind = "place_machine", machineId = "conveyor_mk1", x = bx, y = by, dir = 1 }
                     });
                     var pRes = await client.WaitForMessageAsync(
                         m => m.GetProperty("type").GetString() == "action_result" && m.GetProperty("reqId").GetInt64() == 99,
@@ -449,23 +464,24 @@ public static class AdversarialRegressionTests
 
                 await Task.WhenAll(tasks);
 
-                // All 6 clients must converge on 6 machines and identical exploredB64 + sharedInventory
+                // All 6 clients must converge on 6 machines and identical exploredRev + personal inventories (no sharedInventory)
                 string? refExplored = null;
-                int? refPlates = null;
                 for (int i = 0; i < 6; i++)
                 {
                     var finalState = await clients[i].WaitForGameStateAsync(
                         m => m.GetProperty("machines").GetArrayLength() == 6,
                         timeoutMs: 6000,
                         description: $"client {i} 6 machines");
+                    Assert.False(finalState.TryGetProperty("sharedInventory", out _), "sharedInventory must be absent in V3.");
                     string exp = finalState.GetProperty("exploredRev").GetInt64().ToString();
-                    int plates = finalState.GetProperty("sharedInventory").GetProperty("iron_plate").GetInt32();
-                    Assert.Equal(18, plates); // 24 starter - 6 belts = 18
-
                     refExplored ??= exp;
-                    refPlates ??= plates;
                     Assert.Equal(refExplored, exp);
-                    Assert.Equal(refPlates, plates);
+
+                    foreach (var p in finalState.GetProperty("players").EnumerateArray())
+                    {
+                        int plates = p.GetProperty("inventory").GetProperty("iron_plate").GetInt32();
+                        Assert.Equal(23, plates); // 24 starter - 1 belt = 23 per player
+                    }
                 }
             }
             finally
@@ -519,7 +535,13 @@ public static class AdversarialRegressionTests
             await client.SendJsonAsync(new { type = "create_lobby", playerName = "Tester", seed = 505 });
             await client.WaitForTypeAsync("welcome");
             await client.SendJsonAsync(new { type = "start_game" });
-            await client.WaitForGameStateAsync(m => m.GetProperty("phase").GetString() == "playing");
+            var initGs = await client.WaitForGameStateAsync(m => m.GetProperty("phase").GetString() == "playing");
+            int sx = initGs.GetProperty("spawnX").GetInt32();
+            int sy = initGs.GetProperty("spawnY").GetInt32();
+            await client.SendJsonAsync(new { type = "action", reqId = 9, action = new { kind = "place_hub", x = sx - 1, y = sy - 1 } });
+            var hubRes = await client.WaitForMessageAsync(
+                m => m.GetProperty("type").GetString() == "action_result" && m.GetProperty("reqId").GetInt64() == 9);
+            Assert.True(hubRes.GetProperty("ok").GetBoolean());
 
             client.ClearMessages();
             await client.SendRawTextAsync("{\"type\":\"action\",\"reqId\":\"bad\",\"action\":{\"kind\":\"move\",\"dx\":1,\"dy\":0}}");
@@ -573,8 +595,8 @@ public static class AdversarialRegressionTests
 
             await good.SendJsonAsync(new { type = "start_game" });
             var init = await good.WaitForGameStateAsync(m => m.GetProperty("phase").GetString() == "playing");
-            int hubX = init.GetProperty("hubX").GetInt32();
-            int hubY = init.GetProperty("hubY").GetInt32();
+            int spawnX = init.GetProperty("spawnX").GetInt32();
+            int spawnY = init.GetProperty("spawnY").GetInt32();
 
             // Abruptly sever broken's underlying stream while game is running
             broken.AbortUnderlyingStream();
@@ -585,7 +607,7 @@ public static class AdversarialRegressionTests
             {
                 type = "action",
                 reqId = 42,
-                action = new { kind = "place_machine", machineId = "conveyor_mk1", x = hubX + 3, y = hubY, dir = 3 }
+                action = new { kind = "place_machine", machineId = "conveyor_mk1", x = spawnX, y = spawnY, dir = 3 }
             });
             var res = await good.WaitForMessageAsync(
                 m => m.GetProperty("type").GetString() == "action_result" && m.GetProperty("reqId").GetInt64() == 42,

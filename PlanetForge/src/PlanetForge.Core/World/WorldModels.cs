@@ -68,8 +68,11 @@ public sealed class WorldMap
 
     public int Width { get; }
     public int Height { get; }
-    public int HubX { get; }
-    public int HubY { get; }
+    public int? HubX { get; private set; }
+    public int? HubY { get; private set; }
+    public bool HubPlaced => HubX.HasValue && HubY.HasValue;
+    public int SpawnX { get; }
+    public int SpawnY { get; }
     public int Seed { get; }
     public string MapSizeId { get; }
     public BiomeParams BiomeParams { get; }
@@ -81,17 +84,31 @@ public sealed class WorldMap
     public WorldMap(
         int width,
         int height,
-        int hubX,
-        int hubY,
+        int? hubX,
+        int? hubY,
         int seed,
         string mapSizeId,
         BiomeParams biomeParams,
         byte[] exploredBitset,
         IEnumerable<OreMine> mines,
-        long exploredRev = 0)
+        long exploredRev = 0,
+        int? spawnX = null,
+        int? spawnY = null)
     {
         if (width <= 0) throw new ArgumentOutOfRangeException(nameof(width));
         if (height <= 0) throw new ArgumentOutOfRangeException(nameof(height));
+        if (hubX.HasValue != hubY.HasValue)
+            throw new ArgumentException("HubX and HubY must either both be set or both be null.");
+        if (hubX.HasValue && (hubX.Value < 0 || hubX.Value >= width || hubY!.Value < 0 || hubY.Value >= height))
+            throw new ArgumentOutOfRangeException(nameof(hubX), "Hub coordinates out of bounds.");
+
+        int resolvedSpawnX = spawnX ?? (width / 2);
+        int resolvedSpawnY = spawnY ?? (height / 2);
+        if (resolvedSpawnX < 0 || resolvedSpawnX >= width)
+            throw new ArgumentOutOfRangeException(nameof(spawnX), "SpawnX out of bounds.");
+        if (resolvedSpawnY < 0 || resolvedSpawnY >= height)
+            throw new ArgumentOutOfRangeException(nameof(spawnY), "SpawnY out of bounds.");
+
         ArgumentNullException.ThrowIfNull(exploredBitset);
         ArgumentNullException.ThrowIfNull(mines);
 
@@ -103,14 +120,18 @@ public sealed class WorldMap
         Height = height;
         HubX = hubX;
         HubY = hubY;
+        SpawnX = resolvedSpawnX;
+        SpawnY = resolvedSpawnY;
         Seed = seed;
         MapSizeId = string.IsNullOrWhiteSpace(mapSizeId) ? "custom" : mapSizeId;
         BiomeParams = biomeParams;
         ExploredBitset = exploredBitset;
         ExploredRev = exploredRev;
 
-        double maxDx = Math.Max(hubX, width - 1 - hubX);
-        double maxDy = Math.Max(hubY, height - 1 - hubY);
+        int centerX = width / 2;
+        int centerY = height / 2;
+        double maxDx = Math.Max(centerX, width - 1 - centerX);
+        double maxDy = Math.Max(centerY, height - 1 - centerY);
         _maxDist = Math.Max(1.0, Math.Sqrt(maxDx * maxDx + maxDy * maxDy));
 
         var mineList = mines.ToArray();
@@ -128,17 +149,31 @@ public sealed class WorldMap
 
     public int GetIndex(int x, int y) => y * Width + x;
 
-    public bool IsHubPad(int x, int y) => Math.Abs(x - HubX) <= 1 && Math.Abs(y - HubY) <= 1;
+    public bool IsHubPad(int x, int y) =>
+        HubX.HasValue && HubY.HasValue && Math.Abs(x - HubX.Value) <= 1 && Math.Abs(y - HubY.Value) <= 1;
+
+    public void SetHubPosition(int? hubX, int? hubY)
+    {
+        if (hubX.HasValue != hubY.HasValue)
+            throw new ArgumentException("HubX and HubY must either both be set or both be null.");
+        if (hubX.HasValue && !InBounds(hubX.Value, hubY!.Value))
+            throw new ArgumentOutOfRangeException(nameof(hubX), "Hub coordinates out of bounds.");
+
+        HubX = hubX;
+        HubY = hubY;
+    }
 
     public byte GetBiomeIndex(int x, int y)
     {
         if (!InBounds(x, y)) throw new ArgumentOutOfRangeException(nameof(x));
 
-        if (Math.Abs(x - HubX) <= 2 && Math.Abs(y - HubY) <= 2)
+        int centerX = Width / 2;
+        int centerY = Height / 2;
+        if (Math.Abs(x - centerX) <= 2 && Math.Abs(y - centerY) <= 2)
             return 0;
 
-        double dx = x - HubX;
-        double dy = y - HubY;
+        double dx = x - centerX;
+        double dy = y - centerY;
         double normDist = Math.Sqrt(dx * dx + dy * dy) / _maxDist;
         double angle = Math.Atan2(dy, dx);
 

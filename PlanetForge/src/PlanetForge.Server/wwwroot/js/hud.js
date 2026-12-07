@@ -1,6 +1,13 @@
-import { SEAT_COLORS, DIR_NAMES, isMachineUnlockedForState } from "./renderer.js";
+import { SEAT_COLORS, DIR_NAMES, isMachineUnlockedForState, getVisibleBuildMachines } from "./renderer.js";
 import { MILESTONES, FINAL_GOAL, getEndlessWaveGoal } from "./catalog.js";
-import { WORKBENCH_RANGE } from "./engine.js";
+import {
+  WORKBENCH_RANGE,
+  HUB_INTERACT_RANGE,
+  MAX_MACHINE_BUFFER_PER_OUTPUT,
+  isPlayerNearHub,
+  isPlayerNearWorkbench,
+  scanNearestResource
+} from "./engine.js";
 
 const MAP_SIZE_LABELS = {
   small: "Small \u2014 200\u00d7200",
@@ -44,17 +51,61 @@ function formatCostMap(costMap, catalog) {
     .join(", ");
 }
 
-function canAfford(costMap, sharedInventory) {
+function canAfford(costMap, inventory) {
   if (!costMap) {
     return true;
   }
   for (const [itemId, qty] of Object.entries(costMap)) {
-    const have = (sharedInventory && sharedInventory[itemId]) || 0;
+    const have = (inventory && inventory[itemId]) || 0;
     if (have < qty) {
       return false;
     }
   }
   return true;
+}
+
+function getLocalPlayer(state, localPlayerId) {
+  if (!state || !Array.isArray(state.players) || !localPlayerId) {
+    return null;
+  }
+  return state.players.find((p) => p.playerId === localPlayerId) || null;
+}
+
+function getLocalInventory(state, localPlayerId) {
+  const player = getLocalPlayer(state, localPlayerId);
+  return player && player.inventory && typeof player.inventory === "object" ? player.inventory : {};
+}
+
+function getMachineBufferCapacity(machine, mDef) {
+  if (mDef && typeof mDef.storageCapacity === "number" && mDef.storageCapacity > 0) {
+    return mDef.storageCapacity;
+  }
+  if (machine.machineId === "hub" || (mDef && mDef.category === "Hub")) {
+    return 200;
+  }
+  if (machine.machineId === "storage_mk1") return 40;
+  if (machine.machineId === "storage_mk2") return 160;
+  if (machine.machineId === "storage_mk3") return 500;
+  if (mDef && mDef.category === "Transport") {
+    return 1;
+  }
+  if (mDef && mDef.category === "Workbench") {
+    return 0;
+  }
+  return MAX_MACHINE_BUFFER_PER_OUTPUT || 10;
+}
+
+function formatPurityLabel(purity, purityMul) {
+  const mul = typeof purityMul === "number"
+    ? purityMul
+    : (purity === "pure" ? 2.0 : (purity === "impure" ? 0.5 : 1.0));
+  if (mul >= 1.5) {
+    return { text: "Pure (2x)", color: "#22c55e" };
+  }
+  if (mul <= 0.75) {
+    return { text: "Impure (0.5x)", color: "#f97316" };
+  }
+  return { text: "Normal (1x)", color: "#38bdf8" };
 }
 
 function formatTimestamp(ts) {
@@ -160,6 +211,10 @@ export class HudController {
     this.lobbyGuideBuilt = false;
     this.lastStageSig = null;
     this.stageRefs = null;
+    this.hubGoalWarningEl = null;
+    this.lastHubPromptSig = null;
+    this.lastScannerSelectCatalog = null;
+    this.lastScannerReadoutSig = null;
 
     this.dom = {
       selectMapSize: document.getElementById("select-map-size"),
@@ -204,6 +259,10 @@ export class HudController {
       hudMachineTier: document.getElementById("hud-machine-tier"),
       hudExploredPct: document.getElementById("hud-explored-pct"),
       hudStatusToast: document.getElementById("hud-status-toast"),
+      hubPromptBanner: document.getElementById("hub-prompt-banner"),
+      panelScanner: document.getElementById("panel-scanner"),
+      scannerResourceSelect: document.getElementById("scanner-resource-select"),
+      scannerReadout: document.getElementById("scanner-readout"),
       panelInventory: document.getElementById("panel-inventory"),
       inventoryList: document.getElementById("inventory-list"),
       panelBuildBar: document.getElementById("panel-build-bar"),
@@ -222,6 +281,16 @@ export class HudController {
       btnExportSave: document.getElementById("btn-export-save"),
       btnLeaveGame: document.getElementById("btn-leave-game")
     };
+
+    if (this.dom.scannerResourceSelect) {
+      this.dom.scannerResourceSelect.addEventListener("change", () => {
+        const oreId = this.dom.scannerResourceSelect.value || null;
+        if (this.callbacks.onSetScanner) {
+          this.callbacks.onSetScanner(oreId);
+        }
+        this.dom.scannerResourceSelect.blur();
+      });
+    }
   }
 
   showLobbyScreen() {
@@ -302,10 +371,18 @@ export class HudController {
     this.goalRowRefs.clear();
     this.lastStageSig = null;
     this.stageRefs = null;
+    this.hubGoalWarningEl = null;
+    this.lastHubPromptSig = null;
+    this.lastScannerSelectCatalog = null;
+    this.lastScannerReadoutSig = null;
     this.lastWorkbenchKey = null;
     this.lastInventorySig = null;
     this.lastPlayersSig = null;
     this.lastExploredRev = null;
+    if (this.dom.hubPromptBanner) {
+      this.dom.hubPromptBanner.classList.add("hidden");
+      clearChildren(this.dom.hubPromptBanner);
+    }
     if (this.dom.lobbyMapSize) {
       this.dom.lobbyMapSize.textContent = "Map: " + this.getSelectedMapLabel();
     }
@@ -577,8 +654,10 @@ export class HudController {
     this.dom.hudMachineTier.textContent = getStageShortLabel(state);
     this.dom.hudExploredPct.textContent = this._computeExploredPct(state) + "%";
 
-    this._renderStagePanel(state, catalog);
-    this._renderInventoryPanel(state, catalog);
+    this._renderHubPromptBanner(state, uiState);
+    this._renderStagePanel(state, catalog, uiState);
+    this._renderScannerPanel(state, catalog, uiState);
+    this._renderInventoryPanel(state, catalog, uiState);
     this._renderPlayersPanel(state, uiState.localPlayerId);
     this._renderBuildBar(state, catalog, uiState);
     this._renderInspector(state, catalog, uiState);
@@ -587,11 +666,147 @@ export class HudController {
     }
   }
 
-  _renderStagePanel(state, catalog) {
+  _renderHubPromptBanner(state, uiState) {
+    const banner = this.dom.hubPromptBanner;
+    if (!banner) {
+      return;
+    }
+    const hubPlaced = Boolean(state && state.hubPlaced);
+    const sig = hubPlaced ? "placed" : (uiState && uiState.buildTool === "hub" ? "selecting" : "prompt");
+    if (this.lastHubPromptSig === sig) {
+      return;
+    }
+    this.lastHubPromptSig = sig;
+    clearChildren(banner);
+
+    if (hubPlaced) {
+      banner.classList.add("hidden");
+      return;
+    }
+
+    banner.classList.remove("hidden");
+    if (sig === "selecting") {
+      banner.appendChild(el("span", "", "Click any clear 3\u00d73 ground area to deploy your Expedition Hub!"));
+      const cancelBtn = el("button", "btn btn-secondary btn-xs", "Cancel");
+      cancelBtn.type = "button";
+      cancelBtn.addEventListener("click", () => {
+        if (this.callbacks.onSelectBuildTool) {
+          this.callbacks.onSelectBuildTool(null);
+        }
+      });
+      banner.appendChild(cancelBtn);
+    } else {
+      banner.appendChild(el("span", "", "Deploy your 3\u00d73 Expedition Hub to unlock Workbench crafting & Goal delivery."));
+      const deployBtn = el("button", "btn btn-primary btn-xs", "Select Hub (1)");
+      deployBtn.type = "button";
+      deployBtn.addEventListener("click", () => {
+        if (this.callbacks.onSelectBuildTool) {
+          this.callbacks.onSelectBuildTool("hub");
+        }
+      });
+      banner.appendChild(deployBtn);
+    }
+  }
+
+  _renderScannerPanel(state, catalog, uiState) {
+    const select = this.dom.scannerResourceSelect;
+    const readout = this.dom.scannerReadout;
+    if (!select || !readout) {
+      return;
+    }
+
+    const ores = catalog && catalog.raw && Array.isArray(catalog.raw.ores) ? catalog.raw.ores : [];
+    if (this.lastScannerSelectCatalog !== catalog) {
+      this.lastScannerSelectCatalog = catalog;
+      clearChildren(select);
+      const noneOpt = document.createElement("option");
+      noneOpt.value = "";
+      noneOpt.textContent = "-- Select Ore to Scan --";
+      select.appendChild(noneOpt);
+      for (const ore of ores) {
+        const opt = document.createElement("option");
+        opt.value = ore.id;
+        const tierNum = ore.requiredDrillTier || ore.tier || 1;
+        opt.textContent = ore.name + " (Tier " + tierNum + ")";
+        select.appendChild(opt);
+      }
+    }
+
+    const localPlayer = getLocalPlayer(state, uiState ? uiState.localPlayerId : null);
+    const selectedOreId = uiState && uiState.scannerOreId !== undefined
+      ? (uiState.scannerOreId || "")
+      : ((localPlayer && localPlayer.scannerOreId) || "");
+
+    if (document.activeElement !== select && select.value !== selectedOreId) {
+      select.value = selectedOreId;
+    }
+
+    if (!selectedOreId) {
+      if (this.lastScannerReadoutSig !== "none") {
+        this.lastScannerReadoutSig = "none";
+        clearChildren(readout);
+        readout.className = "scanner-readout muted";
+        readout.textContent = "Select an ore deposit to scan direction and distance.";
+      }
+      return;
+    }
+
+    if (!localPlayer) {
+      if (this.lastScannerReadoutSig !== "noplayer") {
+        this.lastScannerReadoutSig = "noplayer";
+        clearChildren(readout);
+        readout.className = "scanner-readout muted";
+        readout.textContent = "Waiting for pilot telemetry...";
+      }
+      return;
+    }
+
+    const scan = scanNearestResource(state, localPlayer, selectedOreId);
+    const oreDef = catalog.oresById ? catalog.oresById[selectedOreId] : null;
+    const oreName = oreDef ? oreDef.name : selectedOreId;
+
+    if (!scan || !scan.found) {
+      const sig = "empty|" + selectedOreId;
+      if (this.lastScannerReadoutSig === sig) {
+        return;
+      }
+      this.lastScannerReadoutSig = sig;
+      clearChildren(readout);
+      readout.className = "scanner-readout muted";
+      readout.textContent = "No deposits of " + oreName + " found on this planet.";
+      return;
+    }
+
+    const deg = Math.round(scan.bearingDeg);
+    const distText = scan.distance.toFixed(1) + " tiles";
+    const purityInfo = formatPurityLabel(scan.purity, scan.purityMul);
+    const sig = [selectedOreId, scan.cardinal, deg, distText, purityInfo.text].join("|");
+    if (this.lastScannerReadoutSig === sig) {
+      return;
+    }
+    this.lastScannerReadoutSig = sig;
+
+    clearChildren(readout);
+    readout.className = "scanner-readout";
+
+    const grid = el("div", "scanner-readout-grid");
+    grid.appendChild(el("span", "scanner-bearing", (scan.cardinal || "N") + " (" + deg + "\u00b0)"));
+    grid.appendChild(el("span", "scanner-distance", distText));
+    const purityEl = el("span", "scanner-purity", purityInfo.text);
+    purityEl.style.color = purityInfo.color;
+    grid.appendChild(purityEl);
+    readout.appendChild(grid);
+  }
+
+  _renderStagePanel(state, catalog, uiState) {
     const container = this.dom.goalList;
     const required = state.goalRequired || {};
     const progress = state.goalProgress || {};
-    const inv = state.sharedInventory || {};
+    const localPlayerId = uiState ? uiState.localPlayerId : null;
+    const inv = getLocalInventory(state, localPlayerId);
+    const localPlayer = getLocalPlayer(state, localPlayerId);
+    const hubPlaced = Boolean(state.hubPlaced);
+    const nearHub = isPlayerNearHub(state, localPlayer);
     const entries = Object.entries(required);
     const stageSig = (state.currentStageId || "") + "|" + (state.endlessWave || 0) + "|" + entries.map(([k]) => k).join(",");
 
@@ -612,6 +827,9 @@ export class HudController {
       const unlockEl = el("div", "stage-unlocks", "");
       header.appendChild(unlockEl);
       container.appendChild(header);
+
+      this.hubGoalWarningEl = el("div", "hub-goal-warning hidden");
+      container.appendChild(this.hubGoalWarningEl);
 
       this.goalBannerEl = el(
         "div",
@@ -675,6 +893,35 @@ export class HudController {
       this.stageRefs.unlockEl.textContent = info.unlocksText;
     }
 
+    if (this.hubGoalWarningEl) {
+      const warnMode = !hubPlaced ? "nohub" : (!nearHub ? "far" : "ok");
+      if (this.hubGoalWarningEl.dataset.mode !== warnMode) {
+        this.hubGoalWarningEl.dataset.mode = warnMode;
+        clearChildren(this.hubGoalWarningEl);
+        if (warnMode === "nohub") {
+          this.hubGoalWarningEl.classList.remove("hidden");
+          this.hubGoalWarningEl.appendChild(
+            el("span", "", "Place your 3\u00d73 Expedition Hub first to unlock Goal delivery.")
+          );
+          const pickHubBtn = el("button", "btn btn-primary btn-xs", "Place Expedition Hub");
+          pickHubBtn.type = "button";
+          pickHubBtn.addEventListener("click", () => {
+            if (this.callbacks.onSelectBuildTool) {
+              this.callbacks.onSelectBuildTool("hub");
+            }
+          });
+          this.hubGoalWarningEl.appendChild(pickHubBtn);
+        } else if (warnMode === "far") {
+          this.hubGoalWarningEl.classList.remove("hidden");
+          this.hubGoalWarningEl.appendChild(
+            el("span", "", "Move within 4.5 tiles of the Expedition Hub to deliver goal items.")
+          );
+        } else {
+          this.hubGoalWarningEl.classList.add("hidden");
+        }
+      }
+    }
+
     if (this.goalBannerEl) {
       this.goalBannerEl.classList.toggle("hidden", !state.goalCompleted);
     }
@@ -697,9 +944,9 @@ export class HudController {
 
       if (remaining > 0) {
         rowRef.btnOne.classList.remove("hidden");
-        rowRef.btnOne.disabled = avail <= 0;
+        rowRef.btnOne.disabled = !hubPlaced || !nearHub || avail <= 0;
         rowRef.btnAll.classList.remove("hidden");
-        rowRef.btnAll.disabled = deliverMax <= 0;
+        rowRef.btnAll.disabled = !hubPlaced || !nearHub || deliverMax <= 0;
         rowRef.doneBadge.classList.add("hidden");
       } else {
         rowRef.btnOne.classList.add("hidden");
@@ -712,8 +959,8 @@ export class HudController {
     }
   }
 
-  _renderInventoryPanel(state, catalog) {
-    const inv = state.sharedInventory || {};
+  _renderInventoryPanel(state, catalog, uiState) {
+    const inv = getLocalInventory(state, uiState ? uiState.localPlayerId : null);
     const items = Array.isArray(catalog.raw.items) ? catalog.raw.items : [];
     const sig = items.map((it) => (inv[it.id] || 0)).join(",");
     if (this.lastInventorySig === sig) {
@@ -766,14 +1013,16 @@ export class HudController {
   }
 
   _renderBuildBar(state, catalog, uiState) {
-    const machines = Array.isArray(catalog.raw.machines) ? catalog.raw.machines : [];
-    const inv = state.sharedInventory || {};
+    const machines = getVisibleBuildMachines(state, catalog);
+    const inv = getLocalInventory(state, uiState.localPlayerId);
+    const hubPlaced = Boolean(state.hubPlaced);
     const keyParts = [
+      hubPlaced ? 1 : 0,
       state.currentTier || 1,
       (Array.isArray(state.unlockedIds) ? state.unlockedIds.length : 0),
       uiState.buildTool || "",
       uiState.buildDir,
-      machines.map((m) => (isMachineUnlockedForState(state, m) ? (canAfford(m.buildCost, inv) ? "2" : "1") : "0")).join("")
+      machines.map((m) => m.id + ":" + (isMachineUnlockedForState(state, m) ? (canAfford(m.buildCost, inv) ? "2" : "1") : "0")).join(",")
     ];
     const sig = keyParts.join("|");
     if (this.lastBuildBarKey === sig) {
@@ -800,8 +1049,14 @@ export class HudController {
       const unlocked = isMachineUnlockedForState(state, m);
       const affordable = canAfford(m.buildCost, inv);
       const isSelected = uiState.buildTool === m.id;
+      const isHubNeeded = m.id === "hub" && !hubPlaced;
 
-      const btn = el("button", isSelected ? "build-btn active" : "build-btn");
+      const btnClass = [
+        "build-btn",
+        isSelected ? "active" : "",
+        isHubNeeded ? "build-btn-hub-needed" : ""
+      ].filter(Boolean).join(" ");
+      const btn = el("button", btnClass);
       btn.type = "button";
       btn.disabled = !unlocked;
 
@@ -812,12 +1067,20 @@ export class HudController {
       const fw = m.footprintW || 1;
       const fh = m.footprintH || 1;
       const sizeTag = (fw > 1 || fh > 1) ? " [" + fw + "x" + fh + "]" : "";
-      title.appendChild(el("span", "", (i + 1) + ". " + m.name + sizeTag));
+      const hotkeyPrefix = i < 9 ? (i + 1) + ". " : "";
+      title.appendChild(el("span", "", hotkeyPrefix + m.name + sizeTag));
       btn.appendChild(title);
 
-      const costText = unlocked
-        ? formatCostMap(m.buildCost, catalog)
-        : "Locked \u2014 Tier " + (m.requiredMachineTier || 1) + (m.unlockedByMilestone ? " / " + m.unlockedByMilestone.replace("m", "").replace("_", ".") : "");
+      let costText;
+      if (!unlocked) {
+        costText = "Locked \u2014 Tier " + (m.requiredMachineTier || 1) + (m.unlockedByMilestone ? " / " + m.unlockedByMilestone.replace("m", "").replace("_", ".") : "");
+      } else if (m.id === "hub") {
+        costText = "Starter Kit (Free)";
+      } else if ((m.storageCapacity || 0) > 0) {
+        costText = "Cap " + m.storageCapacity + " \u00b7 " + formatCostMap(m.buildCost, catalog);
+      } else {
+        costText = formatCostMap(m.buildCost, catalog);
+      }
       const costEl = el("div", "build-btn-cost", costText);
       if (unlocked && !affordable) {
         costEl.style.color = "#fca5a5";
@@ -846,29 +1109,20 @@ export class HudController {
   }
 
   _renderWorkbench(state, catalog, uiState) {
-    const inv = state.sharedInventory || {};
+    const inv = getLocalInventory(state, uiState.localPlayerId);
     const tier = state.currentTier || 1;
-    const players = Array.isArray(state.players) ? state.players : [];
-    const me = players.find((p) => p.playerId === uiState.localPlayerId) || null;
-    let near = false;
-    if (me && Array.isArray(state.machines)) {
-      for (const m of state.machines) {
-        if (m.machineId === "workbench") {
-          const cx = m.x + (m.w || 1) * 0.5;
-          const cy = m.y + (m.h || 1) * 0.5;
-          if (Math.hypot(me.x - cx, me.y - cy) <= WORKBENCH_RANGE + 1e-9) {
-            near = true;
-            break;
-          }
-        }
-      }
-    }
+    const me = getLocalPlayer(state, uiState.localPlayerId);
+    const near = isPlayerNearWorkbench(state, me);
 
     const banner = this.dom.workbenchBanner;
     if (banner) {
-      banner.textContent = near
-        ? "In Workbench Range (\u2264 4.5m) \u2014 Full Manual Crafting Unlocked"
-        : "Pocket Crafting Only \u2014 Move near a Workbench for more recipes";
+      if (near) {
+        banner.textContent = "In Hub / Workbench Range (\u2264 " + WORKBENCH_RANGE + "m) \u2014 Full Manual Crafting Unlocked";
+      } else if (!state.hubPlaced) {
+        banner.textContent = "Pocket Crafting Only \u2014 Place the Expedition Hub or a Workbench nearby for more recipes";
+      } else {
+        banner.textContent = "Pocket Crafting Only \u2014 Move near the Expedition Hub or a Workbench for more recipes";
+      }
       banner.className = near ? "proximity-banner in-range" : "proximity-banner out-of-range";
     }
 
@@ -880,7 +1134,7 @@ export class HudController {
       }
       return s;
     }).join(",");
-    const sig = [near ? 1 : 0, tier, stockSig].join("|");
+    const sig = [near ? 1 : 0, state.hubPlaced ? 1 : 0, tier, stockSig].join("|");
     if (this.lastWorkbenchKey === sig) {
       return;
     }
@@ -890,7 +1144,7 @@ export class HudController {
     clearChildren(list);
     const sections = [
       { label: "Pocket Recipes (always available)", filter: (r) => !r.requiresWorkbench },
-      { label: "Workbench Recipes", filter: (r) => Boolean(r.requiresWorkbench) }
+      { label: "Workbench & Hub Recipes", filter: (r) => Boolean(r.requiresWorkbench) }
     ];
     for (const section of sections) {
       list.appendChild(el("div", "inspector-section-label", section.label));
@@ -974,7 +1228,11 @@ export class HudController {
     }
 
     const mDef = catalog.machinesById[machine.machineId];
-    const inv = state.sharedInventory || {};
+    const inv = getLocalInventory(state, uiState.localPlayerId);
+    const localPlayer = getLocalPlayer(state, uiState.localPlayerId);
+    const isHub = machine.machineId === "hub" || (mDef && mDef.category === "Hub");
+    const isStorage = mDef && mDef.category === "Storage";
+    const isProcessor = mDef && mDef.category === "Processor";
     const mw = machine.w || (mDef && mDef.footprintW) || 1;
     const mh = machine.h || (mDef && mDef.footprintH) || 1;
     const baseKey = machine.x + "|" + machine.y + "|" + machine.machineId + "|" + machine.dir;
@@ -990,16 +1248,21 @@ export class HudController {
       header.appendChild(el("span", "inspector-meta", "(" + machine.x + "," + machine.y + ") " + mw + "\u00d7" + mh + " " + DIR_NAMES[machine.dir % 4]));
       container.appendChild(header);
 
-      if (mDef && mDef.category === "Processor") {
+      if (isProcessor) {
         const n = mDef.inputCount || 1;
         container.appendChild(el("div", "muted", "Inputs: " + n + " rear port" + (n > 1 ? "s" : "") + " \u2192 1 front output"));
+      } else if (isStorage) {
+        const storageCap = getMachineBufferCapacity(machine, mDef);
+        container.appendChild(el("div", "muted", "Tier " + (mDef.tier || 1) + " Storage \u2014 Capacity: " + storageCap + " items"));
+      } else if (isHub) {
+        container.appendChild(el("div", "muted", "Provides Workbench crafting & Orbital Goal drop-off within 4.5 tiles."));
       }
 
       const statusEl = el("div", "inspector-status", "");
       container.appendChild(statusEl);
 
       let recipeSelect = null;
-      if (mDef && mDef.category === "Processor") {
+      if (isProcessor) {
         container.appendChild(el("div", "inspector-section-label", "Recipe"));
         recipeSelect = document.createElement("select");
         recipeSelect.id = "inspector-recipe-select";
@@ -1063,11 +1326,14 @@ export class HudController {
       }
     }
 
+    const nearHub = isPlayerNearHub(state, localPlayer);
     const dynamicKey = [
       machine.recipeId || "",
       JSON.stringify(machine.inputBuffer || {}),
       JSON.stringify(machine.outputBuffer || {}),
-      Object.keys(inv).map((k) => k + ":" + inv[k]).join(",")
+      Object.keys(inv).sort().map((k) => k + ":" + inv[k]).join(","),
+      isHub ? (nearHub ? "near" : "far") : "",
+      isHub ? JSON.stringify(state.goalProgress || {}) + "|" + JSON.stringify(state.goalRequired || {}) : ""
     ].join("|");
 
     if (this.lastInspectorDynamicKey === dynamicKey) {
@@ -1076,10 +1342,14 @@ export class HudController {
     this.lastInspectorDynamicKey = dynamicKey;
     clearChildren(dynamicBody);
 
-    if (mDef && mDef.category === "Processor") {
+    const cap = getMachineBufferCapacity(machine, mDef);
+    const outEntries = machine.outputBuffer ? Object.entries(machine.outputBuffer).filter(([, v]) => v > 0) : [];
+    const totalOut = outEntries.reduce((sum, [, qty]) => sum + qty, 0);
+
+    if (isProcessor) {
       const activeRecipe = machine.recipeId ? catalog.recipesById[machine.recipeId] : null;
       if (activeRecipe && activeRecipe.inputs) {
-        dynamicBody.appendChild(el("div", "inspector-section-label", "Feed Inputs from Stockpile"));
+        dynamicBody.appendChild(el("div", "inspector-section-label", "Feed Inputs from Personal Inventory"));
         for (const [itemId, reqQty] of Object.entries(activeRecipe.inputs)) {
           const itemDef = catalog.itemsById[itemId];
           const itemName = itemDef ? itemDef.name : itemId;
@@ -1087,7 +1357,7 @@ export class HudController {
           const avail = inv[itemId] || 0;
 
           const row = el("div", "buffer-row");
-          row.appendChild(el("span", "", itemName + " (Buf: " + inBuf + ", Stock: " + avail + ")"));
+          row.appendChild(el("span", "", itemName + " (Buf: " + inBuf + ", Inv: " + avail + ")"));
           const btnWrap = el("div", "goal-actions");
 
           const btnOne = el("button", "btn btn-secondary btn-xs", "+" + reqQty);
@@ -1117,37 +1387,171 @@ export class HudController {
       }
     }
 
-    const outEntries = machine.outputBuffer ? Object.entries(machine.outputBuffer).filter(([, v]) => v > 0) : [];
-    if (outEntries.length > 0) {
-      dynamicBody.appendChild(el("div", "inspector-section-label", "Output Buffer"));
-      for (const [itemId, qty] of outEntries) {
+    if (isStorage) {
+      const remainingCap = Math.max(0, cap - totalOut);
+      dynamicBody.appendChild(el("div", "inspector-section-label", "Deposit from Personal Inventory"));
+      const catalogItems = catalog && catalog.raw && Array.isArray(catalog.raw.items) ? catalog.raw.items : [];
+      const depositCandidates = catalogItems.filter((it) => (inv[it.id] || 0) > 0);
+      if (depositCandidates.length === 0) {
+        dynamicBody.appendChild(el("div", "muted", "Personal inventory is empty."));
+      } else {
+        for (const item of depositCandidates) {
+          const avail = inv[item.id] || 0;
+          const row = el("div", "buffer-row");
+          const left = el("div", "inv-left");
+          const sw = el("span", "color-swatch");
+          sw.style.backgroundColor = item.colorHex || "#94a3b8";
+          left.appendChild(sw);
+          left.appendChild(el("span", "", item.name + " (Inv: " + avail + ")"));
+          row.appendChild(left);
+
+          const btnWrap = el("div", "goal-actions");
+          const btnOne = el("button", "btn btn-secondary btn-xs", "+1");
+          btnOne.type = "button";
+          btnOne.disabled = remainingCap <= 0 || avail <= 0;
+          btnOne.addEventListener("click", () => {
+            if (this.callbacks.onDepositMachine) {
+              this.callbacks.onDepositMachine(machine.x, machine.y, item.id, 1);
+            }
+          });
+
+          const maxDep = Math.min(avail, remainingCap);
+          const btnAll = el("button", "btn btn-primary btn-xs", "All");
+          btnAll.type = "button";
+          btnAll.disabled = maxDep <= 0;
+          btnAll.addEventListener("click", () => {
+            if (this.callbacks.onDepositMachine && maxDep > 0) {
+              this.callbacks.onDepositMachine(machine.x, machine.y, item.id, maxDep);
+            }
+          });
+
+          btnWrap.appendChild(btnOne);
+          btnWrap.appendChild(btnAll);
+          row.appendChild(btnWrap);
+          dynamicBody.appendChild(row);
+        }
+      }
+    }
+
+    if (cap > 0) {
+      const capHeader = el("div", "buffer-cap-header");
+      const bufTitle = isStorage ? "Stored Items" : (isHub ? "Hub Buffer" : "Output Buffer");
+      capHeader.appendChild(el("div", "inspector-section-label", bufTitle));
+      capHeader.appendChild(el("span", "buffer-cap-badge", "Buffer: " + totalOut + " / " + cap));
+      dynamicBody.appendChild(capHeader);
+
+      if (outEntries.length === 0) {
+        dynamicBody.appendChild(el("div", "muted", isStorage ? "Container is empty." : "Buffer is empty."));
+      } else {
+        for (const [itemId, qty] of outEntries) {
+          const itemDef = catalog.itemsById[itemId];
+          const row = el("div", "buffer-row");
+          const left = el("div", "inv-left");
+          const sw = el("span", "color-swatch");
+          sw.style.backgroundColor = (itemDef && itemDef.colorHex) || "#94a3b8";
+          left.appendChild(sw);
+          left.appendChild(el("span", "", (itemDef ? itemDef.name : itemId) + ": " + qty));
+          row.appendChild(left);
+
+          const btnWrap = el("div", "goal-actions");
+          const btnTake1 = el("button", "btn btn-secondary btn-xs", "Take 1");
+          btnTake1.type = "button";
+          btnTake1.addEventListener("click", () => {
+            if (this.callbacks.onCollectMachine) {
+              this.callbacks.onCollectMachine(machine.x, machine.y, itemId, 1);
+            }
+          });
+
+          const btnTakeAll = el("button", "btn btn-primary btn-xs", "Take All");
+          btnTakeAll.type = "button";
+          btnTakeAll.addEventListener("click", () => {
+            if (this.callbacks.onCollectMachine) {
+              this.callbacks.onCollectMachine(machine.x, machine.y, itemId, qty);
+            }
+          });
+
+          btnWrap.appendChild(btnTake1);
+          btnWrap.appendChild(btnTakeAll);
+          row.appendChild(btnWrap);
+          dynamicBody.appendChild(row);
+        }
+      }
+    }
+
+    if (isHub) {
+      dynamicBody.appendChild(el("div", "inspector-section-label", "Goal Delivery"));
+      if (!nearHub) {
+        dynamicBody.appendChild(el("div", "hub-goal-warning", "Move within " + HUB_INTERACT_RANGE + " tiles of the Expedition Hub to deliver goal items."));
+      }
+      const goalReq = state.goalRequired || {};
+      const goalProg = state.goalProgress || {};
+      for (const [itemId, reqQty] of Object.entries(goalReq)) {
+        const doneQty = goalProg[itemId] || 0;
+        const avail = inv[itemId] || 0;
+        const remaining = Math.max(0, reqQty - doneQty);
+        const deliverMax = Math.min(avail, remaining);
         const itemDef = catalog.itemsById[itemId];
+        const itemName = itemDef ? itemDef.name : itemId;
+
         const row = el("div", "buffer-row");
-        row.appendChild(el("span", "", (itemDef ? itemDef.name : itemId) + ": " + qty));
+        row.appendChild(el("span", "", itemName + " (" + doneQty + "/" + reqQty + ", Inv: " + avail + ")"));
+        const btnWrap = el("div", "goal-actions");
+
+        if (remaining > 0) {
+          const btnOne = el("button", "btn btn-secondary btn-xs", "+1");
+          btnOne.type = "button";
+          btnOne.disabled = !nearHub || avail <= 0;
+          btnOne.addEventListener("click", () => {
+            if (this.callbacks.onDeliverGoal) {
+              this.callbacks.onDeliverGoal(itemId, 1);
+            }
+          });
+
+          const btnDel = el("button", "btn btn-primary btn-xs", "Deliver");
+          btnDel.type = "button";
+          btnDel.disabled = !nearHub || deliverMax <= 0;
+          btnDel.addEventListener("click", () => {
+            if (this.callbacks.onDeliverGoal && deliverMax > 0) {
+              this.callbacks.onDeliverGoal(itemId, deliverMax);
+            }
+          });
+
+          btnWrap.appendChild(btnOne);
+          btnWrap.appendChild(btnDel);
+        } else {
+          btnWrap.appendChild(el("span", "badge badge-you", "DONE"));
+        }
+
+        row.appendChild(btnWrap);
         dynamicBody.appendChild(row);
       }
     }
 
     const actions = el("div", "inspector-actions");
-    const collectBtn = el("button", "btn btn-primary btn-sm", "Collect Output");
-    collectBtn.type = "button";
-    collectBtn.disabled = outEntries.length === 0;
-    collectBtn.addEventListener("click", () => {
-      if (this.callbacks.onCollectMachine) {
-        this.callbacks.onCollectMachine(machine.x, machine.y);
-      }
-    });
+    if (cap > 0) {
+      const collectBtn = el("button", "btn btn-primary btn-sm", "Collect All");
+      collectBtn.type = "button";
+      collectBtn.disabled = outEntries.length === 0;
+      collectBtn.addEventListener("click", () => {
+        if (this.callbacks.onCollectMachine) {
+          this.callbacks.onCollectMachine(machine.x, machine.y);
+        }
+      });
+      actions.appendChild(collectBtn);
+    }
 
-    const removeBtn = el("button", "btn btn-danger btn-sm", "Dismantle");
-    removeBtn.type = "button";
-    removeBtn.addEventListener("click", () => {
-      if (this.callbacks.onRemoveMachine) {
-        this.callbacks.onRemoveMachine(machine.x, machine.y);
-      }
-    });
-
-    actions.appendChild(collectBtn);
-    actions.appendChild(removeBtn);
+    if (!isHub) {
+      const removeBtn = el("button", "btn btn-danger btn-sm", "Dismantle");
+      removeBtn.type = "button";
+      removeBtn.addEventListener("click", () => {
+        if (this.callbacks.onRemoveMachine) {
+          this.callbacks.onRemoveMachine(machine.x, machine.y);
+        }
+      });
+      actions.appendChild(removeBtn);
+    } else {
+      actions.appendChild(el("span", "inspector-note", "Expedition Hub is permanent."));
+    }
     dynamicBody.appendChild(actions);
   }
 }
@@ -1265,7 +1669,11 @@ export function buildGuideContent(root, catalog) {
   guideKv(sysList, "Maps", "Small 200\u00b2, Medium 500\u00b2, Large 2000\u00b2 tiles");
   guideKv(sysList, "Mines", "Scarce but infinite \u221e \u2014 they never deplete");
   guideKv(sysList, "Purity", "Impure 0.5x / Normal 1x / Pure 2x extraction speed");
-  guideKv(sysList, "Workbench", "Stand within 4.5 tiles to unlock full manual crafting");
+  guideKv(sysList, "Inventory", "Personal inventory per pilot; machines buffer up to 10 outputs until collected or belted");
+  guideKv(sysList, "Expedition Hub", "Deploy your 3\u00d73 Hub at start to unlock Workbench crafting, Goal drop-off (\u2264 4.5 tiles), and a 200-item belt buffer");
+  guideKv(sysList, "Storage", "Tiered containers: Mk1 (1\u00d71, 40), Mk2 (2\u00d72, 160), Mk3 (3\u00d73, 500) \u2014 deposit/withdraw via Inspector or belts");
+  guideKv(sysList, "Scanner", "Resource Scanner in Factory tab shows compass direction & distance to nearest ore from tick 0");
+  guideKv(sysList, "Workbench", "Stand within 4.5 tiles of the Expedition Hub or a Workbench for full manual crafting");
   guideKv(sysList, "Multi-tile", "2\u00d72 Smelter/Constructor (1 input), 3\u00d73 Assembler (2 inputs), 4\u00d74 Manufacturer (4 parallel inputs); cyan = rear inputs, amber = front output");
   guideKv(sysList, "Progression", "3 Tiers \u00d7 3 Milestones \u2192 Final Project Goal \u2192 Endless Scaling Waves");
   guideKv(sysList, "Save / Co-op", "Auto-save + .json export; 1\u20136 players across networks, join mid-game");
@@ -1289,7 +1697,10 @@ export function buildGuideContent(root, catalog) {
     const speed = m.baseCycleMs ? (1000 / m.baseCycleMs).toFixed(1) + "/s" : "-";
     const item = el("div", "guide-codex-item");
     item.appendChild(el("strong", "", m.name + " (" + fw + "\u00d7" + fh + ", " + (m.category || "") + ", Tier " + (m.requiredMachineTier || 1) + ")"));
-    item.appendChild(el("div", "muted", "Inputs: " + (m.inputCount || 1) + " \u00b7 Speed: " + speed + " \u00b7 Cost: " + formatCostMap(m.buildCost, catalog)));
+    const detailText = (m.storageCapacity || 0) > 0
+      ? "Capacity: " + m.storageCapacity + " items \u00b7 Cost: " + formatCostMap(m.buildCost, catalog)
+      : "Inputs: " + (m.inputCount || 0) + " \u00b7 Speed: " + speed + " \u00b7 Cost: " + formatCostMap(m.buildCost, catalog);
+    item.appendChild(el("div", "muted", detailText));
     codex.appendChild(item);
     const recs = catalog.recipesByMachineId ? (catalog.recipesByMachineId[m.id] || []) : [];
     for (const r of recs) {
