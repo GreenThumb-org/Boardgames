@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PlanetForge — Multiplayer Factory &amp; Exploration</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- LOBBY SCREEN -->
+  <main id="screen-lobby" class="screen active">
+    <div class="lobby-shell">
+      <header class="lobby-header">
+        <div class="lobby-topbar">
+          <a class="back-link" href="../index.html">&larr; GreenThumbGames</a>
+          <div class="brand-badge">PLANETFORGE // CO-OP AUTOMATION</div>
+        </div>
+        <h1>PlanetForge</h1>
+        <p class="subtitle">Explore uncharted biomes, extract finite ore veins, build multi-step automated factories, and complete the orbital goal together (up to 6 players).</p>
+      </header>
+
+      <div id="lobby-error" class="banner-error hidden" role="alert"></div>
+
+      <section id="lobby-connect-panel" class="card-grid">
+        <div class="card">
+          <h2>Pilot Identity</h2>
+          <label class="field-label" for="input-player-name">Callsign</label>
+          <input id="input-player-name" type="text" maxlength="24" placeholder="Pilot-1" autocomplete="off">
+          <p class="hint">Up to 24 characters. Remembered locally and displayed to teammates in your room.</p>
+        </div>
+
+        <div class="card">
+          <h2>Host New Expedition</h2>
+          <p class="hint">Generate a fresh planet and invite up to 5 teammates across any network with a 5-character room code.</p>
+          <button id="btn-create-lobby" type="button" class="btn btn-primary">Create Lobby</button>
+        </div>
+
+        <div id="card-join-expedition" class="card">
+          <h2>Join Expedition</h2>
+          <label class="field-label" for="input-room-code">Room Code</label>
+          <div class="inline-row">
+            <input id="input-room-code" type="text" maxlength="5" placeholder="ABCDE" autocomplete="off">
+            <button id="btn-join-lobby" type="button" class="btn btn-secondary">Join</button>
+          </div>
+          <p class="hint">Join before launch or drop into an active factory mid-game.</p>
+        </div>
+      </section>
+
+      <section id="lobby-room-panel" class="card room-panel hidden">
+        <div class="room-header">
+          <div class="room-code-group">
+            <span class="field-label">Room Code</span>
+            <div class="room-code-row">
+              <div id="lobby-code-display" class="room-code">-----</div>
+              <button id="btn-copy-code" type="button" class="btn btn-secondary btn-sm">Copy Code</button>
+              <button id="btn-copy-link" type="button" class="btn btn-secondary btn-sm">Copy Invite Link</button>
+            </div>
+          </div>
+          <div class="room-meta">
+            <div id="net-status-badge" class="net-status-badge">Cross-Network Relay Ready</div>
+            <div class="crew-counter">
+              <span class="field-label">Crew</span>
+              <div id="lobby-player-count" class="player-count">0 / 6</div>
+            </div>
+          </div>
+        </div>
+
+        <div id="lobby-resume-badge" class="resume-banner hidden"></div>
+
+        <h3>Connected Pilots</h3>
+        <ul id="lobby-player-list" class="player-list"></ul>
+
+        <div class="room-actions">
+          <button id="btn-start-game" type="button" class="btn btn-primary">Launch Expedition</button>
+        </div>
+      </section>
+
+      <section id="panel-saved-games" class="card saved-games-panel">
+        <div class="saved-games-header">
+          <div>
+            <h2>Saved Expeditions &mdash; Continue Later</h2>
+            <p class="hint">Auto-saved every 10s while playing, or save manually anytime. Host any saved world as a 1&ndash;6 player lobby.</p>
+          </div>
+          <div class="saved-games-toolbar">
+            <button id="btn-import-save" type="button" class="btn btn-secondary btn-sm">Import Save (.json)</button>
+            <input id="input-import-save" type="file" accept=".json,application/json" class="hidden">
+          </div>
+        </div>
+        <div id="saved-games-list" class="saved-games-list"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- GAME SCREEN -->
+  <section id="screen-game" class="screen hidden">
+    <header class="top-hud">
+      <div class="hud-brand">PLANETFORGE</div>
+      <div class="hud-pills">
+        <div class="hud-pill hud-pill-copy" title="Click to copy room code"><span class="pill-label">Room</span> <strong id="hud-room-code">-----</strong></div>
+        <div class="hud-pill"><span class="pill-label">Crew</span> <strong id="hud-player-count">0/6</strong></div>
+        <div class="hud-pill"><span class="pill-label">Drill</span> <strong id="hud-drill-tier">Mk1</strong></div>
+        <div class="hud-pill"><span class="pill-label">Grid</span> <strong id="hud-machine-tier">Mk1</strong></div>
+        <div class="hud-pill"><span class="pill-label">Explored</span> <strong id="hud-explored-pct">0%</strong></div>
+      </div>
+      <div class="hud-actions">
+        <button id="btn-save-game" type="button" class="btn btn-secondary btn-sm">Save Game</button>
+        <button id="btn-export-save" type="button" class="btn btn-secondary btn-sm">Export .json</button>
+        <button id="btn-leave-game" type="button" class="btn btn-danger btn-sm">Leave Room</button>
+      </div>
+    </header>
+
+    <div class="game-workspace">
+      <div class="canvas-stage">
+        <canvas id="game-canvas"></canvas>
+        <div id="hud-status-toast" class="status-toast hidden" role="status"></div>
+        <div class="controls-legend">
+          <span><strong>WASD/Arrows</strong> Move</span>
+          <span><strong>Click Mine</strong> Extract</span>
+          <span><strong>Build + Click</strong> Place</span>
+          <span><strong>R</strong> Rotate</span>
+          <span><strong>Click Machine</strong> Inspect</span>
+          <span><strong>Esc</strong> Clear Tool</span>
+        </div>
+      </div>
+
+      <aside class="sidebar">
+        <section id="panel-goal" class="side-panel">
+          <h2 class="panel-title">Hub Orbital Goal</h2>
+          <div id="goal-list" class="panel-body"></div>
+        </section>
+
+        <section id="panel-upgrades" class="side-panel">
+          <h2 class="panel-title">Tech Upgrades</h2>
+          <div class="panel-body upgrade-stack">
+            <div class="upgrade-box">
+              <div id="drill-upgrade-info" class="upgrade-info"></div>
+              <button id="btn-upgrade-drill" type="button" class="btn btn-primary btn-sm">Upgrade Drill</button>
+            </div>
+            <div class="upgrade-box">
+              <div id="machine-upgrade-info" class="upgrade-info"></div>
+              <button id="btn-upgrade-machine" type="button" class="btn btn-primary btn-sm">Upgrade Machinery</button>
+            </div>
+          </div>
+        </section>
+
+        <section id="panel-inspector" class="side-panel">
+          <h2 class="panel-title">Machine Inspector</h2>
+          <div id="inspector-body" class="panel-body">
+            <p class="muted">Click any placed machine on the map to configure recipes, transfer items, or dismantle.</p>
+          </div>
+        </section>
+
+        <section id="panel-inventory" class="side-panel">
+          <h2 class="panel-title">Shared Stockpile</h2>
+          <div id="inventory-list" class="panel-body"></div>
+        </section>
+
+        <section id="panel-players" class="side-panel">
+          <h2 class="panel-title">Squad Roster</h2>
+          <div id="players-list" class="panel-body"></div>
+        </section>
+      </aside>
+    </div>
+
+    <footer id="panel-build-bar" class="build-bar"></footer>
+  </section>
+
+  <script src="https://unpkg.com/mqtt@5/dist/mqtt.min.js"></script>
+  <script>
+    if (typeof window.mqtt === "undefined") {
+      var s = document.createElement("script");
+      s.src = "https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.min.js";
+      document.head.appendChild(s);
+    }
+  </script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
