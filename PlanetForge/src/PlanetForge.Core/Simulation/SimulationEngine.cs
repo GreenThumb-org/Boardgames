@@ -1,4 +1,5 @@
 using PlanetForge.Core.Content;
+using PlanetForge.Core.World;
 
 namespace PlanetForge.Core.Simulation;
 
@@ -18,9 +19,11 @@ public sealed record ActionOutcome(
 
 public static class SimulationEngine
 {
-    public const int VisionRadius = 5;
-    public const double MaxMoveStep = 1.5;
-    public const double MaxMineReach = 2.8;
+    public const int VisionRadius = 7;
+    public const double MaxMoveStep = 1.35;
+    public const double MaxMineReach = 3.2;
+    public const double WorkbenchRange = 4.5;
+    public const int HandMineCooldownMs = 350;
     public const int MaxMachineBufferPerOutput = 10;
     public const int MaxProcessorInputPerItem = 10;
 
@@ -28,6 +31,7 @@ public static class SimulationEngine
     public const string ErrorDrillTierTooLow = "DRILL_TIER_TOO_LOW";
     public const string ErrorMachineTierTooLow = "MACHINE_TIER_TOO_LOW";
     public const string ErrorCooldownActive = "COOLDOWN_ACTIVE";
+    public const string ErrorWorkbenchOutOfRange = "WORKBENCH_OUT_OF_RANGE";
 
     public static (int Dx, int Dy) GetDirectionDelta(int dir)
     {
@@ -38,6 +42,25 @@ public static class SimulationEngine
             2 => (0, 1),  // South
             _ => (-1, 0), // West
         };
+    }
+
+    public static bool IsPlayerNearWorkbench(GameState state, PlayerEntity player)
+    {
+        double maxDistSq = WorkbenchRange * WorkbenchRange + 1e-9;
+        foreach (var machine in state.Machines.Values)
+        {
+            if (state.Registry.TryGetMachine(machine.MachineId, out var def) &&
+                def.Category == MachineCategory.Workbench)
+            {
+                double cx = machine.X + machine.W * 0.5;
+                double cy = machine.Y + machine.H * 0.5;
+                double dx = player.X - cx;
+                double dy = player.Y - cy;
+                if (dx * dx + dy * dy <= maxDistSq)
+                    return true;
+            }
+        }
+        return false;
     }
 
     public static ActionOutcome MovePlayer(GameState state, string playerId, double dx, double dy)
@@ -94,31 +117,56 @@ public static class SimulationEngine
         if (mine is null)
             return ActionOutcome.Fail("mine", ErrorInvalidAction, "No ore mine at target tile.");
 
-        if (mine.RemainingOre <= 0)
-            return ActionOutcome.Fail("mine", ErrorInvalidAction, "Ore mine is depleted.");
-
         double distX = player.X - (x + 0.5);
         double distY = player.Y - (y + 0.5);
         if (distX * distX + distY * distY > MaxMineReach * MaxMineReach + 1e-9)
             return ActionOutcome.Fail("mine", ErrorInvalidAction, "Too far from ore mine.");
 
         var ore = state.Registry.GetOre(mine.OreId);
-        var drillDef = state.Registry.GetDrillTier(state.DrillTier);
+        if (state.CurrentTier < ore.RequiredDrillTier)
+            return ActionOutcome.Fail("mine", ErrorDrillTierTooLow, $"Requires Tier {ore.RequiredDrillTier} to mine {ore.Name}.");
 
-        if (drillDef.MaxOreTier < ore.RequiredDrillTier)
-            return ActionOutcome.Fail("mine", ErrorDrillTierTooLow, $"Requires drill tier {ore.RequiredDrillTier} to mine {ore.Name}.");
+        if (player.LastMineMs != long.MinValue && nowMs - player.LastMineMs < HandMineCooldownMs)
+            return ActionOutcome.Fail("mine", ErrorCooldownActive, "Hand drill is on cooldown.");
 
-        if (player.LastMineMs != long.MinValue && nowMs - player.LastMineMs < drillDef.CooldownMs)
-            return ActionOutcome.Fail("mine", ErrorCooldownActive, "Drill is on cooldown.");
-
-        int extracted = mine.Extract(drillDef.ExtractYield);
-        if (extracted <= 0)
-            return ActionOutcome.Fail("mine", ErrorInvalidAction, "Ore mine is depleted.");
-
+        int extracted = mine.Extract(1);
         player.LastMineMs = nowMs;
         state.AddInventory(mine.OreId, extracted);
         state.Revision++;
         return ActionOutcome.Success("mine");
+    }
+
+    public static ActionOutcome CraftManual(GameState state, string playerId, string recipeId, int amount = 1)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+
+        if (!state.TryGetPlayer(playerId, out var player) || player is null)
+            return ActionOutcome.Fail("craft_manual", ErrorInvalidAction, "Player not found.");
+
+        if (amount <= 0)
+            return ActionOutcome.Fail("craft_manual", ErrorInvalidAction, "Craft amount must be positive.");
+
+        if (string.IsNullOrWhiteSpace(recipeId) || !state.Registry.TryGetManualRecipe(recipeId, out var recipe))
+            return ActionOutcome.Fail("craft_manual", ErrorInvalidAction, $"Unknown manual recipe '{recipeId}'.");
+
+        if (!state.IsManualRecipeUnlocked(recipe))
+            return ActionOutcome.Fail("craft_manual", ErrorMachineTierTooLow, $"Recipe '{recipe.Name}' is locked.");
+
+        if (recipe.RequiresWorkbench && !IsPlayerNearWorkbench(state, player))
+            return ActionOutcome.Fail("craft_manual", ErrorWorkbenchOutOfRange, "Move within 4.5 tiles of a Workbench to craft this recipe.");
+
+        if (!state.HasItems(recipe.Inputs, amount))
+            return ActionOutcome.Fail("craft_manual", ErrorInvalidAction, "Insufficient resources in shared inventory.");
+
+        state.TryConsumeItems(recipe.Inputs, amount);
+        foreach (var (itemId, outQty) in recipe.Outputs)
+        {
+            if (outQty > 0)
+                state.AddInventory(itemId, outQty * amount);
+        }
+
+        state.Revision++;
+        return ActionOutcome.Success("craft_manual");
     }
 
     public static ActionOutcome PlaceMachine(
@@ -138,14 +186,76 @@ public static class SimulationEngine
         if (string.IsNullOrWhiteSpace(machineId) || !state.Registry.TryGetMachine(machineId, out var machineDef))
             return ActionOutcome.Fail("place_machine", ErrorInvalidAction, $"Unknown machine '{machineId}'.");
 
-        if (!state.World.InBounds(x, y))
-            return ActionOutcome.Fail("place_machine", ErrorInvalidAction, "Target coordinates are out of bounds.");
+        if (!state.IsMachineUnlocked(machineDef))
+            return ActionOutcome.Fail("place_machine", ErrorMachineTierTooLow, $"Machine '{machineDef.Name}' is not unlocked yet.");
 
-        if (x == state.World.HubX && y == state.World.HubY)
-            return ActionOutcome.Fail("place_machine", ErrorInvalidAction, "Cannot place a machine on the Hub tile.");
+        int w = machineDef.FootprintW;
+        int h = machineDef.FootprintH;
+        int normalizedDir = ((dir % 4) + 4) % 4;
 
-        if (state.Machines.ContainsKey((x, y)))
-            return ActionOutcome.Fail("place_machine", ErrorInvalidAction, "A machine is already placed at this tile.");
+        for (int dy = 0; dy < h; dy++)
+        {
+            for (int dx = 0; dx < w; dx++)
+            {
+                int tx = x + dx;
+                int ty = y + dy;
+                if (!state.World.InBounds(tx, ty))
+                    return ActionOutcome.Fail("place_machine", ErrorInvalidAction, "Target footprint is out of bounds.");
+                if (state.World.IsHubPad(tx, ty))
+                    return ActionOutcome.Fail("place_machine", ErrorInvalidAction, "Cannot place a machine on the 3x3 Hub pad.");
+            }
+        }
+
+        // In-place upgrade for 1x1 Transport (belts) or 1x1 Extractor (drills)
+        if (w == 1 && h == 1 &&
+            (machineDef.Category == MachineCategory.Transport || machineDef.Category == MachineCategory.Extractor) &&
+            state.TryGetMachineAtTile(x, y, out var existing) &&
+            existing is not null &&
+            state.Registry.TryGetMachine(existing.MachineId, out var existingDef) &&
+            existingDef.Category == machineDef.Category &&
+            !string.Equals(existing.MachineId, machineId, StringComparison.Ordinal))
+        {
+            if (!state.HasItems(machineDef.BuildCost))
+                return ActionOutcome.Fail("place_machine", ErrorInvalidAction, "Insufficient resources in shared inventory.");
+
+            state.TryConsumeItems(machineDef.BuildCost);
+            foreach (var (itemId, amount) in existingDef.BuildCost)
+                state.AddInventory(itemId, amount);
+
+            state.UnregisterMachine(existing);
+
+            string? upgradeStalled = null;
+            if (machineDef.Category == MachineCategory.Extractor)
+            {
+                var mineAtTile = state.World.GetMineAt(x, y);
+                if (mineAtTile is not null)
+                {
+                    var ore = state.Registry.GetOre(mineAtTile.OreId);
+                    if (machineDef.MaxOreTier < ore.RequiredDrillTier)
+                        upgradeStalled = ErrorMachineTierTooLow;
+                }
+            }
+
+            var upgraded = new MachineInstance(x, y, machineId, normalizedDir, null, upgradeStalled, 1, 1)
+            {
+                ProgressMs = Math.Min(existing.ProgressMs, machineDef.BaseCycleMs)
+            };
+            foreach (var (k, v) in existing.OutputBuffer)
+                upgraded.OutputBuffer[k] = v;
+
+            state.RegisterMachine(upgraded);
+            state.Revision++;
+            return ActionOutcome.Success("place_machine");
+        }
+
+        for (int dy = 0; dy < h; dy++)
+        {
+            for (int dx = 0; dx < w; dx++)
+            {
+                if (state.OccupiedMap.ContainsKey((x + dx, y + dy)))
+                    return ActionOutcome.Fail("place_machine", ErrorInvalidAction, "Target footprint overlaps an existing machine.");
+            }
+        }
 
         var mine = state.World.GetMineAt(x, y);
         if (machineDef.Category == MachineCategory.Extractor)
@@ -155,12 +265,15 @@ public static class SimulationEngine
         }
         else
         {
-            if (mine is not null)
-                return ActionOutcome.Fail("place_machine", ErrorInvalidAction, "Cannot place a non-extractor machine on an ore mine.");
+            for (int dy = 0; dy < h; dy++)
+            {
+                for (int dx = 0; dx < w; dx++)
+                {
+                    if (state.World.GetMineAt(x + dx, y + dy) is not null)
+                        return ActionOutcome.Fail("place_machine", ErrorInvalidAction, "Cannot place a non-extractor machine on an ore mine.");
+                }
+            }
         }
-
-        if (state.MachineTier < machineDef.RequiredMachineTier)
-            return ActionOutcome.Fail("place_machine", ErrorMachineTierTooLow, $"Requires machine tier {machineDef.RequiredMachineTier}.");
 
         string? normalizedRecipeId = string.IsNullOrWhiteSpace(recipeId) ? null : recipeId;
         if (normalizedRecipeId is not null)
@@ -174,8 +287,8 @@ public static class SimulationEngine
             if (!string.Equals(recipe.MachineId, machineId, StringComparison.Ordinal))
                 return ActionOutcome.Fail("place_machine", ErrorInvalidAction, $"Recipe '{normalizedRecipeId}' is not valid for '{machineId}'.");
 
-            if (state.MachineTier < recipe.RequiredMachineTier)
-                return ActionOutcome.Fail("place_machine", ErrorMachineTierTooLow, $"Recipe '{normalizedRecipeId}' requires machine tier {recipe.RequiredMachineTier}.");
+            if (!state.IsRecipeUnlocked(recipe))
+                return ActionOutcome.Fail("place_machine", ErrorMachineTierTooLow, $"Recipe '{normalizedRecipeId}' is locked.");
         }
 
         if (!state.HasItems(machineDef.BuildCost))
@@ -187,14 +300,12 @@ public static class SimulationEngine
         if (machineDef.Category == MachineCategory.Extractor && mine is not null)
         {
             var ore = state.Registry.GetOre(mine.OreId);
-            var tierDef = state.Registry.GetMachineTier(state.MachineTier);
-            if (tierDef.MaxExtractorOreTier < ore.RequiredDrillTier)
+            if (machineDef.MaxOreTier < ore.RequiredDrillTier)
                 stalledReason = ErrorMachineTierTooLow;
         }
 
-        int normalizedDir = ((dir % 4) + 4) % 4;
-        var instance = new MachineInstance(x, y, machineId, normalizedDir, normalizedRecipeId, stalledReason);
-        state.Machines[(x, y)] = instance;
+        var instance = new MachineInstance(x, y, machineId, normalizedDir, normalizedRecipeId, stalledReason, w, h);
+        state.RegisterMachine(instance);
         state.Revision++;
         return ActionOutcome.Success("place_machine");
     }
@@ -206,8 +317,10 @@ public static class SimulationEngine
         if (!state.TryGetPlayer(playerId, out _))
             return ActionOutcome.Fail("remove_machine", ErrorInvalidAction, "Player not found.");
 
-        if (!state.Machines.Remove((x, y), out var machine))
+        if (!state.TryGetMachineAtTile(x, y, out var machine) || machine is null)
             return ActionOutcome.Fail("remove_machine", ErrorInvalidAction, "No machine at target tile.");
+
+        state.UnregisterMachine(machine);
 
         if (state.Registry.TryGetMachine(machine.MachineId, out var machineDef))
         {
@@ -238,7 +351,7 @@ public static class SimulationEngine
         if (!state.TryGetPlayer(playerId, out _))
             return ActionOutcome.Fail("set_recipe", ErrorInvalidAction, "Player not found.");
 
-        if (!state.Machines.TryGetValue((x, y), out var machine))
+        if (!state.TryGetMachineAtTile(x, y, out var machine) || machine is null)
             return ActionOutcome.Fail("set_recipe", ErrorInvalidAction, "No machine at target tile.");
 
         var machineDef = state.Registry.GetMachine(machine.MachineId);
@@ -251,8 +364,8 @@ public static class SimulationEngine
         if (!string.Equals(recipe.MachineId, machine.MachineId, StringComparison.Ordinal))
             return ActionOutcome.Fail("set_recipe", ErrorInvalidAction, $"Recipe '{recipeId}' cannot be used in '{machine.MachineId}'.");
 
-        if (state.MachineTier < recipe.RequiredMachineTier)
-            return ActionOutcome.Fail("set_recipe", ErrorMachineTierTooLow, $"Recipe '{recipeId}' requires machine tier {recipe.RequiredMachineTier}.");
+        if (!state.IsRecipeUnlocked(recipe))
+            return ActionOutcome.Fail("set_recipe", ErrorMachineTierTooLow, $"Recipe '{recipeId}' is locked.");
 
         if (string.Equals(machine.RecipeId, recipeId, StringComparison.Ordinal))
             return ActionOutcome.Success("set_recipe", stateChanged: false);
@@ -297,7 +410,7 @@ public static class SimulationEngine
         if (string.IsNullOrWhiteSpace(itemId) || !state.Registry.TryGetItem(itemId, out _))
             return ActionOutcome.Fail("deposit_machine", ErrorInvalidAction, $"Unknown item '{itemId}'.");
 
-        if (!state.Machines.TryGetValue((x, y), out var machine))
+        if (!state.TryGetMachineAtTile(x, y, out var machine) || machine is null)
             return ActionOutcome.Fail("deposit_machine", ErrorInvalidAction, "No machine at target tile.");
 
         var machineDef = state.Registry.GetMachine(machine.MachineId);
@@ -331,7 +444,7 @@ public static class SimulationEngine
         if (amount.HasValue && amount.Value <= 0)
             return ActionOutcome.Fail("collect_machine", ErrorInvalidAction, "Collect amount must be positive.");
 
-        if (!state.Machines.TryGetValue((x, y), out var machine))
+        if (!state.TryGetMachineAtTile(x, y, out var machine) || machine is null)
             return ActionOutcome.Fail("collect_machine", ErrorInvalidAction, "No machine at target tile.");
 
         if (!string.IsNullOrWhiteSpace(itemId))
@@ -374,69 +487,6 @@ public static class SimulationEngine
         return ActionOutcome.Success("collect_machine");
     }
 
-    public static ActionOutcome UpgradeDrill(GameState state, string playerId)
-    {
-        ArgumentNullException.ThrowIfNull(state);
-
-        if (!state.TryGetPlayer(playerId, out _))
-            return ActionOutcome.Fail("upgrade_drill", ErrorInvalidAction, "Player not found.");
-
-        if (state.DrillTier >= state.Registry.MaxDrillTier)
-            return ActionOutcome.Fail("upgrade_drill", ErrorInvalidAction, "Drill is already at maximum tier.");
-
-        var nextTier = state.Registry.DrillTiers.FirstOrDefault(t => t.Tier > state.DrillTier);
-        if (nextTier is null)
-            return ActionOutcome.Fail("upgrade_drill", ErrorInvalidAction, "Drill is already at maximum tier.");
-
-        if (!state.HasItems(nextTier.Cost))
-            return ActionOutcome.Fail("upgrade_drill", ErrorInvalidAction, "Insufficient resources for drill upgrade.");
-
-        state.TryConsumeItems(nextTier.Cost);
-        state.DrillTier = nextTier.Tier;
-        state.Revision++;
-        return ActionOutcome.Success("upgrade_drill");
-    }
-
-    public static ActionOutcome UpgradeMachineTier(GameState state, string playerId)
-    {
-        ArgumentNullException.ThrowIfNull(state);
-
-        if (!state.TryGetPlayer(playerId, out _))
-            return ActionOutcome.Fail("upgrade_machine_tier", ErrorInvalidAction, "Player not found.");
-
-        if (state.MachineTier >= state.Registry.MaxMachineTier)
-            return ActionOutcome.Fail("upgrade_machine_tier", ErrorInvalidAction, "Machine tier is already at maximum.");
-
-        var nextTier = state.Registry.MachineTiers.FirstOrDefault(t => t.Tier > state.MachineTier);
-        if (nextTier is null)
-            return ActionOutcome.Fail("upgrade_machine_tier", ErrorInvalidAction, "Machine tier is already at maximum.");
-
-        if (!state.HasItems(nextTier.Cost))
-            return ActionOutcome.Fail("upgrade_machine_tier", ErrorInvalidAction, "Insufficient resources for machine tier upgrade.");
-
-        state.TryConsumeItems(nextTier.Cost);
-        state.MachineTier = nextTier.Tier;
-
-        foreach (var machine in state.Machines.Values)
-        {
-            if (state.Registry.TryGetMachine(machine.MachineId, out var mDef) &&
-                mDef.Category == MachineCategory.Extractor &&
-                string.Equals(machine.StalledReason, ErrorMachineTierTooLow, StringComparison.Ordinal))
-            {
-                var mine = state.World.GetMineAt(machine.X, machine.Y);
-                if (mine is not null)
-                {
-                    var ore = state.Registry.GetOre(mine.OreId);
-                    if (nextTier.MaxExtractorOreTier >= ore.RequiredDrillTier)
-                        machine.StalledReason = null;
-                }
-            }
-        }
-
-        state.Revision++;
-        return ActionOutcome.Success("upgrade_machine_tier");
-    }
-
     public static ActionOutcome DeliverGoal(GameState state, string playerId, string itemId, int amount)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -447,8 +497,9 @@ public static class SimulationEngine
         if (amount <= 0)
             return ActionOutcome.Fail("deliver_goal", ErrorInvalidAction, "Delivery amount must be positive.");
 
-        if (string.IsNullOrWhiteSpace(itemId) || !state.Registry.Goal.Required.TryGetValue(itemId, out int required))
-            return ActionOutcome.Fail("deliver_goal", ErrorInvalidAction, $"Item '{itemId}' is not part of the Hub goal.");
+        var stageRequired = state.CurrentStageRequired;
+        if (string.IsNullOrWhiteSpace(itemId) || !stageRequired.TryGetValue(itemId, out int required))
+            return ActionOutcome.Fail("deliver_goal", ErrorInvalidAction, $"Item '{itemId}' is not part of the current stage goal.");
 
         int current = state.GoalProgress.GetValueOrDefault(itemId);
         if (current >= required)
@@ -463,7 +514,7 @@ public static class SimulationEngine
         state.GoalProgress[itemId] = current + delivered;
 
         bool allComplete = true;
-        foreach (var (reqItem, reqAmount) in state.Registry.Goal.Required)
+        foreach (var (reqItem, reqAmount) in stageRequired)
         {
             if (state.GoalProgress.GetValueOrDefault(reqItem) < reqAmount)
             {
@@ -473,7 +524,41 @@ public static class SimulationEngine
         }
 
         if (allComplete)
-            state.GoalCompleted = true;
+        {
+            if (state.CurrentStageIndex < state.Registry.Milestones.Count)
+            {
+                var completed = state.Registry.Milestones[state.CurrentStageIndex];
+                state.UnlockedIds.Add(completed.Id);
+                foreach (string unlockId in completed.Unlocks)
+                {
+                    state.UnlockedIds.Add(unlockId);
+                }
+
+                state.CurrentStageIndex++;
+                if (state.CurrentStageIndex < state.Registry.Milestones.Count)
+                {
+                    int nextTier = state.Registry.Milestones[state.CurrentStageIndex].Tier;
+                    state.CurrentTier = Math.Min(GameRegistry.MaxTier, Math.Max(state.CurrentTier, nextTier));
+                }
+                else
+                {
+                    state.CurrentTier = GameRegistry.MaxTier;
+                }
+            }
+            else if (state.CurrentStageIndex == state.Registry.Milestones.Count)
+            {
+                state.GoalCompleted = true;
+                state.CurrentStageIndex++;
+                state.EndlessWave = 1;
+            }
+            else
+            {
+                state.CurrentStageIndex++;
+                state.EndlessWave = state.CurrentStageIndex - state.Registry.Milestones.Count;
+            }
+
+            state.ResetGoalProgressForCurrentStage();
+        }
 
         state.Revision++;
         return ActionOutcome.Success("deliver_goal");
@@ -486,9 +571,6 @@ public static class SimulationEngine
             return false;
 
         state.TickCount++;
-
-        var machineTierDef = state.Registry.GetMachineTier(state.MachineTier);
-        double speedMul = machineTierDef.SpeedMultiplier;
         bool stateChanged = false;
 
         var orderedMachines = state.Machines.Values
@@ -496,7 +578,7 @@ public static class SimulationEngine
             .ThenBy(m => m.X)
             .ToList();
 
-        // Step 1: Extractors
+        // Step 1: Extractors (Infinite mines with PurityMul)
         foreach (var machine in orderedMachines)
         {
             var machineDef = state.Registry.GetMachine(machine.MachineId);
@@ -504,11 +586,11 @@ public static class SimulationEngine
                 continue;
 
             var mine = state.World.GetMineAt(machine.X, machine.Y);
-            if (mine is null || mine.RemainingOre <= 0)
+            if (mine is null)
             {
-                if (!string.Equals(machine.StalledReason, "DEPLETED", StringComparison.Ordinal))
+                if (!string.Equals(machine.StalledReason, "NO_MINE", StringComparison.Ordinal))
                 {
-                    machine.StalledReason = "DEPLETED";
+                    machine.StalledReason = "NO_MINE";
                     stateChanged = true;
                 }
                 machine.ProgressMs = 0;
@@ -516,7 +598,7 @@ public static class SimulationEngine
             }
 
             var oreDef = state.Registry.GetOre(mine.OreId);
-            if (machineTierDef.MaxExtractorOreTier < oreDef.RequiredDrillTier)
+            if (machineDef.MaxOreTier < oreDef.RequiredDrillTier)
             {
                 if (!string.Equals(machine.StalledReason, ErrorMachineTierTooLow, StringComparison.Ordinal))
                 {
@@ -542,11 +624,10 @@ public static class SimulationEngine
                 stateChanged = true;
             }
 
-            machine.ProgressMs += dtMs * speedMul;
+            machine.ProgressMs += dtMs * mine.PurityMul;
             stateChanged = true;
 
             while (machine.ProgressMs >= machineDef.BaseCycleMs &&
-                   mine.RemainingOre > 0 &&
                    machine.GetTotalOutputCount() < MaxMachineBufferPerOutput)
             {
                 machine.ProgressMs -= machineDef.BaseCycleMs;
@@ -555,7 +636,7 @@ public static class SimulationEngine
                     machine.AddOutput(mine.OreId, extracted);
             }
 
-            if (mine.RemainingOre <= 0 || machine.GetTotalOutputCount() >= MaxMachineBufferPerOutput)
+            if (machine.GetTotalOutputCount() >= MaxMachineBufferPerOutput)
                 machine.ProgressMs = 0;
         }
 
@@ -573,7 +654,7 @@ public static class SimulationEngine
                 continue;
             }
 
-            if (state.MachineTier < recipe.RequiredMachineTier)
+            if (!state.IsRecipeUnlocked(recipe))
             {
                 if (!string.Equals(machine.StalledReason, ErrorMachineTierTooLow, StringComparison.Ordinal))
                 {
@@ -591,7 +672,7 @@ public static class SimulationEngine
                     stateChanged = true;
                 }
 
-                machine.ActiveCraftRemainingMs -= dtMs * speedMul;
+                machine.ActiveCraftRemainingMs -= dtMs;
                 stateChanged = true;
 
                 if (machine.ActiveCraftRemainingMs <= 0)
@@ -647,23 +728,17 @@ public static class SimulationEngine
             }
         }
 
-        // Step 3: Two-Phase Output Push & Conveyor Advance
+        // Step 3: Output Push (Extractors & Processors) + Downstream-First Conveyor Relaxation
         var movedConveyors = new HashSet<(int X, int Y)>();
 
-        // Phase 3a: Output Push (Extractors & Processors)
+        // Phase 3a: Output Push from Extractors & Processors along front face
         foreach (var machine in orderedMachines)
         {
             var machineDef = state.Registry.GetMachine(machine.MachineId);
-            if (machineDef.Category == MachineCategory.Transport)
+            if (machineDef.Category != MachineCategory.Extractor && machineDef.Category != MachineCategory.Processor)
                 continue;
 
             if (machine.OutputBuffer.Count == 0)
-                continue;
-
-            var (dx, dy) = GetDirectionDelta(machine.Dir);
-            int fx = machine.X + dx;
-            int fy = machine.Y + dy;
-            if (!state.World.InBounds(fx, fy))
                 continue;
 
             var candidateItems = machine.OutputBuffer
@@ -672,18 +747,32 @@ public static class SimulationEngine
                 .OrderBy(k => k, StringComparer.Ordinal)
                 .ToArray();
 
-            foreach (string itemId in candidateItems)
+            if (candidateItems.Length == 0)
+                continue;
+
+            bool pushed = false;
+            foreach (var (fx, fy) in GetFrontOutputTiles(machine))
             {
-                if (TryPushItemToTile(state, fx, fy, itemId, movedConveyors))
+                if (!state.World.InBounds(fx, fy))
+                    continue;
+
+                foreach (string itemId in candidateItems)
                 {
-                    machine.RemoveOutput(itemId, 1);
-                    stateChanged = true;
-                    break;
+                    if (TryPushItemToTile(state, fx, fy, itemId, movedConveyors))
+                    {
+                        machine.RemoveOutput(itemId, 1);
+                        stateChanged = true;
+                        pushed = true;
+                        break;
+                    }
                 }
+
+                if (pushed) break;
             }
         }
 
-        // Phase 3b: Conveyors
+        // Phase 3b: Advance conveyor timers once, then relax downstream-first
+        var readyConveyors = new List<MachineInstance>();
         foreach (var machine in orderedMachines)
         {
             var machineDef = state.Registry.GetMachine(machine.MachineId);
@@ -703,16 +792,30 @@ public static class SimulationEngine
                 continue;
             }
 
-            machine.ProgressMs += dtMs * speedMul;
+            machine.ProgressMs += dtMs;
             stateChanged = true;
 
             if (machine.ProgressMs >= machineDef.BaseCycleMs)
             {
-                var (dx, dy) = GetDirectionDelta(machine.Dir);
-                int fx = machine.X + dx;
-                int fy = machine.Y + dy;
+                machine.ProgressMs = machineDef.BaseCycleMs;
+                readyConveyors.Add(machine);
+            }
+        }
 
-                string? itemId = machine.OutputBuffer
+        // Downstream-first relaxation loop
+        bool relaxed = true;
+        int maxPasses = readyConveyors.Count + 1;
+        for (int pass = 0; pass < maxPasses && relaxed && readyConveyors.Count > 0; pass++)
+        {
+            relaxed = false;
+            for (int i = readyConveyors.Count - 1; i >= 0; i--)
+            {
+                var belt = readyConveyors[i];
+                var (dx, dy) = GetDirectionDelta(belt.Dir);
+                int fx = belt.X + dx;
+                int fy = belt.Y + dy;
+
+                string? itemId = belt.OutputBuffer
                     .Where(kv => kv.Value > 0)
                     .Select(kv => kv.Key)
                     .OrderBy(k => k, StringComparer.Ordinal)
@@ -722,12 +825,11 @@ public static class SimulationEngine
                     state.World.InBounds(fx, fy) &&
                     TryPushItemToTile(state, fx, fy, itemId, movedConveyors))
                 {
-                    machine.RemoveOutput(itemId, 1);
-                    machine.ProgressMs = 0;
-                }
-                else
-                {
-                    machine.ProgressMs = machineDef.BaseCycleMs;
+                    belt.RemoveOutput(itemId, 1);
+                    belt.ProgressMs = 0;
+                    readyConveyors.RemoveAt(i);
+                    relaxed = true;
+                    stateChanged = true;
                 }
             }
         }
@@ -738,6 +840,29 @@ public static class SimulationEngine
         return stateChanged;
     }
 
+    private static IEnumerable<(int X, int Y)> GetFrontOutputTiles(MachineInstance machine)
+    {
+        return machine.Dir switch
+        {
+            0 => EnumerateRangeX(machine.X, machine.W, machine.Y - 1),          // North
+            1 => EnumerateRangeY(machine.X + machine.W, machine.Y, machine.H), // East
+            2 => EnumerateRangeX(machine.X, machine.W, machine.Y + machine.H), // South
+            _ => EnumerateRangeY(machine.X - 1, machine.Y, machine.H),         // West
+        };
+    }
+
+    private static IEnumerable<(int X, int Y)> EnumerateRangeX(int startX, int count, int y)
+    {
+        for (int i = 0; i < count; i++)
+            yield return (startX + i, y);
+    }
+
+    private static IEnumerable<(int X, int Y)> EnumerateRangeY(int x, int startY, int count)
+    {
+        for (int i = 0; i < count; i++)
+            yield return (x, startY + i);
+    }
+
     private static bool TryPushItemToTile(
         GameState state,
         int fx,
@@ -745,13 +870,13 @@ public static class SimulationEngine
         string itemId,
         HashSet<(int X, int Y)> movedConveyors)
     {
-        if (fx == state.World.HubX && fy == state.World.HubY)
+        if (state.World.IsHubPad(fx, fy))
         {
             state.AddInventory(itemId, 1);
             return true;
         }
 
-        if (!state.Machines.TryGetValue((fx, fy), out var target))
+        if (!state.TryGetMachineAtTile(fx, fy, out var target) || target is null)
             return false;
 
         var targetDef = state.Registry.GetMachine(target.MachineId);
@@ -762,7 +887,7 @@ public static class SimulationEngine
             {
                 target.AddOutput(itemId, 1);
                 target.ProgressMs = 0;
-                movedConveyors.Add((fx, fy));
+                movedConveyors.Add((target.X, target.Y));
                 return true;
             }
             return false;
@@ -773,11 +898,14 @@ public static class SimulationEngine
             if (!string.IsNullOrEmpty(target.RecipeId) &&
                 state.Registry.TryGetRecipe(target.RecipeId, out var recipe) &&
                 string.Equals(recipe.MachineId, target.MachineId, StringComparison.Ordinal) &&
-                recipe.Inputs.ContainsKey(itemId) &&
-                target.GetInputCount(itemId) < MaxProcessorInputPerItem)
+                recipe.Inputs.TryGetValue(itemId, out int requiredAmount))
             {
-                target.AddInput(itemId, 1);
-                return true;
+                int cap = Math.Max(MaxProcessorInputPerItem, requiredAmount * 2);
+                if (target.GetInputCount(itemId) < cap)
+                {
+                    target.AddInput(itemId, 1);
+                    return true;
+                }
             }
             return false;
         }

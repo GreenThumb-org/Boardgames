@@ -1,3 +1,5 @@
+import { createBiomeParams, getBiomeIndexAt, isTileExplored } from "./engine.js";
+
 export const SEAT_COLORS = [
   "#38bdf8",
   "#f59e0b",
@@ -9,21 +11,60 @@ export const SEAT_COLORS = [
 
 export const DIR_NAMES = ["N", "E", "S", "W"];
 
+export function isMachineUnlockedForState(state, machineDef) {
+  if (!machineDef) {
+    return false;
+  }
+  const tier = Math.max((state && state.currentTier) || 1, (state && state.machineTier) || 1);
+  if (tier < (machineDef.requiredMachineTier || 1)) {
+    return false;
+  }
+  if (machineDef.unlockedByMilestone) {
+    const unlocked = state && Array.isArray(state.unlockedIds) ? state.unlockedIds : [];
+    if (unlocked.indexOf(machineDef.unlockedByMilestone) === -1 && unlocked.indexOf(machineDef.id) === -1) {
+      return false;
+    }
+  }
+  return true;
+}
+
 const MACHINE_SHORT_CODES = {
-  extractor: "EXT",
+  conveyor_mk1: "B1",
+  conveyor_mk2: "B2",
+  conveyor_mk3: "B3",
   conveyor: "CNV",
+  drill_mk1: "D1",
+  drill_mk2: "D2",
+  drill_mk3: "D3",
+  extractor: "EXT",
+  workbench: "WB",
   smelter: "SML",
   constructor: "CNS",
   assembler: "ASM",
+  manufacturer: "MNF",
   quantum_fabricator: "QNT"
 };
+
+function cleanAlphaNum(text) {
+  let out = "";
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text.charCodeAt(i);
+    const isNum = ch >= 48 && ch <= 57;
+    const isUpper = ch >= 65 && ch <= 90;
+    const isLower = ch >= 97 && ch <= 122;
+    if (isNum || isUpper || isLower) {
+      out += text[i];
+    }
+  }
+  return out.toUpperCase();
+}
 
 function getMachineShortCode(machineId, machineDef) {
   if (MACHINE_SHORT_CODES[machineId]) {
     return MACHINE_SHORT_CODES[machineId];
   }
   const source = (machineDef && machineDef.name) ? machineDef.name : (machineId || "MCH");
-  const cleaned = source.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+  const cleaned = cleanAlphaNum(source);
   return cleaned.slice(0, 3) || "MCH";
 }
 
@@ -37,14 +78,51 @@ function dirToAngle(dir) {
   }
 }
 
+function isBeltId(machineId) {
+  return machineId === "conveyor" || (typeof machineId === "string" && machineId.indexOf("conveyor_") === 0);
+}
+
+function isDrillId(machineId, mDef) {
+  if (mDef && mDef.category === "Extractor") {
+    return true;
+  }
+  return machineId === "extractor" || (typeof machineId === "string" && machineId.indexOf("drill_") === 0);
+}
+
+function getBeltTier(machineId) {
+  if (machineId === "conveyor_mk3") {
+    return 3;
+  }
+  if (machineId === "conveyor_mk2") {
+    return 2;
+  }
+  return 1;
+}
+
+function getPurityVisual(mine) {
+  const mul = typeof mine.purityMul === "number"
+    ? mine.purityMul
+    : (mine.purity === "pure" ? 2.0 : (mine.purity === "impure" ? 0.5 : 1.0));
+  if (mul >= 1.5) {
+    return { label: "2x", color: "#22c55e" };
+  }
+  if (mul <= 0.75) {
+    return { label: "0.5x", color: "#f97316" };
+  }
+  return { label: "1x", color: "#38bdf8" };
+}
+
 export class GameRenderer {
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
-    this.tileSize = 44;
-    this.cameraX = 24.5;
-    this.cameraY = 24.5;
+    this.tileSize = 36;
+    this.minTileSize = 14;
+    this.maxTileSize = 64;
+    this.cameraX = 100.5;
+    this.cameraY = 100.5;
     this.cameraInitialized = false;
+    this.cameraFree = false;
     this.hoverTile = null;
     this.buildTool = null;
     this.buildDir = 1;
@@ -54,6 +132,17 @@ export class GameRenderer {
     this.lastFrameTime = performance.now();
     this.viewWidth = 800;
     this.viewHeight = 600;
+
+    this.cachedBiomeSeed = null;
+    this.cachedBiomeParams = null;
+
+    this.minimapSize = 160;
+    this.minimapCanvas = document.createElement("canvas");
+    this.minimapCanvas.width = this.minimapSize;
+    this.minimapCanvas.height = this.minimapSize;
+    this.minimapCtx = this.minimapCanvas.getContext("2d");
+    this.minimapCacheKey = null;
+    this.minimapRect = null;
   }
 
   setBuildPreview(machineId, dir) {
@@ -75,7 +164,63 @@ export class GameRenderer {
 
   resetCamera() {
     this.cameraInitialized = false;
+    this.cameraFree = false;
     this.displayPlayers.clear();
+    this.minimapCacheKey = null;
+  }
+
+  recenterCamera() {
+    this.cameraFree = false;
+    this.cameraInitialized = false;
+  }
+
+  zoomBy(factor, clientX, clientY) {
+    const oldTs = this.tileSize;
+    const nextTs = Math.max(this.minTileSize, Math.min(this.maxTileSize, Math.round(oldTs * factor * 10) / 10));
+    if (nextTs === oldTs) {
+      return;
+    }
+    if (typeof clientX === "number" && typeof clientY === "number" && this.cameraFree) {
+      const rect = this.canvas.getBoundingClientRect();
+      const sx = clientX - rect.left - rect.width / 2;
+      const sy = clientY - rect.top - rect.height / 2;
+      this.cameraX += sx / oldTs - sx / nextTs;
+      this.cameraY += sy / oldTs - sy / nextTs;
+    }
+    this.tileSize = nextTs;
+  }
+
+  isPointInMinimap(clientX, clientY) {
+    if (!this.minimapRect) {
+      return false;
+    }
+    const rect = this.canvas.getBoundingClientRect();
+    const sx = clientX - rect.left;
+    const sy = clientY - rect.top;
+    const mm = this.minimapRect;
+    return sx >= mm.x && sx <= mm.x + mm.size && sy >= mm.y && sy <= mm.y + mm.size;
+  }
+
+  handleMinimapClick(clientX, clientY, state) {
+    if (!this.minimapRect || !state) {
+      return false;
+    }
+    const rect = this.canvas.getBoundingClientRect();
+    const sx = clientX - rect.left;
+    const sy = clientY - rect.top;
+    const mm = this.minimapRect;
+    if (sx < mm.x || sx > mm.x + mm.size || sy < mm.y || sy > mm.y + mm.size) {
+      return false;
+    }
+    const mapW = state.mapWidth || 200;
+    const mapH = state.mapHeight || 200;
+    const worldX = ((sx - mm.x) / mm.size) * mapW;
+    const worldY = ((sy - mm.y) / mm.size) * mapH;
+    this.cameraFree = true;
+    this.cameraInitialized = true;
+    this.cameraX = Math.max(0, Math.min(mapW, worldX));
+    this.cameraY = Math.max(0, Math.min(mapH, worldY));
+    return true;
   }
 
   _resizeCanvasIfNeeded() {
@@ -107,6 +252,18 @@ export class GameRenderer {
       worldX,
       worldY
     };
+  }
+
+  _getBiomeParams(state) {
+    if (state.biomeParams) {
+      return state.biomeParams;
+    }
+    const seed = state.seed || 1;
+    if (this.cachedBiomeSeed !== seed || !this.cachedBiomeParams) {
+      this.cachedBiomeSeed = seed;
+      this.cachedBiomeParams = createBiomeParams(seed);
+    }
+    return this.cachedBiomeParams;
   }
 
   render(state, catalog, localPlayerId) {
@@ -171,7 +328,7 @@ export class GameRenderer {
       this.cameraX = targetCamX;
       this.cameraY = targetCamY;
       this.cameraInitialized = true;
-    } else {
+    } else if (!this.cameraFree) {
       const camBlend = Math.min(1, dtSec * 12);
       this.cameraX += (targetCamX - this.cameraX) * camBlend;
       this.cameraY += (targetCamY - this.cameraY) * camBlend;
@@ -181,72 +338,71 @@ export class GameRenderer {
     const offsetX = w / 2 - this.cameraX * ts;
     const offsetY = h / 2 - this.cameraY * ts;
 
-    const mapW = state.mapWidth || 48;
-    const mapH = state.mapHeight || 48;
+    const mapW = state.mapWidth || 200;
+    const mapH = state.mapHeight || 200;
     const startX = Math.max(0, Math.floor(this.cameraX - w / (2 * ts) - 1));
     const endX = Math.min(mapW - 1, Math.ceil(this.cameraX + w / (2 * ts) + 1));
     const startY = Math.max(0, Math.floor(this.cameraY - h / (2 * ts) - 1));
     const endY = Math.min(mapH - 1, Math.ceil(this.cameraY + h / (2 * ts) + 1));
 
-    const biomes = state.biomes;
-    const explored = state.explored;
+    const biomeParams = this._getBiomeParams(state);
 
-    // 1. Terrain & Fog-of-War
+    // 1. Viewport-Culled Terrain & Fog-of-War (zero full-map loops)
+    const drawGrid = ts >= 20;
     for (let y = startY; y <= endY; y += 1) {
+      const py = offsetY + y * ts;
       for (let x = startX; x <= endX; x += 1) {
-        const idx = y * mapW + x;
         const px = offsetX + x * ts;
-        const py = offsetY + y * ts;
-        const isExplored = explored && explored[idx] === 1;
+        const exploredTile = isTileExplored(state, x, y);
 
-        if (!isExplored) {
+        if (!exploredTile) {
           ctx.fillStyle = "#070b12";
           ctx.fillRect(px, py, ts + 0.5, ts + 0.5);
-          ctx.strokeStyle = "rgba(30, 41, 59, 0.25)";
-          ctx.lineWidth = 1;
-          ctx.strokeRect(px, py, ts, ts);
+          if (drawGrid) {
+            ctx.strokeStyle = "rgba(30, 41, 59, 0.25)";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(px, py, ts, ts);
+          }
           continue;
         }
 
-        const biomeIdx = biomes ? biomes[idx] : 0;
+        const biomeIdx = getBiomeIndexAt(x, y, mapW, mapH, biomeParams);
         const biomeDef = catalog.biomesByIndex[biomeIdx];
         ctx.fillStyle = biomeDef ? biomeDef.colorHex : "#1f3b2c";
         ctx.fillRect(px, py, ts + 0.5, ts + 0.5);
 
-        const hash = ((x * 73856093) ^ (y * 19349663)) & 3;
-        if (hash === 0) {
-          ctx.fillStyle = "rgba(255,255,255,0.03)";
-          ctx.fillRect(px + 4, py + 4, ts - 8, ts - 8);
-        } else if (hash === 2) {
-          ctx.fillStyle = "rgba(0,0,0,0.08)";
-          ctx.fillRect(px + 10, py + 12, 8, 8);
+        if (drawGrid) {
+          const hash = ((x * 73856093) ^ (y * 19349663)) & 3;
+          if (hash === 0) {
+            ctx.fillStyle = "rgba(255,255,255,0.03)";
+            ctx.fillRect(px + 4, py + 4, ts - 8, ts - 8);
+          } else if (hash === 2) {
+            ctx.fillStyle = "rgba(0,0,0,0.08)";
+            ctx.fillRect(px + 8, py + 10, Math.max(4, ts * 0.2), Math.max(4, ts * 0.2));
+          }
+          ctx.strokeStyle = "rgba(255,255,255,0.04)";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(px, py, ts, ts);
         }
-
-        ctx.strokeStyle = "rgba(255,255,255,0.04)";
-        ctx.lineWidth = 1;
-        ctx.strokeRect(px, py, ts, ts);
       }
     }
 
     // 2. Hub Landing Pad (3x3 around hubX, hubY)
     this._drawHub(ctx, state, offsetX, offsetY, ts);
 
-    // Build quick lookup maps for mines and machines
+    // Build quick lookup maps for mines and multi-tile machine occupancy
     const mines = Array.isArray(state.mines) ? state.mines : [];
     const machines = Array.isArray(state.machines) ? state.machines : [];
     const mineAt = new Map();
-    const machineAt = new Map();
+    const occupiedAt = new Map();
 
-    // 3. Ore Mines
+    // 3. Infinite Ore Mines
     for (const mine of mines) {
-      const key = mine.x + "," + mine.y;
-      mineAt.set(key, mine);
+      mineAt.set(mine.x + "," + mine.y, mine);
       if (mine.x < startX || mine.x > endX || mine.y < startY || mine.y > endY) {
         continue;
       }
-      const idx = mine.y * mapW + mine.x;
-      const isExplored = explored && explored[idx] === 1;
-      if (!isExplored) {
+      if (!isTileExplored(state, mine.x, mine.y)) {
         continue;
       }
       this._drawMine(ctx, mine, catalog, offsetX, offsetY, ts);
@@ -254,42 +410,80 @@ export class GameRenderer {
 
     // 4. Placed Machines & Conveyors
     for (const m of machines) {
-      const key = m.x + "," + m.y;
-      machineAt.set(key, m);
-      if (m.x < startX || m.x > endX || m.y < startY || m.y > endY) {
+      const mDef = catalog.machinesById[m.machineId];
+      const mw = m.w || (mDef && mDef.footprintW) || 1;
+      const mh = m.h || (mDef && mDef.footprintH) || 1;
+      for (let dy = 0; dy < mh; dy += 1) {
+        for (let dx = 0; dx < mw; dx += 1) {
+          occupiedAt.set((m.x + dx) + "," + (m.y + dy), m);
+        }
+      }
+      if (m.x + mw - 1 < startX || m.x > endX || m.y + mh - 1 < startY || m.y > endY) {
         continue;
       }
-      const idx = m.y * mapW + m.x;
-      const isExplored = explored && explored[idx] === 1;
-      if (!isExplored) {
+      if (!isTileExplored(state, m.x, m.y)) {
         continue;
       }
-      this._drawMachine(ctx, m, state, catalog, offsetX, offsetY, ts);
+      this._drawMachine(ctx, m, mDef, mw, mh, catalog, offsetX, offsetY, ts);
     }
 
-    // 5. Build Placement Ghost
+    // 5. Build Placement Ghost (supports multi-tile w x h + ports)
     if (this.buildTool && this.hoverTile) {
       const hx = this.hoverTile.x;
       const hy = this.hoverTile.y;
-      if (hx >= 0 && hx < mapW && hy >= 0 && hy < mapH) {
-        const key = hx + "," + hy;
-        const hasMachine = machineAt.has(key);
-        const hasMine = mineAt.has(key);
-        const isHub = hx === state.hubX && hy === state.hubY;
-        let valid = !hasMachine && !isHub;
-        if (this.buildTool === "extractor") {
-          valid = valid && hasMine;
-        } else {
-          valid = valid && !hasMine;
+      const mDef = catalog.machinesById[this.buildTool];
+      const gw = (mDef && mDef.footprintW) || 1;
+      const gh = (mDef && mDef.footprintH) || 1;
+      const isExtractor = isDrillId(this.buildTool, mDef);
+      const isBelt = isBeltId(this.buildTool);
+
+      let valid = hx >= 0 && hy >= 0 && hx + gw <= mapW && hy + gh <= mapH;
+      if (valid) {
+        for (let dy = 0; dy < gh && valid; dy += 1) {
+          for (let dx = 0; dx < gw && valid; dx += 1) {
+            const tx = hx + dx;
+            const ty = hy + dy;
+            const key = tx + "," + ty;
+            const isHubPad = Math.abs(tx - state.hubX) <= 1 && Math.abs(ty - state.hubY) <= 1;
+            if (isHubPad) {
+              valid = false;
+              break;
+            }
+            const existing = occupiedAt.get(key);
+            if (existing) {
+              const canUpgradeBelt = isBelt && isBeltId(existing.machineId) && existing.machineId !== this.buildTool;
+              const existingDef = catalog.machinesById[existing.machineId];
+              const canUpgradeDrill = isExtractor && isDrillId(existing.machineId, existingDef) && existing.machineId !== this.buildTool;
+              if (!canUpgradeBelt && !canUpgradeDrill) {
+                valid = false;
+                break;
+              }
+            }
+            const hasMine = mineAt.has(key);
+            if (isExtractor && !hasMine) {
+              valid = false;
+            } else if (!isExtractor && hasMine) {
+              valid = false;
+            }
+          }
         }
-        const px = offsetX + hx * ts;
-        const py = offsetY + hy * ts;
-        ctx.fillStyle = valid ? "rgba(56, 189, 248, 0.25)" : "rgba(239, 68, 68, 0.28)";
-        ctx.fillRect(px + 2, py + 2, ts - 4, ts - 4);
-        ctx.strokeStyle = valid ? "#38bdf8" : "#ef4444";
-        ctx.lineWidth = 2;
-        ctx.strokeRect(px + 2, py + 2, ts - 4, ts - 4);
-        this._drawDirArrow(ctx, px + ts / 2, py + ts / 2, this.buildDir, valid ? "#e0f2fe" : "#fecaca", 10);
+      }
+
+      const px = offsetX + hx * ts;
+      const py = offsetY + hy * ts;
+      const pw = gw * ts;
+      const ph = gh * ts;
+
+      ctx.fillStyle = valid ? "rgba(56, 189, 248, 0.24)" : "rgba(239, 68, 68, 0.28)";
+      ctx.fillRect(px + 2, py + 2, pw - 4, ph - 4);
+      ctx.strokeStyle = valid ? "#38bdf8" : "#ef4444";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(px + 2, py + 2, pw - 4, ph - 4);
+
+      if (gw > 1 || gh > 1) {
+        this._drawMultiTilePorts(ctx, px, py, gw, gh, ts, this.buildDir, valid);
+      } else {
+        this._drawDirArrow(ctx, px + pw / 2, py + ph / 2, this.buildDir, valid ? "#e0f2fe" : "#fecaca", Math.max(6, ts * 0.22));
       }
     }
 
@@ -300,9 +494,10 @@ export class GameRenderer {
       const py = offsetY + dp.y * ts;
       const color = SEAT_COLORS[p.seat % SEAT_COLORS.length];
       const isLocal = p.playerId === localPlayerId;
+      const radius = Math.max(7, Math.min(14, ts * 0.3));
 
       if (isLocal) {
-        const ringR = 16 + Math.sin(this.pulseTimer * 4) * 2;
+        const ringR = radius + 4 + Math.sin(this.pulseTimer * 4) * 2;
         ctx.beginPath();
         ctx.arc(px, py, ringR, 0, Math.PI * 2);
         ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
@@ -310,41 +505,37 @@ export class GameRenderer {
         ctx.stroke();
       }
 
-      // Shadow
       ctx.beginPath();
-      ctx.arc(px, py + 3, 12, 0, Math.PI * 2);
+      ctx.arc(px, py + 3, radius, 0, Math.PI * 2);
       ctx.fillStyle = "rgba(0,0,0,0.45)";
       ctx.fill();
 
-      // Robot body
       ctx.beginPath();
-      ctx.arc(px, py, 12, 0, Math.PI * 2);
+      ctx.arc(px, py, radius, 0, Math.PI * 2);
       ctx.fillStyle = color;
       ctx.fill();
       ctx.lineWidth = 2;
       ctx.strokeStyle = p.connected ? "#0b0f17" : "#64748b";
       ctx.stroke();
 
-      // Visor
       ctx.fillStyle = "#0b0f17";
-      ctx.fillRect(px - 6, py - 4, 12, 4);
+      ctx.fillRect(px - radius * 0.5, py - radius * 0.33, radius, radius * 0.33);
       ctx.fillStyle = "#e0f2fe";
-      ctx.fillRect(px - 4, py - 3, 3, 2);
-      ctx.fillRect(px + 1, py - 3, 3, 2);
+      ctx.fillRect(px - radius * 0.33, py - radius * 0.25, radius * 0.25, radius * 0.18);
+      ctx.fillRect(px + radius * 0.08, py - radius * 0.25, radius * 0.25, radius * 0.18);
 
-      // Name label (canvas fillText is safe against HTML injection)
       const label = p.name || ("Player " + (p.seat + 1));
       ctx.font = "bold 11px sans-serif";
       ctx.textAlign = "center";
       const textW = ctx.measureText(label).width;
       ctx.fillStyle = "rgba(11, 15, 23, 0.78)";
-      ctx.fillRect(px - textW / 2 - 4, py - 27, textW + 8, 14);
+      ctx.fillRect(px - textW / 2 - 4, py - radius - 16, textW + 8, 14);
       ctx.fillStyle = isLocal ? "#e0f2fe" : "#cbd5e1";
-      ctx.fillText(label, px, py - 16);
+      ctx.fillText(label, px, py - radius - 5);
     }
 
-    // 7. Corner Minimap
-    this._drawMinimap(ctx, state, catalog, localPlayerId);
+    // 7. Offscreen Cached 160x160 Corner Minimap
+    this._drawMinimap(ctx, state, catalog, localPlayerId, biomeParams);
   }
 
   _drawHub(ctx, state, offsetX, offsetY, ts) {
@@ -358,30 +549,32 @@ export class GameRenderer {
     ctx.lineWidth = 2;
     ctx.strokeRect(padX + 2, padY + 2, padSize - 4, padSize - 4);
 
-    // Center Hub Beacon
     const cx = offsetX + (state.hubX + 0.5) * ts;
     const cy = offsetY + (state.hubY + 0.5) * ts;
-    const pulse = 13 + Math.sin(this.pulseTimer * 3) * 2.5;
+    const pulse = Math.max(8, ts * 0.32) + Math.sin(this.pulseTimer * 3) * 2.5;
 
     ctx.beginPath();
     ctx.arc(cx, cy, pulse, 0, Math.PI * 2);
     ctx.fillStyle = "rgba(245, 158, 11, 0.2)";
     ctx.fill();
 
+    const coreR = Math.max(6, ts * 0.25);
     ctx.beginPath();
-    ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+    ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
     ctx.fillStyle = "#f59e0b";
     ctx.fill();
     ctx.strokeStyle = "#fef3c7";
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    ctx.fillStyle = "#0b0f17";
-    ctx.font = "bold 9px monospace";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("HUB", cx, cy);
-    ctx.textBaseline = "alphabetic";
+    if (ts >= 20) {
+      ctx.fillStyle = "#0b0f17";
+      ctx.font = "bold 9px monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("HUB", cx, cy);
+      ctx.textBaseline = "alphabetic";
+    }
   }
 
   _drawMine(ctx, mine, catalog, offsetX, offsetY, ts) {
@@ -391,64 +584,110 @@ export class GameRenderer {
     const cy = py + ts / 2;
     const oreDef = catalog.oresById[mine.oreId];
     const color = oreDef ? oreDef.colorHex : "#94a3b8";
-    const depleted = mine.remainingOre <= 0;
+    const purity = getPurityVisual(mine);
 
-    ctx.fillStyle = depleted ? "rgba(30, 41, 59, 0.65)" : "rgba(15, 23, 42, 0.7)";
+    ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
     ctx.beginPath();
-    ctx.arc(cx, cy, ts * 0.38, 0, Math.PI * 2);
+    ctx.arc(cx, cy, ts * 0.4, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = purity.color;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
 
-    if (!depleted) {
-      // Crystal shards
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.moveTo(cx, cy - 12);
-      ctx.lineTo(cx + 10, cy - 2);
-      ctx.lineTo(cx + 5, cy + 10);
-      ctx.lineTo(cx - 7, cy + 9);
-      ctx.lineTo(cx - 11, cy - 3);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = "rgba(255,255,255,0.45)";
-      ctx.lineWidth = 1;
-      ctx.stroke();
+    const s = ts * 0.28;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - s);
+    ctx.lineTo(cx + s * 0.85, cy - s * 0.15);
+    ctx.lineTo(cx + s * 0.42, cy + s * 0.82);
+    ctx.lineTo(cx - s * 0.58, cy + s * 0.74);
+    ctx.lineTo(cx - s * 0.9, cy - s * 0.25);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.45)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    if (ts >= 22) {
+      ctx.font = "bold 9px monospace";
+      ctx.textAlign = "center";
+      const badgeText = purity.label + " \u221e";
+      const bw = Math.min(ts - 2, 32);
+      ctx.fillStyle = "rgba(6, 10, 16, 0.88)";
+      ctx.fillRect(cx - bw / 2, py + ts - 12, bw, 11);
+      ctx.fillStyle = purity.color;
+      ctx.fillText(badgeText, cx, py + ts - 3);
     }
-
-    // Reserve badge
-    ctx.font = "bold 10px monospace";
-    ctx.textAlign = "center";
-    const badgeText = depleted ? "0" : String(mine.remainingOre);
-    ctx.fillStyle = "rgba(6, 10, 16, 0.85)";
-    ctx.fillRect(cx - 14, py + ts - 13, 28, 11);
-    ctx.fillStyle = depleted ? "#64748b" : color;
-    ctx.fillText(badgeText, cx, py + ts - 4);
   }
 
-  _drawMachine(ctx, m, state, catalog, offsetX, offsetY, ts) {
+  _drawMultiTilePorts(ctx, px, py, mw, mh, ts, dir, isValidGhost = true) {
+    const inColor = isValidGhost ? "#38bdf8" : "#fca5a5";
+    const outColor = isValidGhost ? "#f59e0b" : "#fecaca";
+    const arrowSz = Math.max(4, Math.min(7, ts * 0.16));
+
+    // Rear input ports (cyan): mw ports for N/S, mh ports for E/W
+    if (dir === 0) {
+      for (let i = 0; i < mw; i += 1) {
+        this._drawDirArrow(ctx, px + (i + 0.5) * ts, py + mh * ts - 4, 0, inColor, arrowSz);
+      }
+      this._drawDirArrow(ctx, px + (mw * ts) / 2, py + 4, 0, outColor, arrowSz + 1);
+    } else if (dir === 1) {
+      for (let i = 0; i < mh; i += 1) {
+        this._drawDirArrow(ctx, px + 4, py + (i + 0.5) * ts, 1, inColor, arrowSz);
+      }
+      this._drawDirArrow(ctx, px + mw * ts - 4, py + (mh * ts) / 2, 1, outColor, arrowSz + 1);
+    } else if (dir === 2) {
+      for (let i = 0; i < mw; i += 1) {
+        this._drawDirArrow(ctx, px + (i + 0.5) * ts, py + 4, 2, inColor, arrowSz);
+      }
+      this._drawDirArrow(ctx, px + (mw * ts) / 2, py + mh * ts - 4, 2, outColor, arrowSz + 1);
+    } else {
+      for (let i = 0; i < mh; i += 1) {
+        this._drawDirArrow(ctx, px + mw * ts - 4, py + (i + 0.5) * ts, 3, inColor, arrowSz);
+      }
+      this._drawDirArrow(ctx, px + 4, py + (mh * ts) / 2, 3, outColor, arrowSz + 1);
+    }
+  }
+
+  _drawMachine(ctx, m, mDef, mw, mh, catalog, offsetX, offsetY, ts) {
     const px = offsetX + m.x * ts;
     const py = offsetY + m.y * ts;
-    const cx = px + ts / 2;
-    const cy = py + ts / 2;
-    const mDef = catalog.machinesById[m.machineId];
+    const pw = mw * ts;
+    const ph = mh * ts;
+    const cx = px + pw / 2;
+    const cy = py + ph / 2;
     const color = mDef ? mDef.colorHex : "#94a3b8";
     const isSelected = this.selectedMachinePos && this.selectedMachinePos.x === m.x && this.selectedMachinePos.y === m.y;
 
-    if (m.machineId === "conveyor") {
-      ctx.fillStyle = "#1e293b";
-      ctx.fillRect(px + 6, py + 6, ts - 12, ts - 12);
-      ctx.strokeStyle = "#475569";
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(px + 6, py + 6, ts - 12, ts - 12);
-      this._drawDirArrow(ctx, cx, cy, m.dir, "#94a3b8", 8);
+    if (isBeltId(m.machineId)) {
+      const beltTier = getBeltTier(m.machineId);
+      const pad = Math.max(2, ts * 0.13);
+      ctx.fillStyle = beltTier === 3 ? "#2e1065" : (beltTier === 2 ? "#082f49" : "#1e293b");
+      ctx.fillRect(px + pad, py + pad, ts - pad * 2, ts - pad * 2);
+      ctx.strokeStyle = beltTier === 3 ? "#f59e0b" : (beltTier === 2 ? "#38bdf8" : "#475569");
+      ctx.lineWidth = beltTier > 1 ? 2 : 1.5;
+      ctx.strokeRect(px + pad, py + pad, ts - pad * 2, ts - pad * 2);
 
-      // Draw item carried on belt
+      const arrowColor = beltTier === 3 ? "#fbbf24" : (beltTier === 2 ? "#38bdf8" : "#94a3b8");
+      const arrowSz = Math.max(4, ts * 0.18);
+      if (beltTier === 1) {
+        this._drawDirArrow(ctx, cx, cy, m.dir, arrowColor, arrowSz);
+      } else {
+        const ang = dirToAngle(m.dir);
+        const shift = ts * 0.14;
+        const dx = Math.cos(ang) * shift;
+        const dy = Math.sin(ang) * shift;
+        this._drawDirArrow(ctx, cx - dx, cy - dy, m.dir, arrowColor, arrowSz * 0.85);
+        this._drawDirArrow(ctx, cx + dx, cy + dy, m.dir, arrowColor, arrowSz * 0.85);
+      }
+
       if (m.outputBuffer) {
         const keys = Object.keys(m.outputBuffer);
         for (const itemId of keys) {
           if (m.outputBuffer[itemId] > 0) {
             const itemDef = catalog.itemsById[itemId];
             ctx.beginPath();
-            ctx.arc(cx, cy, 6.5, 0, Math.PI * 2);
+            ctx.arc(cx, cy, Math.max(3.5, ts * 0.15), 0, Math.PI * 2);
             ctx.fillStyle = itemDef ? itemDef.colorHex : "#e2e8f0";
             ctx.fill();
             ctx.strokeStyle = "#0b0f17";
@@ -459,28 +698,31 @@ export class GameRenderer {
         }
       }
     } else {
+      const margin = Math.max(2, ts * 0.09);
       ctx.fillStyle = "#0f172a";
-      ctx.fillRect(px + 4, py + 4, ts - 8, ts - 8);
+      ctx.fillRect(px + margin, py + margin, pw - margin * 2, ph - margin * 2);
       ctx.strokeStyle = color;
       ctx.lineWidth = 2;
-      ctx.strokeRect(px + 4, py + 4, ts - 8, ts - 8);
+      ctx.strokeRect(px + margin, py + margin, pw - margin * 2, ph - margin * 2);
 
-      // Short machine code
       const shortCode = getMachineShortCode(m.machineId, mDef);
+      const label = (mw > 1 || mh > 1) ? (shortCode + " " + mw + "x" + mh) : shortCode;
       ctx.fillStyle = color;
-      ctx.font = "bold 10px monospace";
+      ctx.font = (mw > 1 ? "bold 12px monospace" : "bold 10px monospace");
       ctx.textAlign = "center";
-      ctx.fillText(shortCode, cx, cy + 3);
+      ctx.fillText(label, cx, cy + 4);
 
-      // Output direction indicator on edge
-      const ang = dirToAngle(m.dir);
-      const ax = cx + Math.cos(ang) * (ts * 0.34);
-      const ay = cy + Math.sin(ang) * (ts * 0.34);
-      this._drawDirArrow(ctx, ax, ay, m.dir, "#f8fafc", 5);
+      if (mw > 1 || mh > 1) {
+        this._drawMultiTilePorts(ctx, px, py, mw, mh, ts, m.dir, true);
+      } else {
+        const ang = dirToAngle(m.dir);
+        const ax = cx + Math.cos(ang) * (ts * 0.34);
+        const ay = cy + Math.sin(ang) * (ts * 0.34);
+        this._drawDirArrow(ctx, ax, ay, m.dir, "#f8fafc", Math.max(4, ts * 0.12));
+      }
 
-      // Progress bar
       let ratio = 0;
-      if (m.machineId === "extractor" && mDef && mDef.baseCycleMs > 0) {
+      if (isDrillId(m.machineId, mDef) && mDef && mDef.baseCycleMs > 0) {
         ratio = Math.min(1, Math.max(0, (m.progressMs || 0) / mDef.baseCycleMs));
       } else if (m.recipeId && m.activeCraftRemainingMs > 0) {
         const rec = catalog.recipesById[m.recipeId];
@@ -490,21 +732,20 @@ export class GameRenderer {
       }
       if (ratio > 0) {
         ctx.fillStyle = "rgba(0,0,0,0.6)";
-        ctx.fillRect(px + 6, py + ts - 9, ts - 12, 4);
+        ctx.fillRect(px + 6, py + ph - 9, pw - 12, 4);
         ctx.fillStyle = "#22c55e";
-        ctx.fillRect(px + 6, py + ts - 9, (ts - 12) * ratio, 4);
+        ctx.fillRect(px + 6, py + ph - 9, (pw - 12) * ratio, 4);
       }
 
-      // Stalled indicator
       if (m.stalledReason) {
         ctx.beginPath();
-        ctx.arc(px + ts - 7, py + 7, 6, 0, Math.PI * 2);
+        ctx.arc(px + pw - 8, py + 8, 6, 0, Math.PI * 2);
         ctx.fillStyle = "#ef4444";
         ctx.fill();
         ctx.fillStyle = "#ffffff";
         ctx.font = "bold 9px monospace";
         ctx.textAlign = "center";
-        ctx.fillText("!", px + ts - 7, py + 10);
+        ctx.fillText("!", px + pw - 8, py + 11);
       } else if (m.outputBuffer && Object.keys(m.outputBuffer).length > 0) {
         let totalOut = 0;
         for (const k of Object.keys(m.outputBuffer)) {
@@ -512,13 +753,13 @@ export class GameRenderer {
         }
         if (totalOut > 0) {
           ctx.beginPath();
-          ctx.arc(px + ts - 8, py + 8, 6, 0, Math.PI * 2);
+          ctx.arc(px + pw - 9, py + 9, 6.5, 0, Math.PI * 2);
           ctx.fillStyle = "#f59e0b";
           ctx.fill();
           ctx.fillStyle = "#0b0f17";
           ctx.font = "bold 8px monospace";
           ctx.textAlign = "center";
-          ctx.fillText(String(Math.min(99, totalOut)), px + ts - 8, py + 11);
+          ctx.fillText(String(Math.min(99, totalOut)), px + pw - 9, py + 12);
         }
       }
     }
@@ -526,7 +767,7 @@ export class GameRenderer {
     if (isSelected) {
       ctx.strokeStyle = "#facc15";
       ctx.lineWidth = 2.5;
-      ctx.strokeRect(px + 1, py + 1, ts - 2, ts - 2);
+      ctx.strokeRect(px + 1, py + 1, pw - 2, ph - 2);
     }
   }
 
@@ -545,80 +786,103 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  _drawMinimap(ctx, state, catalog, localPlayerId) {
-    const mapW = state.mapWidth || 48;
-    const mapH = state.mapHeight || 48;
-    const cell = 3;
-    const mmW = mapW * cell;
-    const mmH = mapH * cell;
+  _updateMinimapCache(state, catalog, biomeParams) {
+    const mapW = state.mapWidth || 200;
+    const mapH = state.mapHeight || 200;
+    const seed = state.seed || 1;
+    const rev = state.exploredRev || 0;
+    const cacheKey = seed + "|" + mapW + "|" + mapH + "|" + rev;
+    if (this.minimapCacheKey === cacheKey) {
+      return;
+    }
+    this.minimapCacheKey = cacheKey;
+
+    const mmSize = this.minimapSize;
+    const mctx = this.minimapCtx;
+    mctx.fillStyle = "#070b12";
+    mctx.fillRect(0, 0, mmSize, mmSize);
+
+    for (let my = 0; my < mmSize; my += 1) {
+      const ty = Math.min(mapH - 1, Math.floor((my / mmSize) * mapH));
+      for (let mx = 0; mx < mmSize; mx += 1) {
+        const tx = Math.min(mapW - 1, Math.floor((mx / mmSize) * mapW));
+        if (!isTileExplored(state, tx, ty)) {
+          continue;
+        }
+        const bIdx = getBiomeIndexAt(tx, ty, mapW, mapH, biomeParams);
+        const bDef = catalog.biomesByIndex[bIdx];
+        mctx.fillStyle = bDef ? bDef.colorHex : "#1f3b2c";
+        mctx.fillRect(mx, my, 1, 1);
+      }
+    }
+  }
+
+  _drawMinimap(ctx, state, catalog, localPlayerId, biomeParams) {
+    const mapW = state.mapWidth || 200;
+    const mapH = state.mapHeight || 200;
+    const mmSize = this.minimapSize;
     const margin = 12;
-    const x0 = this.viewWidth - mmW - margin;
+    const x0 = this.viewWidth - mmSize - margin;
     const y0 = margin;
 
     if (x0 < 8) {
+      this.minimapRect = null;
       return;
     }
 
-    ctx.fillStyle = "rgba(6, 10, 16, 0.88)";
-    ctx.fillRect(x0 - 3, y0 - 3, mmW + 6, mmH + 6);
+    this.minimapRect = { x: x0, y: y0, size: mmSize };
+    this._updateMinimapCache(state, catalog, biomeParams);
+
+    ctx.fillStyle = "rgba(6, 10, 16, 0.9)";
+    ctx.fillRect(x0 - 3, y0 - 3, mmSize + 6, mmSize + 6);
+    ctx.drawImage(this.minimapCanvas, x0, y0, mmSize, mmSize);
     ctx.strokeStyle = "#334155";
     ctx.lineWidth = 1;
-    ctx.strokeRect(x0 - 3, y0 - 3, mmW + 6, mmH + 6);
+    ctx.strokeRect(x0 - 3, y0 - 3, mmSize + 6, mmSize + 6);
 
-    const biomes = state.biomes;
-    const explored = state.explored;
+    const scaleX = mmSize / mapW;
+    const scaleY = mmSize / mapH;
 
-    for (let y = 0; y < mapH; y += 1) {
-      for (let x = 0; x < mapW; x += 1) {
-        const idx = y * mapW + x;
-        if (!explored || explored[idx] !== 1) {
-          continue;
-        }
-        const bIdx = biomes ? biomes[idx] : 0;
-        const bDef = catalog.biomesByIndex[bIdx];
-        ctx.fillStyle = bDef ? bDef.colorHex : "#1f3b2c";
-        ctx.fillRect(x0 + x * cell, y0 + y * cell, cell, cell);
-      }
-    }
-
-    // Mines on minimap (explored only)
     if (Array.isArray(state.mines)) {
       for (const mine of state.mines) {
-        if (mine.remainingOre <= 0) {
-          continue;
-        }
-        const idx = mine.y * mapW + mine.x;
-        if (!explored || explored[idx] !== 1) {
+        if (!isTileExplored(state, mine.x, mine.y)) {
           continue;
         }
         const oreDef = catalog.oresById[mine.oreId];
         ctx.fillStyle = oreDef ? oreDef.colorHex : "#cbd5e1";
-        ctx.fillRect(x0 + mine.x * cell, y0 + mine.y * cell, cell, cell);
+        ctx.fillRect(x0 + mine.x * scaleX, y0 + mine.y * scaleY, 2, 2);
       }
     }
 
-    // Machines on minimap
     if (Array.isArray(state.machines)) {
       ctx.fillStyle = "#f59e0b";
       for (const m of state.machines) {
-        const idx = m.y * mapW + m.x;
-        if (!explored || explored[idx] !== 1) {
+        if (!isTileExplored(state, m.x, m.y)) {
           continue;
         }
-        ctx.fillRect(x0 + m.x * cell, y0 + m.y * cell, cell, cell);
+        ctx.fillRect(x0 + m.x * scaleX, y0 + m.y * scaleY, 2, 2);
       }
     }
 
     // Hub marker
     ctx.fillStyle = "#ffffff";
-    ctx.fillRect(x0 + state.hubX * cell - 1, y0 + state.hubY * cell - 1, cell + 2, cell + 2);
+    ctx.fillRect(x0 + state.hubX * scaleX - 2, y0 + state.hubY * scaleY - 2, 4, 4);
+
+    // Camera viewport box
+    const viewTilesW = this.viewWidth / this.tileSize;
+    const viewTilesH = this.viewHeight / this.tileSize;
+    const vx = x0 + (this.cameraX - viewTilesW / 2) * scaleX;
+    const vy = y0 + (this.cameraY - viewTilesH / 2) * scaleY;
+    ctx.strokeStyle = "rgba(224, 242, 254, 0.55)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(vx, vy, Math.max(4, viewTilesW * scaleX), Math.max(4, viewTilesH * scaleY));
 
     // Players on minimap
     if (Array.isArray(state.players)) {
       for (const p of state.players) {
         const color = SEAT_COLORS[p.seat % SEAT_COLORS.length];
-        const px = x0 + p.x * cell;
-        const py = y0 + p.y * cell;
+        const px = x0 + p.x * scaleX;
+        const py = y0 + p.y * scaleY;
         ctx.beginPath();
         ctx.arc(px, py, p.playerId === localPlayerId ? 3.5 : 2.5, 0, Math.PI * 2);
         ctx.fillStyle = color;

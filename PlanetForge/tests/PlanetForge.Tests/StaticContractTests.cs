@@ -11,6 +11,10 @@ public static class StaticContractTests
     [
         "index.html",
         "css/style.css",
+        "js/catalog.js",
+        "js/engine.js",
+        "js/save.js",
+        "js/relay.js",
         "js/net.js",
         "js/renderer.js",
         "js/hud.js",
@@ -24,7 +28,11 @@ public static class StaticContractTests
         "lobby-room-panel", "lobby-code-display", "lobby-player-list", "lobby-player-count", "btn-start-game", "lobby-error",
         "screen-game", "game-canvas", "hud-room-code", "hud-player-count", "hud-drill-tier", "hud-machine-tier", "hud-explored-pct", "hud-status-toast",
         "panel-inventory", "panel-build-bar", "panel-inspector", "panel-upgrades", "panel-goal", "panel-players",
-        "btn-upgrade-drill", "btn-upgrade-machine", "btn-leave-game"
+        "btn-upgrade-drill", "btn-upgrade-machine", "btn-leave-game",
+        "select-map-size", "btn-lobby-guide", "modal-guide", "modal-guide-body", "btn-close-guide-modal", "lobby-map-size",
+        "tab-btn-factory", "tab-btn-workbench", "tab-btn-guide",
+        "tab-panel-factory", "tab-panel-workbench", "tab-panel-guide",
+        "workbench-proximity-banner", "workbench-recipe-list", "guide-content-body"
     ];
 
     private static string FindPlanetForgeRoot()
@@ -65,7 +73,7 @@ public static class StaticContractTests
             }
         });
 
-        runner.Add(Suite, "index.html has all 28 required DOM IDs without duplicates and loads js/main.js as module", () =>
+        runner.Add(Suite, "index.html has all 43 required V2 DOM IDs without duplicates and loads js/main.js as module", () =>
         {
             string root = FindPlanetForgeRoot();
             string htmlPath = Path.Combine(root, "src", "PlanetForge.Server", "wwwroot", "index.html");
@@ -79,7 +87,6 @@ public static class StaticContractTests
                 Assert.True(seenIds.Add(id), $"Duplicate DOM id '{id}' found in index.html.");
             }
 
-            Assert.Equal(28, RequiredDomIds.Length);
             foreach (string requiredId in RequiredDomIds)
             {
                 Assert.True(seenIds.Contains(requiredId), $"Missing required DOM id '{requiredId}' in index.html.");
@@ -92,12 +99,12 @@ public static class StaticContractTests
             Assert.True(hasModuleScript, "index.html must load js/main.js via <script type=\"module\" src=\"js/main.js\">.");
         });
 
-        runner.Add(Suite, "wwwroot/js/*.js have balanced delimiters/quotes, valid ES module imports/exports, and zero innerHTML", () =>
+        runner.Add(Suite, "wwwroot/js/*.js have balanced delimiters/quotes, valid ES module imports/exports, catalog dual-lookup, and zero innerHTML", () =>
         {
             string root = FindPlanetForgeRoot();
             string jsDir = Path.Combine(root, "src", "PlanetForge.Server", "wwwroot", "js");
             string[] jsFiles = Directory.GetFiles(jsDir, "*.js", SearchOption.TopDirectoryOnly);
-            Assert.True(jsFiles.Length >= 5, "Expected at least 5 JS modules under wwwroot/js.");
+            Assert.True(jsFiles.Length >= 9, "Expected at least 9 JS modules under wwwroot/js.");
 
             var exportsByFile = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
 
@@ -114,7 +121,13 @@ public static class StaticContractTests
                 exportsByFile[Path.GetFullPath(file)] = ExtractExports(source);
             }
 
-            // Validate relative ES module imports resolve to real files and exported symbols
+            string catalogPath = Path.GetFullPath(Path.Combine(jsDir, "catalog.js"));
+            Assert.True(exportsByFile[catalogPath].Contains("createDualLookup"), "catalog.js must export createDualLookup.");
+            string catalogSource = File.ReadAllText(catalogPath);
+            Assert.Contains("createDualLookup(", catalogSource, "catalog.js must use createDualLookup in buildCatalogIndex.");
+            Assert.Contains("get:", catalogSource, "createDualLookup must define .get.");
+            Assert.Contains("has:", catalogSource, "createDualLookup must define .has.");
+
             var importRegex = new Regex(
                 @"import\s+(?:\{([^}]+)\}|([A-Za-z_$][A-Za-z0-9_$]*))\s+from\s+[""'](\.[^""']+)[""']",
                 RegexOptions.Multiline);
@@ -146,18 +159,20 @@ public static class StaticContractTests
             }
         });
 
-        runner.Add(Suite, "GameRegistry.Default integrity: valid items, machines, recipes, upgrade costs, no circular tier deps", () =>
+        runner.Add(Suite, "GameRegistry.Default V2 integrity: 6 ores, 11 machines, 21+ recipes, 9 milestones, and obtainable Final Goal", () =>
         {
             var reg = GameRegistry.Default;
 
             Assert.True(reg.Biomes.Count >= 4, "Expected at least 4 biomes.");
-            Assert.True(reg.Ores.Count >= 5, "Expected at least 5 ores.");
-            Assert.True(reg.Machines.Count >= 6, "Expected at least 6 machines.");
-            Assert.True(reg.Recipes.Count >= 10, "Expected at least 10 recipes.");
-            Assert.True(reg.DrillTiers.Count >= 4, "Expected at least 4 drill tiers.");
-            Assert.True(reg.MachineTiers.Count >= 4, "Expected at least 4 machine tiers.");
+            Assert.Equal(3, reg.MapSizes.Count);
+            Assert.Equal(6, reg.Ores.Count);
+            Assert.True(reg.Items.Count >= 22, "Expected at least 22 items.");
+            Assert.Equal(11, reg.Machines.Count);
+            Assert.Equal(21, reg.Recipes.Count);
+            Assert.True(reg.ManualRecipes.Count >= 18, "Expected at least 18 manual recipes.");
+            Assert.Equal(9, reg.Milestones.Count);
+            Assert.Equal(3, GameRegistry.MaxTier);
 
-            // Check biomes
             var biomeIds = new HashSet<string>(StringComparer.Ordinal);
             foreach (var b in reg.Biomes)
             {
@@ -167,16 +182,14 @@ public static class StaticContractTests
                 Assert.True(b.ColorHex.StartsWith('#'));
             }
 
-            // Check items
             var itemIds = new HashSet<string>(StringComparer.Ordinal);
             foreach (var item in reg.Items)
             {
                 Assert.True(itemIds.Add(item.Id), $"Duplicate item id '{item.Id}'.");
-                Assert.True(item.Tier >= 1);
+                Assert.InRange(item.Tier, 1, GameRegistry.MaxTier);
                 Assert.True(item.ColorHex.StartsWith('#'));
             }
 
-            // Check ores
             foreach (var ore in reg.Ores)
             {
                 Assert.True(reg.TryGetBiome(ore.BiomeId, out _), $"Ore '{ore.Id}' references unknown biome '{ore.BiomeId}'.");
@@ -186,15 +199,14 @@ public static class StaticContractTests
                         Assert.True(reg.TryGetBiome(secBiome, out _), $"Ore '{ore.Id}' references unknown secondary biome '{secBiome}'.");
                 }
                 Assert.True(reg.TryGetItem(ore.Id, out var oreItem) && oreItem.IsRawOre, $"Ore '{ore.Id}' missing raw-ore ItemDef.");
-                Assert.True(ore.MineReserveRange.Min > 0 && ore.MineReserveRange.Max >= ore.MineReserveRange.Min);
-                Assert.InRange(ore.RequiredDrillTier, 1, reg.MaxDrillTier);
+                Assert.InRange(ore.RequiredDrillTier, 1, GameRegistry.MaxTier);
             }
 
-            // Check machines
             foreach (var machine in reg.Machines)
             {
                 Assert.True(machine.BaseCycleMs > 0, $"Machine '{machine.Id}' must have positive BaseCycleMs.");
-                Assert.InRange(machine.RequiredMachineTier, 1, reg.MaxMachineTier);
+                Assert.InRange(machine.Tier, 1, GameRegistry.MaxTier);
+                Assert.True(machine.FootprintW >= 1 && machine.FootprintH >= 1);
                 foreach (var (itemId, qty) in machine.BuildCost)
                 {
                     Assert.True(reg.TryGetItem(itemId, out _), $"Machine '{machine.Id}' buildCost references unknown item '{itemId}'.");
@@ -202,15 +214,13 @@ public static class StaticContractTests
                 }
             }
 
-            // Check recipes
             foreach (var recipe in reg.Recipes)
             {
                 Assert.True(reg.TryGetMachine(recipe.MachineId, out var machine), $"Recipe '{recipe.Id}' references unknown machine '{recipe.MachineId}'.");
                 Assert.Equal(MachineCategory.Processor, machine.Category);
-                Assert.True(recipe.RequiredMachineTier >= machine.RequiredMachineTier,
-                    $"Recipe '{recipe.Id}' tier {recipe.RequiredMachineTier} < machine tier {machine.RequiredMachineTier}.");
+                Assert.True(recipe.Tier >= machine.Tier, $"Recipe '{recipe.Id}' tier {recipe.Tier} < machine tier {machine.Tier}.");
                 Assert.True(recipe.DurationMs > 0);
-                Assert.True(recipe.Inputs.Count > 0);
+                Assert.InRange(recipe.Inputs.Count, 1, machine.InputCount);
                 Assert.True(recipe.Outputs.Count > 0);
 
                 foreach (var (inId, qty) in recipe.Inputs)
@@ -225,60 +235,26 @@ public static class StaticContractTests
                 }
             }
 
-            // Check contiguous tiers & upgrade costs & reachability (no circular tier dependencies)
-            for (int i = 0; i < reg.DrillTiers.Count; i++)
+            // Verify 3-tier milestone progression has no deadlock and makes Final Goal obtainable
+            var unlocked = new HashSet<string>(StringComparer.Ordinal);
+            int curTier = 1;
+            foreach (var m in reg.Milestones)
             {
-                var dt = reg.DrillTiers[i];
-                Assert.Equal(i + 1, dt.Tier);
-                Assert.True(dt.ExtractYield >= (i == 0 ? 1 : reg.DrillTiers[i - 1].ExtractYield));
-                Assert.True(dt.CooldownMs > 0);
-                foreach (var (itemId, qty) in dt.Cost)
+                Assert.InRange(m.Tier, 1, GameRegistry.MaxTier);
+                curTier = Math.Min(GameRegistry.MaxTier, Math.Max(curTier, m.Tier));
+                var obtainable = ComputeObtainableItems(reg, curTier, unlocked);
+                foreach (var (reqId, qty) in m.Required)
                 {
-                    Assert.True(reg.TryGetItem(itemId, out _), $"DrillTier {dt.Tier} cost references unknown item '{itemId}'.");
+                    Assert.True(reg.TryGetItem(reqId, out _), $"Milestone '{m.Id}' requires unknown item '{reqId}'.");
                     Assert.True(qty > 0);
+                    Assert.True(obtainable.Contains(reqId), $"Milestone '{m.Id}' item '{reqId}' is not obtainable at Tier {curTier}.");
                 }
+                unlocked.Add(m.Id);
+                foreach (string u in m.Unlocks) unlocked.Add(u);
+                curTier = Math.Min(GameRegistry.MaxTier, Math.Max(curTier, m.Tier));
             }
 
-            for (int i = 0; i < reg.MachineTiers.Count; i++)
-            {
-                var mt = reg.MachineTiers[i];
-                Assert.Equal(i + 1, mt.Tier);
-                Assert.True(mt.SpeedMultiplier >= (i == 0 ? 1.0 : reg.MachineTiers[i - 1].SpeedMultiplier));
-                foreach (var (itemId, qty) in mt.Cost)
-                {
-                    Assert.True(reg.TryGetItem(itemId, out _), $"MachineTier {mt.Tier} cost references unknown item '{itemId}'.");
-                    Assert.True(qty > 0);
-                }
-            }
-
-            // Progression deadlock / circular dependency verification:
-            // Simulate monotonically unlocking drill and machine tiers using only items obtainable from already-unlocked tiers
-            int curDrill = 1;
-            int curMachine = 1;
-            bool progressed = true;
-            while (progressed && (curDrill < reg.MaxDrillTier || curMachine < reg.MaxMachineTier))
-            {
-                progressed = false;
-                var obtainable = ComputeObtainableItems(reg, curDrill, curMachine);
-
-                if (curDrill < reg.MaxDrillTier && reg.DrillTiers[curDrill].Cost.Keys.All(k => obtainable.Contains(k)))
-                {
-                    curDrill++;
-                    progressed = true;
-                }
-
-                obtainable = ComputeObtainableItems(reg, curDrill, curMachine);
-                if (curMachine < reg.MaxMachineTier && reg.MachineTiers[curMachine].Cost.Keys.All(k => obtainable.Contains(k)))
-                {
-                    curMachine++;
-                    progressed = true;
-                }
-            }
-
-            Assert.Equal(reg.MaxDrillTier, curDrill, "Drill progression deadlocked before reaching MaxDrillTier.");
-            Assert.Equal(reg.MaxMachineTier, curMachine, "Machine progression deadlocked before reaching MaxMachineTier.");
-
-            var finalObtainable = ComputeObtainableItems(reg, curDrill, curMachine);
+            var finalObtainable = ComputeObtainableItems(reg, GameRegistry.MaxTier, unlocked);
             Assert.True(reg.Goal.Required.Count > 0, "Goal must require at least one item.");
             foreach (var (goalItemId, qty) in reg.Goal.Required)
             {
@@ -289,15 +265,12 @@ public static class StaticContractTests
         });
     }
 
-    private static HashSet<string> ComputeObtainableItems(GameRegistry reg, int drillTier, int machineTier)
+    private static HashSet<string> ComputeObtainableItems(GameRegistry reg, int currentTier, HashSet<string> unlocked)
     {
         var items = new HashSet<string>(reg.StarterInventory.Keys, StringComparer.Ordinal);
-        int maxHandOreTier = reg.GetDrillTier(drillTier).MaxOreTier;
-        int maxExtractorOreTier = reg.GetMachineTier(machineTier).MaxExtractorOreTier;
-
         foreach (var ore in reg.Ores)
         {
-            if (ore.RequiredDrillTier <= maxHandOreTier || ore.RequiredDrillTier <= maxExtractorOreTier)
+            if (ore.RequiredDrillTier <= currentTier)
                 items.Add(ore.Id);
         }
 
@@ -305,19 +278,29 @@ public static class StaticContractTests
         while (changed)
         {
             changed = false;
+            foreach (var mr in reg.ManualRecipes)
+            {
+                if (mr.Tier > currentTier) continue;
+                if (!string.IsNullOrEmpty(mr.RequiredMilestoneId) && !unlocked.Contains(mr.RequiredMilestoneId) && !unlocked.Contains(mr.Id))
+                    continue;
+                if (mr.Inputs.Keys.All(items.Contains))
+                {
+                    foreach (string outId in mr.Outputs.Keys)
+                        if (items.Add(outId)) changed = true;
+                }
+            }
             foreach (var recipe in reg.Recipes)
             {
                 var machine = reg.GetMachine(recipe.MachineId);
-                if (machine.RequiredMachineTier > machineTier || recipe.RequiredMachineTier > machineTier)
+                if (machine.Tier > currentTier || recipe.Tier > currentTier) continue;
+                if (!string.IsNullOrEmpty(machine.RequiredMilestoneId) && !unlocked.Contains(machine.RequiredMilestoneId) && !unlocked.Contains(machine.Id))
                     continue;
-
-                if (recipe.Inputs.Keys.All(k => items.Contains(k)))
+                if (!string.IsNullOrEmpty(recipe.RequiredMilestoneId) && !unlocked.Contains(recipe.RequiredMilestoneId) && !unlocked.Contains(recipe.Id))
+                    continue;
+                if (recipe.Inputs.Keys.All(items.Contains))
                 {
                     foreach (string outId in recipe.Outputs.Keys)
-                    {
-                        if (items.Add(outId))
-                            changed = true;
-                    }
+                        if (items.Add(outId)) changed = true;
                 }
             }
         }
@@ -359,7 +342,6 @@ public static class StaticContractTests
         {
             char c = source[i];
 
-            // Line comment
             if (c == '/' && i + 1 < len && source[i + 1] == '/')
             {
                 i += 2;
@@ -367,7 +349,6 @@ public static class StaticContractTests
                 continue;
             }
 
-            // Block comment
             if (c == '/' && i + 1 < len && source[i + 1] == '*')
             {
                 i += 2;
@@ -386,7 +367,6 @@ public static class StaticContractTests
                 continue;
             }
 
-            // String or template literal
             if (c == '\'' || c == '"' || c == '`')
             {
                 char quote = c;

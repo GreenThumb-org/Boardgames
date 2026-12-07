@@ -41,6 +41,7 @@ class PlanetForgeApp {
         this._setSelectedMachine(null);
       },
       onDeliverGoal: (itemId, amount) => this.net.sendAction("deliver_goal", { itemId, amount }),
+      onCraftManual: (recipeId, amount) => this.net.sendAction("craft_manual", { recipeId, amount }),
       onContinueSave: (slot) => this._continueSavedSlot(slot),
       onExportSaveSlot: (slot) => this._exportSavedSlot(slot),
       onDeleteSaveSlot: (slot) => this._deleteSavedSlot(slot)
@@ -60,8 +61,13 @@ class PlanetForgeApp {
       onSelectMachine: (pos) => this._setSelectedMachine(pos),
       onRotateDir: () => this._rotateDir(),
       onSelectBuildTool: (machineId) => this._setBuildTool(machineId),
+      onToggleGuide: () => this.hud.toggleGuideTab(),
       onClearSelection: () => {
-        if (this.uiState.buildTool) {
+        if (this.hud.isLobbyGuideOpen()) {
+          this.hud.setLobbyGuideOpen(false);
+        } else if (this.hud.activeTab === "guide") {
+          this.hud.setActiveTab("factory");
+        } else if (this.uiState.buildTool) {
           this._setBuildTool(null);
         } else {
           this._setSelectedMachine(null);
@@ -111,10 +117,8 @@ class PlanetForgeApp {
         if (!res.ok) {
           const text = res.message || res.errorCode || "Action rejected.";
           this.hud.showToast(text, true);
-        } else if (res.kind === "upgrade_drill") {
-          this.hud.showToast("Drill upgraded!", false);
-        } else if (res.kind === "upgrade_machine_tier") {
-          this.hud.showToast("Machinery tier upgraded!", false);
+        } else if (res.kind === "craft_manual") {
+          this.hud.showToast("Crafted!", false);
         } else if (res.kind === "deliver_goal") {
           this.hud.showToast("Delivered parts to Hub.", false);
         }
@@ -186,6 +190,7 @@ class PlanetForgeApp {
 
     try {
       this.catalog = await this.net.fetchCatalog();
+      this.hud.setCatalog(this.catalog);
     } catch (err) {
       this.hud.setLobbyError(err && err.message ? err.message : "Unable to load game catalog.");
     }
@@ -350,7 +355,7 @@ class PlanetForgeApp {
     this.leftRoomGuard = false;
     this.activeResumeSnapshot = snapshot;
     try {
-      await this.net.createLobby(playerName, { snapshot });
+      await this.net.createLobby(playerName, { snapshot, mapSize: this.hud.getSelectedMapSizeId() });
       this.hud.setResumeBanner(formatSaveSummaryText(snapshot));
     } catch (err) {
       this.activeResumeSnapshot = null;
@@ -455,7 +460,7 @@ class PlanetForgeApp {
       this.activeResumeSnapshot = null;
       this.hud.setResumeBanner("");
       try {
-        await this.net.createLobby(playerName);
+        await this.net.createLobby(playerName, { mapSize: this.hud.getSelectedMapSizeId() });
       } catch (err) {
         this.hud.setLobbyError(err && err.message ? err.message : "Failed to connect to relay.");
       }
@@ -548,13 +553,46 @@ class PlanetForgeApp {
       this.net.startGame();
     });
 
-    dom.btnUpgradeDrill.addEventListener("click", () => {
-      this.net.sendAction("upgrade_drill", {});
+    if (dom.selectMapSize && dom.lobbyMapSize) {
+      dom.selectMapSize.addEventListener("change", () => {
+        dom.lobbyMapSize.textContent = "Map: " + this.hud.getSelectedMapLabel();
+      });
+    }
+
+    if (dom.btnLobbyGuide) {
+      dom.btnLobbyGuide.addEventListener("click", () => this.hud.setLobbyGuideOpen(true));
+    }
+    if (dom.btnCloseGuideModal) {
+      dom.btnCloseGuideModal.addEventListener("click", () => this.hud.setLobbyGuideOpen(false));
+    }
+    if (dom.modalGuide) {
+      dom.modalGuide.addEventListener("click", (e) => {
+        if (e.target === dom.modalGuide) {
+          this.hud.setLobbyGuideOpen(false);
+        }
+      });
+    }
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && this.hud.isLobbyGuideOpen()) {
+        this.hud.setLobbyGuideOpen(false);
+      }
     });
 
-    dom.btnUpgradeMachine.addEventListener("click", () => {
-      this.net.sendAction("upgrade_machine_tier", {});
-    });
+    if (dom.tabBtnFactory) {
+      dom.tabBtnFactory.addEventListener("click", () => this.hud.setActiveTab("factory"));
+    }
+    if (dom.tabBtnWorkbench) {
+      dom.tabBtnWorkbench.addEventListener("click", () => {
+        this.hud.setActiveTab("workbench");
+        this.hud.lastWorkbenchKey = null;
+        if (this.latestGameState && this.catalog) {
+          this.hud.renderGameHud(this.latestGameState, this.catalog, this.uiState);
+        }
+      });
+    }
+    if (dom.tabBtnGuide) {
+      dom.tabBtnGuide.addEventListener("click", () => this.hud.setActiveTab("guide"));
+    }
 
     if (dom.btnSaveGame) {
       dom.btnSaveGame.addEventListener("click", () => {
@@ -580,6 +618,7 @@ class PlanetForgeApp {
       this.activeResumeSnapshot = null;
       this.lastAutoSavedRevision = -1;
       this.input.setGameActive(false);
+      this.hud.setActiveTab("factory");
       this.input.updateContext(null, this.catalog, null);
       this.renderer.setBuildPreview(null, this.uiState.buildDir);
       this.renderer.setSelectedMachine(null);

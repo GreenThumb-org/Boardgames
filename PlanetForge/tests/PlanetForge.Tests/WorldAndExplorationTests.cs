@@ -1,8 +1,40 @@
+using System.Diagnostics;
 using PlanetForge.Core.Content;
 using PlanetForge.Core.Simulation;
 using PlanetForge.Core.World;
 
 namespace PlanetForge.Tests;
+
+/// <summary>Shared builders for V2 tests.</summary>
+public static class Kit
+{
+    public static GameState Flat(int w = 48, int h = 48, int seed = 1, IEnumerable<OreMine>? mines = null, bool unlockAll = true)
+    {
+        var world = new WorldMap(
+            w, h, w / 2, h / 2, seed, "custom",
+            WorldGenerator.CreateBiomeParams(seed),
+            new byte[(w * h + 7) / 8],
+            mines ?? Array.Empty<OreMine>());
+        var state = new GameState(world);
+        state.AddOrReconnectPlayer("p1", "Builder", 0);
+        var p = state.Players["p1"];
+        p.X = w / 2 + 0.5;
+        p.Y = h / 2 + 0.5;
+        if (unlockAll) UnlockAll(state);
+        return state;
+    }
+
+    public static void UnlockAll(GameState state)
+    {
+        state.CurrentTier = GameRegistry.MaxTier;
+        foreach (var m in state.Registry.Milestones) state.UnlockedIds.Add(m.Id);
+    }
+
+    public static void Stock(GameState state, int amount = 500)
+    {
+        foreach (var item in state.Registry.Items) state.AddInventory(item.Id, amount);
+    }
+}
 
 public static class WorldAndExplorationTests
 {
@@ -10,171 +42,216 @@ public static class WorldAndExplorationTests
 
     public static void Register(TestRunner runner)
     {
-        runner.Add(Suite, "Initial map starts unexplored except small Hub pad (< 2%)", () =>
+        runner.Add(Suite, "Map size presets small/medium/large are 200x200, 500x500, 2000x2000", () =>
         {
-            var map = WorldGenerator.Generate(12345);
-            int totalTiles = map.Width * map.Height;
-
-            Assert.Equal(48, map.Width);
-            Assert.Equal(48, map.Height);
-            Assert.True(map.ExploredCount > 0, "Hub pad should be initially explored.");
-            Assert.True(map.ExploredCount <= 13, $"Expected <= 13 initial explored tiles, got {map.ExploredCount}.");
-            Assert.True(map.GetExploredPercent() < 2.0, $"Expected < 2% initial explored, got {map.GetExploredPercent():F2}%.");
-
-            // Corners must start unexplored
-            Assert.False(map.IsExplored(0, 0), "Top-left corner should start unexplored.");
-            Assert.False(map.IsExplored(map.Width - 1, map.Height - 1), "Bottom-right corner should start unexplored.");
-            Assert.True(map.IsExplored(map.HubX, map.HubY), "Hub center must be explored.");
-            Assert.Equal(totalTiles, map.Explored.Length);
-        });
-
-        runner.Add(Suite, "Moving player reveals new tiles monotonically across directions", () =>
-        {
-            var state = GameState.Create(4242);
-            state.AddOrReconnectPlayer("p1", "Explorer", 0);
-
-            int afterSpawn = state.World.ExploredCount;
-            Assert.True(afterSpawn > 13, "Spawning player with VisionRadius=5 should reveal beyond initial Hub pad.");
-
-            // Walk East, North, West, South in steps and verify monotonic growth
-            int prev = afterSpawn;
-            (double dx, double dy)[] route =
-            [
-                (1.5, 0), (1.5, 0), (1.5, 0), (1.5, 0), (1.5, 0),
-                (0, -1.5), (0, -1.5), (0, -1.5), (0, -1.5),
-                (-1.5, 0), (-1.5, 0), (-1.5, 0), (-1.5, 0), (-1.5, 0), (-1.5, 0),
-                (0, 1.5), (0, 1.5), (0, 1.5), (0, 1.5), (0, 1.5),
-            ];
-
-            foreach (var (dx, dy) in route)
+            var reg = GameRegistry.Default;
+            Assert.Equal(3, reg.MapSizes.Count);
+            foreach (var (id, size) in new[] { ("small", 200), ("medium", 500), ("large", 2000) })
             {
-                var outcome = SimulationEngine.MovePlayer(state, "p1", dx, dy);
-                Assert.True(outcome.Ok, outcome.Message);
-                int current = state.World.ExploredCount;
-                Assert.True(current >= prev, $"ExploredCount decreased from {prev} to {current}.");
-                prev = current;
+                var preset = reg.GetMapSize(id);
+                Assert.Equal(size, preset.Width, id);
+                Assert.Equal(size, preset.Height, id);
+                var map = WorldGenerator.Generate(7, id);
+                Assert.Equal(size, map.Width);
+                Assert.Equal(size, map.Height);
+                Assert.Equal(id, map.MapSizeId);
+                Assert.Equal(size / 2, map.HubX);
+                Assert.Equal(size / 2, map.HubY);
             }
-
-            Assert.True(prev > afterSpawn, $"Expected exploration coverage to grow beyond {afterSpawn}, got {prev}.");
-
-            // Non-finite movement is rejected cleanly
-            var badMove = SimulationEngine.MovePlayer(state, "p1", double.NaN, 0);
-            Assert.False(badMove.Ok);
-            Assert.Equal(SimulationEngine.ErrorInvalidAction, badMove.ErrorCode);
         });
 
-        runner.Add(Suite, "Generated 48x48 maps contain all 4 distinct biome tiers", () =>
+        runner.Add(Suite, "2000x2000 generation completes in < 250ms (best of 5, after warm-up)", () =>
         {
-            var registry = GameRegistry.Default;
-            int[] seeds = [0, -1, -987654, 1, 12345, 777777];
-
-            foreach (int seed in seeds)
+            WorldGenerator.Generate(1, "small");
+            long best = long.MaxValue;
+            for (int i = 0; i < 5; i++)
             {
-                var map = WorldGenerator.Generate(seed, registry);
-                var seenBiomes = new HashSet<string>(StringComparer.Ordinal);
+                var sw = Stopwatch.StartNew();
+                var map = WorldGenerator.Generate(1000 + i, "large");
+                sw.Stop();
+                Assert.Equal(2000, map.Width);
+                best = Math.Min(best, sw.ElapsedMilliseconds);
+            }
+            Console.WriteLine($"         large generation best = {best} ms");
+            Assert.True(best < 250, $"2000x2000 generation took {best} ms (>= 250).");
+        });
 
-                for (int y = 0; y < map.Height; y++)
+        runner.Add(Suite, "Scarce infinite mines cover all 6 ores and all 3 purities (Impure 0.5x / Normal 1.0x / Pure 2.0x)", () =>
+        {
+            var ores = new HashSet<string>(StringComparer.Ordinal);
+            var purities = new HashSet<MinePurity>();
+            foreach (string sizeId in new[] { "small", "medium", "large" })
+            {
+                var preset = GameRegistry.Default.GetMapSize(sizeId);
+                for (int seed = 1; seed <= 24; seed++)
                 {
-                    for (int x = 0; x < map.Width; x++)
+                    var map = WorldGenerator.Generate(seed * 7919, sizeId);
+                    Assert.True(map.Mines.Count >= 3, $"{sizeId}/{seed}: too few mines.");
+                    Assert.True(map.Mines.Count <= preset.MineCount + 3, $"{sizeId}/{seed}: not scarce ({map.Mines.Count}).");
+                    foreach (var oreId in new[] { "iron_ore", "copper_ore", "limestone" })
                     {
-                        byte idx = map.GetBiomeIndex(x, y);
-                        var biome = registry.GetBiomeByIndex(idx);
-                        seenBiomes.Add(biome.Id);
+                        var m = map.Mines.FirstOrDefault(x =>
+                            x.OreId == oreId &&
+                            (Math.Abs(x.X - map.HubX) > 2 || Math.Abs(x.Y - map.HubY) > 2) &&
+                            Math.Sqrt(Math.Pow(x.X - map.HubX, 2) + Math.Pow(x.Y - map.HubY, 2)) <= 40);
+                        Assert.NotNull(m, $"{sizeId}/{seed}: no starter {oreId} near Hub.");
                     }
+                    foreach (var mine in map.Mines)
+                    {
+                        Assert.True(mine.Infinite, "mine must be infinite");
+                        Assert.False(map.IsHubPad(mine.X, mine.Y));
+                        Assert.True(map.InBounds(mine.X, mine.Y));
+                        double expected = mine.Purity switch { MinePurity.Impure => 0.5, MinePurity.Pure => 2.0, _ => 1.0 };
+                        Assert.Equal(expected, mine.PurityMul);
+                        ores.Add(mine.OreId);
+                        purities.Add(mine.Purity);
+                    }
+                    var tiles = new HashSet<(int, int)>(map.Mines.Select(x => (x.X, x.Y)));
+                    Assert.Equal(map.Mines.Count, tiles.Count, "mine tiles must be unique");
                 }
-
-                Assert.Equal(4, seenBiomes.Count, $"Seed {seed} missing biomes.");
-                Assert.True(seenBiomes.Contains("meadow_flats"), $"Seed {seed} missing meadow_flats.");
-                Assert.True(seenBiomes.Contains("crimson_dunes"), $"Seed {seed} missing crimson_dunes.");
-                Assert.True(seenBiomes.Contains("basalt_crags"), $"Seed {seed} missing basalt_crags.");
-                Assert.True(seenBiomes.Contains("crystal_tundra"), $"Seed {seed} missing crystal_tundra.");
             }
+            foreach (var oreId in new[] { "iron_ore", "copper_ore", "limestone", "coal", "quartz_ore", "titanium_ore" })
+                Assert.True(ores.Contains(oreId), $"ore {oreId} never generated.");
+            Assert.Equal(3, purities.Count);
         });
 
-        runner.Add(Suite, "Generated map has bounded finite mines, excludes 3x3 Hub pad, and is deterministic", () =>
+        runner.Add(Suite, "Generation is deterministic per seed and differs across seeds", () =>
         {
-            int[] seeds = [0, -42, -2147483648, 1337, 99999];
-
-            foreach (int seed in seeds)
-            {
-                var mapA = WorldGenerator.Generate(seed);
-                var mapB = WorldGenerator.Generate(seed);
-
-                Assert.InRange(mapA.Mines.Count, 14, 24, $"Seed {seed} mine count out of bounds.");
-                Assert.SequenceEqual(mapA.Biomes, mapB.Biomes, $"Seed {seed} biomes not deterministic.");
-                Assert.Equal(mapA.Mines.Count, mapB.Mines.Count);
-
-                var occupied = new HashSet<(int X, int Y)>();
-                for (int i = 0; i < mapA.Mines.Count; i++)
-                {
-                    var mA = mapA.Mines[i];
-                    var mB = mapB.Mines[i];
-
-                    Assert.Equal(mA.Id, mB.Id);
-                    Assert.Equal(mA.X, mB.X);
-                    Assert.Equal(mA.Y, mB.Y);
-                    Assert.Equal(mA.OreId, mB.OreId);
-                    Assert.Equal(mA.MaxOre, mB.MaxOre);
-                    Assert.Equal(mA.MaxOre, mA.RemainingOre);
-                    Assert.True(mA.MaxOre > 0, "Mine MaxOre must be positive.");
-                    Assert.True(mapA.InBounds(mA.X, mA.Y), "Mine must be in bounds.");
-                    Assert.False(mapA.IsHubPad(mA.X, mA.Y), $"Mine {mA.Id} overlaps 3x3 Hub pad at ({mA.X},{mA.Y}).");
-                    Assert.True(occupied.Add((mA.X, mA.Y)), $"Duplicate mine at ({mA.X},{mA.Y}).");
-                }
-            }
-
-            // Different seeds produce distinct layouts
-            var mapZero = WorldGenerator.Generate(0);
-            var mapNeg = WorldGenerator.Generate(-1);
-            bool anyDiff = false;
-            for (int i = 0; i < Math.Min(mapZero.Mines.Count, mapNeg.Mines.Count); i++)
-            {
-                if (mapZero.Mines[i].X != mapNeg.Mines[i].X || mapZero.Mines[i].Y != mapNeg.Mines[i].Y)
-                {
-                    anyDiff = true;
-                    break;
-                }
-            }
-            Assert.True(anyDiff, "Seed 0 and Seed -1 should not produce identical mine coordinates.");
-
-            // Custom map size scales within upper bound
-            var custom = WorldGenerator.Generate(555, width: 32, height: 32);
-            Assert.InRange(custom.Mines.Count, 10, (32 * 32) / 64);
+            string Sig(WorldMap m) => string.Join(";", m.Mines.Select(x => $"{x.X},{x.Y},{x.OreId},{x.Purity}"));
+            Assert.Equal(Sig(WorldGenerator.Generate(5, "medium")), Sig(WorldGenerator.Generate(5, "medium")));
+            Assert.NotEqual(Sig(WorldGenerator.Generate(5, "medium")), Sig(WorldGenerator.Generate(6, "medium")));
+            int[] extreme = [0, int.MinValue, int.MaxValue, -1, 1];
+            var sigs = new HashSet<string>();
+            foreach (int s in extreme)
+                Assert.True(sigs.Add(Sig(WorldGenerator.Generate(s, "small"))), $"seed {s} collided");
         });
 
-        runner.Add(Suite, "Mining decrements RemainingOre to 0 and refuses over-extraction past 0", () =>
+        runner.Add(Suite, "Custom sizes >= 24 work, < 24 throw", () =>
         {
-            var biomes = new byte[16 * 16];
-            var explored = new bool[16 * 16];
-            var mine = new OreMine("mine_test", 9, 8, "iron_ore", 5);
-            var world = new WorldMap(16, 16, 8, 8, 1, biomes, explored, [mine]);
-            var state = new GameState(world);
-            state.AddOrReconnectPlayer("p1", "Miner", 0);
-
-            int initialIron = state.GetInventoryCount("iron_ore");
-            long nowMs = 1000;
-
-            for (int swing = 0; swing < 5; swing++)
+            foreach (var (w, h) in new[] { (24, 24), (26, 26), (24, 64), (64, 24), (96, 96) })
             {
-                var res = SimulationEngine.Mine(state, "p1", 9, 8, nowMs);
-                Assert.True(res.Ok, $"Expected swing {swing + 1} to succeed: {res.Message}");
-                Assert.Equal(5 - (swing + 1), mine.RemainingOre);
-                nowMs += 600;
+                var map = WorldGenerator.Generate(3, null, w, h);
+                Assert.Equal(w, map.Width);
+                Assert.Equal(h, map.Height);
+                Assert.True(map.Mines.Count >= 1);
+                foreach (var mine in map.Mines) Assert.True(map.InBounds(mine.X, mine.Y));
             }
+            Assert.Throws<ArgumentOutOfRangeException>(() => WorldGenerator.Generate(1, null, 23, 24));
+            Assert.Throws<ArgumentOutOfRangeException>(() => WorldGenerator.Generate(1, null, 24, 23));
+        });
 
-            Assert.Equal(0, mine.RemainingOre);
-            Assert.Equal(initialIron + 5, state.GetInventoryCount("iron_ore"));
+        runner.Add(Suite, "Biomes are computed on demand (4 biomes, Hub core is meadow) and deterministic", () =>
+        {
+            var a = WorldGenerator.Generate(77, "small");
+            var b = WorldGenerator.Generate(77, "small");
+            var seen = new HashSet<byte>();
+            for (int y = 0; y < a.Height; y += 3)
+                for (int x = 0; x < a.Width; x += 3)
+                {
+                    byte bi = a.GetBiomeIndex(x, y);
+                    Assert.Equal(bi, b.GetBiomeIndex(x, y));
+                    seen.Add(bi);
+                }
+            Assert.Equal(4, seen.Count);
+            for (int dy = -2; dy <= 2; dy++)
+                for (int dx = -2; dx <= 2; dx++)
+                    Assert.Equal((byte)0, a.GetBiomeIndex(a.HubX + dx, a.HubY + dy));
+            var large = WorldGenerator.Generate(77, "large");
+            Assert.Equal(4, Enumerable.Range(0, 40).SelectMany(i => Enumerable.Range(0, 40).Select(j => large.GetBiomeIndex(i * 50, j * 50))).Distinct().Count());
+        });
 
-            // Over-extraction past 0 must fail and not alter inventory or go negative
-            var overExtract = SimulationEngine.Mine(state, "p1", 9, 8, nowMs + 600);
-            Assert.False(overExtract.Ok);
-            Assert.Equal(SimulationEngine.ErrorInvalidAction, overExtract.ErrorCode);
-            Assert.Equal(0, mine.RemainingOre);
-            Assert.Equal(initialIron + 5, state.GetInventoryCount("iron_ore"));
+        runner.Add(Suite, "Initial reveal radius 8 around Hub; MovePlayer reveals radius 7 and bumps ExploredRev", () =>
+        {
+            var state = GameState.Create(11, "small");
+            state.AddOrReconnectPlayer("p1", "Scout", 0);
+            var w = state.World;
+            Assert.True(w.IsExplored(w.HubX, w.HubY));
+            Assert.True(w.IsExplored(w.HubX + 8, w.HubY));
+            Assert.False(w.IsExplored(w.HubX + 9, w.HubY));
+            Assert.False(w.IsExplored(w.HubX + 30, w.HubY));
 
-            // Direct OreMine.Extract also refuses extraction past 0
-            Assert.Equal(0, mine.Extract(10));
-            Assert.Equal(0, mine.RemainingOre);
+            var p = state.Players["p1"];
+            long rev = w.ExploredRev;
+            int count = w.ExploredCount;
+            for (int i = 0; i < 10; i++)
+            {
+                var r = SimulationEngine.MovePlayer(state, "p1", 1.2, 0);
+                Assert.True(r.Ok);
+            }
+            Assert.True(w.ExploredRev > rev);
+            Assert.True(w.ExploredCount > count);
+            Assert.True(w.IsExplored((int)p.X + 7, (int)p.Y));
+            Assert.Equal(SimulationEngine.MaxMoveStep, 1.35);
+            // Move clamps to MaxMoveStep
+            double before = p.X;
+            SimulationEngine.MovePlayer(state, "p1", 50, 0);
+            Assert.True(p.X - before <= 1.35 * 1.5 + 1e-9);
+            Assert.False(SimulationEngine.MovePlayer(state, "p1", double.NaN, 0).Ok);
+        });
+
+        runner.Add(Suite, "RLE explored bitset round-trips losslessly (empty, full, random, and 2000x2000 world)", () =>
+        {
+            int total = 2000 * 2000;
+            var empty = new byte[(total + 7) / 8];
+            Assert.True(empty.AsSpan().SequenceEqual(WorldMap.DecodeExploredRleB64(WorldMap.EncodeExploredRleB64(empty, total), total)));
+
+            var full = new byte[(total + 7) / 8];
+            Array.Fill(full, (byte)0xFF);
+            for (int i = total; i < full.Length * 8; i++) full[i >> 3] &= (byte)~(1 << (i & 7));
+            var fullRt = WorldMap.DecodeExploredRleB64(WorldMap.EncodeExploredRleB64(full, total), total);
+            Assert.True(full.AsSpan().SequenceEqual(fullRt), "full bitset mismatch");
+
+            var rnd = new Random(1234);
+            var random = new byte[(total + 7) / 8];
+            rnd.NextBytes(random);
+            for (int i = total; i < random.Length * 8; i++) random[i >> 3] &= (byte)~(1 << (i & 7));
+            var randRt = WorldMap.DecodeExploredRleB64(WorldMap.EncodeExploredRleB64(random, total), total);
+            Assert.True(random.AsSpan().SequenceEqual(randRt), "random bitset mismatch");
+
+            var map = WorldGenerator.Generate(42, "large");
+            map.RevealAround(map.HubX, map.HubY, 30);
+            map.RevealAround(100, 100, 20);
+            map.RevealAround(1999, 1999, 15);
+            map.RevealAround(0, 1999, 9);
+            string b64 = map.EncodeExploredRleB64();
+            Console.WriteLine($"         2000x2000 explored RLE = {b64.Length} chars, {map.ExploredCount} tiles");
+            Assert.True(b64.Length < 40_000, $"RLE too large: {b64.Length}");
+            var decoded = WorldMap.DecodeExploredRleB64(b64, total);
+            Assert.True(map.ExploredBitset.AsSpan().SequenceEqual(decoded), "2000x2000 round-trip mismatch");
+        });
+
+        runner.Add(Suite, "Infinite mines never deplete: 1000 hand extractions and 1000 drill cycles", () =>
+        {
+            var mine = new OreMine("m1", 20, 20, "iron_ore", MinePurity.Pure);
+            for (int i = 0; i < 1000; i++) Assert.Equal(1, mine.Extract(1));
+            Assert.True(mine.Infinite);
+
+            var state = Kit.Flat(48, 48, 5, [mine, new OreMine("m2", 30, 30, "iron_ore", MinePurity.Normal)]);
+            var p = state.Players["p1"];
+            p.X = 20.5; p.Y = 21.5;
+            int start = state.GetInventoryCount("iron_ore");
+            long now = 0;
+            for (int i = 0; i < 1000; i++)
+            {
+                var r = SimulationEngine.Mine(state, "p1", 20, 20, now);
+                Assert.True(r.Ok, $"mine #{i}: {r.Message}");
+                now += SimulationEngine.HandMineCooldownMs;
+            }
+            Assert.Equal(start + 1000, state.GetInventoryCount("iron_ore"));
+            Assert.False(SimulationEngine.Mine(state, "p1", 20, 20, now - 10).Ok, "cooldown must apply");
+
+            Kit.Stock(state);
+            Assert.True(SimulationEngine.PlaceMachine(state, "p1", "drill_mk1", 30, 30, 1).Ok);
+            int drilled = 0;
+            for (int i = 0; i < 4000; i++)
+            {
+                SimulationEngine.Tick(state, 100);
+                var d = state.Machines[(30, 30)];
+                drilled += d.GetOutputCount("iron_ore");
+                d.OutputBuffer.Clear();
+            }
+            Assert.True(drilled >= 390, $"drill produced only {drilled}.");
+            Assert.NotNull(state.World.GetMineAt(30, 30));
         });
     }
 }

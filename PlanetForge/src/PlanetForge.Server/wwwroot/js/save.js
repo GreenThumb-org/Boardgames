@@ -1,16 +1,23 @@
 // PlanetForge/js/save.js
-// Lossless save/restore for PlanetForge GameState and client game_state payloads.
+// Lossless V2 save/restore for PlanetForge GameState and client game_state payloads.
 
 import {
-    DEFAULT_CATALOG,
+    MAX_TIER,
+    MILESTONES,
+    FINAL_GOAL,
     buildCatalogIndex,
-    encodeUint8ArrayToBase64,
-    decodeBase64ToUint8Array
+    getEndlessWaveGoal
 } from "./catalog.js";
+import {
+    createBiomeParams,
+    encodeExploredRleB64,
+    decodeExploredRleB64,
+    countExploredBits
+} from "./engine.js";
 
 export const SAVE_FORMAT = "planetforge-save";
-export const SAVE_VERSION = 1;
-export const STORAGE_KEY_SAVES = "planetforge_saves_v1";
+export const SAVE_VERSION = 2;
+export const STORAGE_KEY_SAVES = "planetforge_saves_v2";
 
 function cloneIntMapObj(obj) {
     const out = {};
@@ -24,24 +31,14 @@ function cloneIntMapObj(obj) {
     return out;
 }
 
-function toUint8Array(val) {
-    if (val instanceof Uint8Array) return val;
-    if (Array.isArray(val)) return Uint8Array.from(val);
-    return null;
-}
-
-function computeExploredPct(exploredBytes) {
-    if (!exploredBytes || exploredBytes.length === 0) return 0;
-    let count = 0;
-    for (let i = 0; i < exploredBytes.length; i++) {
-        if (exploredBytes[i]) count++;
-    }
-    return Math.round((count * 1000) / exploredBytes.length) / 10;
+function computeExploredPct(exploredCount, totalTiles) {
+    if (!totalTiles || totalTiles <= 0) return 0;
+    return Math.round((exploredCount * 1000) / totalTiles) / 10;
 }
 
 function computeGoalPct(goalProgress, goalRequired, goalCompleted) {
     if (goalCompleted) return 100;
-    const req = goalRequired || DEFAULT_CATALOG.goalRequired;
+    const req = goalRequired || MILESTONES[0].required;
     let totalReq = 0;
     let totalHave = 0;
     for (const [itemId, amount] of Object.entries(req)) {
@@ -55,6 +52,17 @@ function computeGoalPct(goalProgress, goalRequired, goalCompleted) {
     return Math.round((totalHave * 1000) / totalReq) / 10;
 }
 
+function resolveStageGoalRequired(stageIndex, stageId, endlessWave, catalogIndex) {
+    const milestones = (catalogIndex && catalogIndex.milestones) || MILESTONES;
+    if (stageIndex >= 0 && stageIndex < milestones.length) {
+        return Object.assign({}, milestones[stageIndex].required);
+    }
+    if (stageId === "final_goal" || stageIndex === milestones.length) {
+        return Object.assign({}, FINAL_GOAL.required);
+    }
+    return getEndlessWaveGoal(Math.max(1, endlessWave || 1));
+}
+
 export function createSaveSnapshot(source, meta = {}) {
     if (!source || typeof source !== "object") {
         throw new Error("Save source must be an object.");
@@ -64,6 +72,9 @@ export function createSaveSnapshot(source, meta = {}) {
 
     const mapWidth = isEngineState ? (source.world.width | 0) : (source.mapWidth | 0);
     const mapHeight = isEngineState ? (source.world.height | 0) : (source.mapHeight | 0);
+    const mapSizeId = isEngineState
+        ? (typeof source.world.mapSizeId === "string" ? source.world.mapSizeId : "custom")
+        : (typeof source.mapSizeId === "string" ? source.mapSizeId : "custom");
     const hubX = isEngineState ? (source.world.hubX | 0) : (source.hubX | 0);
     const hubY = isEngineState ? (source.world.hubY | 0) : (source.hubY | 0);
     const seed = isEngineState
@@ -72,46 +83,58 @@ export function createSaveSnapshot(source, meta = {}) {
 
     const tick = isEngineState ? Number(source.tickCount || 0) : Number(source.tick || 0);
     const rev = isEngineState ? Number(source.revision || 0) : Number(source.rev || 0);
-    const drillTier = Number(source.drillTier || 1);
-    const machineTier = Number(source.machineTier || 1);
+    const exploredRev = isEngineState
+        ? Number(source.world.exploredRev || 0)
+        : Number(source.exploredRev || 0);
+
+    const currentTier = Math.max(1, Math.min(MAX_TIER, Number(source.currentTier || source.machineTier || 1) | 0));
+    const drillTier = Math.max(1, Math.min(MAX_TIER, Number(source.drillTier || currentTier) | 0));
+    const machineTier = Math.max(1, Math.min(MAX_TIER, Number(source.machineTier || currentTier) | 0));
+    const currentStageIndex = Math.max(0, Number(source.currentStageIndex || 0) | 0);
+    const endlessWave = Math.max(0, Number(source.endlessWave || 0) | 0);
+    const currentStageId = typeof source.currentStageId === "string" && source.currentStageId.length > 0
+        ? source.currentStageId
+        : (currentStageIndex < MILESTONES.length ? MILESTONES[currentStageIndex].id : "final_goal");
+    const unlockedIds = Array.isArray(source.unlockedIds)
+        ? Array.from(new Set(source.unlockedIds.filter((id) => typeof id === "string")))
+        : [];
     const goalCompleted = Boolean(source.goalCompleted);
 
-    let biomesBytes = null;
-    let biomesB64 = "";
-    if (isEngineState) {
-        biomesBytes = toUint8Array(source.world.biomes);
-        biomesB64 = biomesBytes ? encodeUint8ArrayToBase64(biomesBytes) : "";
-    } else if (typeof source.biomesB64 === "string" && source.biomesB64.length > 0) {
-        biomesB64 = source.biomesB64;
-        biomesBytes = decodeBase64ToUint8Array(biomesB64);
-    } else if (source.biomes) {
-        biomesBytes = toUint8Array(source.biomes);
-        biomesB64 = biomesBytes ? encodeUint8ArrayToBase64(biomesBytes) : "";
-    }
+    const totalTiles = Math.max(0, mapWidth * mapHeight);
+    let exploredRleB64 = "";
+    let exploredCount = 0;
 
-    let exploredBytes = null;
-    let exploredB64 = "";
-    if (isEngineState) {
-        exploredBytes = toUint8Array(source.world.explored);
-        exploredB64 = exploredBytes ? encodeUint8ArrayToBase64(exploredBytes) : "";
-    } else if (typeof source.exploredB64 === "string" && source.exploredB64.length > 0) {
-        exploredB64 = source.exploredB64;
-        exploredBytes = decodeBase64ToUint8Array(exploredB64);
-    } else if (source.explored) {
-        exploredBytes = toUint8Array(source.explored);
-        exploredB64 = exploredBytes ? encodeUint8ArrayToBase64(exploredBytes) : "";
+    if (isEngineState && source.world.exploredBitset instanceof Uint8Array) {
+        exploredRleB64 = encodeExploredRleB64(source.world.exploredBitset, totalTiles);
+        exploredCount = Number.isFinite(source.world.exploredCount)
+            ? source.world.exploredCount
+            : countExploredBits(source.world.exploredBitset, totalTiles);
+    } else if (typeof source.exploredRleB64 === "string" && source.exploredRleB64.length > 0) {
+        exploredRleB64 = source.exploredRleB64;
+        const decoded = decodeExploredRleB64(exploredRleB64, totalTiles);
+        exploredCount = countExploredBits(decoded, totalTiles);
+    } else if (source.exploredBitset instanceof Uint8Array) {
+        exploredRleB64 = encodeExploredRleB64(source.exploredBitset, totalTiles);
+        exploredCount = countExploredBits(source.exploredBitset, totalTiles);
     }
 
     const rawMines = isEngineState ? source.world.mines : source.mines;
     const mines = Array.isArray(rawMines)
-        ? rawMines.map((m) => ({
-            id: String(m.id),
-            x: m.x | 0,
-            y: m.y | 0,
-            oreId: String(m.oreId),
-            remainingOre: m.remainingOre | 0,
-            maxOre: m.maxOre | 0
-        }))
+        ? rawMines.map((m) => {
+            const purity = typeof m.purity === "string" ? m.purity : "normal";
+            const purityMul = Number.isFinite(Number(m.purityMul))
+                ? Number(m.purityMul)
+                : (purity === "pure" ? 2.0 : (purity === "impure" ? 0.5 : 1.0));
+            return {
+                id: String(m.id),
+                x: m.x | 0,
+                y: m.y | 0,
+                oreId: String(m.oreId),
+                purity,
+                purityMul,
+                infinite: m.infinite !== false
+            };
+        })
         : [];
 
     const rawMachines = isEngineState
@@ -123,6 +146,8 @@ export function createSaveSnapshot(source, meta = {}) {
         .map((m) => ({
             x: m.x | 0,
             y: m.y | 0,
+            w: Math.max(1, (m.w || 1) | 0),
+            h: Math.max(1, (m.h || 1) | 0),
             machineId: String(m.machineId),
             dir: ((m.dir | 0) % 4 + 4) % 4,
             recipeId: typeof m.recipeId === "string" && m.recipeId.length > 0 ? m.recipeId : null,
@@ -140,9 +165,9 @@ export function createSaveSnapshot(source, meta = {}) {
         }));
 
     const sharedInventory = cloneIntMapObj(source.sharedInventory);
-    const goalRequired = (isEngineState && source.catalog && source.catalog.raw && source.catalog.raw.goalRequired)
-        || source.goalRequired
-        || DEFAULT_CATALOG.goalRequired;
+    const goalRequired = source.goalRequired && typeof source.goalRequired === "object"
+        ? cloneIntMapObj(source.goalRequired)
+        : resolveStageGoalRequired(currentStageIndex, currentStageId, endlessWave, source.catalog);
     const goalProgress = {};
     for (const itemId of Object.keys(goalRequired)) {
         const val = source.goalProgress && Number.isFinite(Number(source.goalProgress[itemId]))
@@ -205,23 +230,30 @@ export function createSaveSnapshot(source, meta = {}) {
         savedAt,
         roomCode,
         seed,
+        mapSizeId,
         mapWidth,
         mapHeight,
         hubX,
         hubY,
         tick,
         rev,
+        exploredRev,
+        exploredRleB64,
+        currentTier,
         drillTier,
         machineTier,
+        currentStageIndex,
+        currentStageId,
+        endlessWave,
+        unlockedIds,
+        goalRequired,
+        goalProgress,
         goalCompleted,
-        exploredPct: computeExploredPct(exploredBytes),
+        exploredPct: computeExploredPct(exploredCount, totalTiles),
         goalPct: computeGoalPct(goalProgress, goalRequired, goalCompleted),
-        biomesB64,
-        exploredB64,
         mines,
         machines,
         sharedInventory,
-        goalProgress,
         savedPlayers
     };
 }
@@ -239,7 +271,7 @@ export function validateSaveSnapshot(data, catalogIndex = buildCatalogIndex()) {
 
     const mapWidth = data.mapWidth | 0;
     const mapHeight = data.mapHeight | 0;
-    if (mapWidth < 8 || mapHeight < 8) {
+    if (mapWidth < 24 || mapHeight < 24) {
         return { ok: false, error: "Invalid map dimensions.", snapshot: null };
     }
 
@@ -249,32 +281,26 @@ export function validateSaveSnapshot(data, catalogIndex = buildCatalogIndex()) {
         return { ok: false, error: "Hub coordinates out of bounds.", snapshot: null };
     }
 
-    if (typeof data.biomesB64 !== "string" || typeof data.exploredB64 !== "string") {
-        return { ok: false, error: "Missing biomesB64 or exploredB64.", snapshot: null };
+    if (typeof data.exploredRleB64 !== "string") {
+        return { ok: false, error: "Missing exploredRleB64.", snapshot: null };
     }
 
-    let biomesBytes;
-    let exploredBytes;
+    const totalTiles = mapWidth * mapHeight;
+    let exploredBitset;
     try {
-        biomesBytes = decodeBase64ToUint8Array(data.biomesB64);
-        exploredBytes = decodeBase64ToUint8Array(data.exploredB64);
+        exploredBitset = decodeExploredRleB64(data.exploredRleB64, totalTiles);
     } catch (_err) {
-        return { ok: false, error: "Corrupted base64 map data.", snapshot: null };
+        return { ok: false, error: "Corrupted exploredRleB64 data.", snapshot: null };
     }
 
-    const expectedLen = mapWidth * mapHeight;
-    if (biomesBytes.length !== expectedLen || exploredBytes.length !== expectedLen) {
-        return { ok: false, error: "Map array lengths do not match dimensions.", snapshot: null };
+    const expectedByteLen = Math.ceil(totalTiles / 8);
+    if (exploredBitset.length !== expectedByteLen) {
+        return { ok: false, error: "Explored bitset length mismatch.", snapshot: null };
     }
 
-    const drillTier = data.drillTier | 0;
-    const machineTier = data.machineTier | 0;
-    if (!catalogIndex.drillTiersByTier.has(drillTier)) {
-        return { ok: false, error: "Invalid drillTier: " + drillTier, snapshot: null };
-    }
-    if (!catalogIndex.machineTiersByTier.has(machineTier)) {
-        return { ok: false, error: "Invalid machineTier: " + machineTier, snapshot: null };
-    }
+    const currentTier = Math.max(1, Math.min(MAX_TIER, Number(data.currentTier || data.machineTier || 1) | 0));
+    const drillTier = Math.max(1, Math.min(MAX_TIER, Number(data.drillTier || currentTier) | 0));
+    const machineTier = Math.max(1, Math.min(MAX_TIER, Number(data.machineTier || currentTier) | 0));
 
     if (!Array.isArray(data.mines)) {
         return { ok: false, error: "Mines must be an array.", snapshot: null };
@@ -290,9 +316,6 @@ export function validateSaveSnapshot(data, catalogIndex = buildCatalogIndex()) {
         }
         if (typeof m.oreId !== "string" || !catalogIndex.oresById.has(m.oreId)) {
             return { ok: false, error: "Unknown oreId in mine: " + m.oreId, snapshot: null };
-        }
-        if ((m.maxOre | 0) <= 0 || (m.remainingOre | 0) < 0 || (m.remainingOre | 0) > (m.maxOre | 0)) {
-            return { ok: false, error: "Invalid mine reserve values.", snapshot: null };
         }
     }
 
@@ -318,6 +341,19 @@ export function validateSaveSnapshot(data, catalogIndex = buildCatalogIndex()) {
         }
     }
 
+    const currentStageIndex = Math.max(0, Number(data.currentStageIndex || 0) | 0);
+    const endlessWave = Math.max(0, Number(data.endlessWave || 0) | 0);
+    const currentStageId = typeof data.currentStageId === "string" && data.currentStageId.length > 0
+        ? data.currentStageId
+        : (currentStageIndex < MILESTONES.length ? MILESTONES[currentStageIndex].id : "final_goal");
+    const unlockedIds = Array.isArray(data.unlockedIds)
+        ? Array.from(new Set(data.unlockedIds.filter((id) => typeof id === "string")))
+        : [];
+    const goalRequired = data.goalRequired && typeof data.goalRequired === "object"
+        ? cloneIntMapObj(data.goalRequired)
+        : resolveStageGoalRequired(currentStageIndex, currentStageId, endlessWave, catalogIndex);
+    const exploredCount = countExploredBits(exploredBitset, totalTiles);
+
     const snapshot = {
         format: SAVE_FORMAT,
         version: SAVE_VERSION,
@@ -326,47 +362,70 @@ export function validateSaveSnapshot(data, catalogIndex = buildCatalogIndex()) {
         savedAt: typeof data.savedAt === "string" && data.savedAt.length > 0 ? data.savedAt : new Date().toISOString(),
         roomCode: typeof data.roomCode === "string" ? data.roomCode : "",
         seed: Number.isFinite(Number(data.seed)) ? (Number(data.seed) | 0) : 0,
+        mapSizeId: typeof data.mapSizeId === "string" && data.mapSizeId.length > 0 ? data.mapSizeId : "custom",
         mapWidth,
         mapHeight,
         hubX,
         hubY,
         tick: Math.max(0, Number(data.tick || 0)),
         rev: Math.max(0, Number(data.rev || 0)),
+        exploredRev: Math.max(0, Number(data.exploredRev || 0)),
+        exploredRleB64: data.exploredRleB64,
+        currentTier,
         drillTier,
         machineTier,
-        goalCompleted: Boolean(data.goalCompleted),
-        exploredPct: Number.isFinite(Number(data.exploredPct)) ? Number(data.exploredPct) : computeExploredPct(exploredBytes),
-        goalPct: Number.isFinite(Number(data.goalPct)) ? Number(data.goalPct) : 0,
-        biomesB64: data.biomesB64,
-        exploredB64: data.exploredB64,
-        mines: data.mines.map((m) => ({
-            id: String(m.id || ("mine_" + m.x + "_" + m.y)),
-            x: m.x | 0,
-            y: m.y | 0,
-            oreId: String(m.oreId),
-            remainingOre: m.remainingOre | 0,
-            maxOre: m.maxOre | 0
-        })),
-        machines: data.machines.map((m) => ({
-            x: m.x | 0,
-            y: m.y | 0,
-            machineId: String(m.machineId),
-            dir: ((m.dir | 0) % 4 + 4) % 4,
-            recipeId: typeof m.recipeId === "string" && m.recipeId.length > 0 ? m.recipeId : null,
-            inputBuffer: cloneIntMapObj(m.inputBuffer),
-            outputBuffer: cloneIntMapObj(m.outputBuffer),
-            progressMs: Number(m.progressMs || 0),
-            activeCraftRemainingMs: Number(m.activeCraftRemainingMs || 0),
-            activeCraftRecipeId: typeof m.activeCraftRecipeId === "string" && m.activeCraftRecipeId.length > 0
-                ? m.activeCraftRecipeId
-                : null,
-            activeCraftConsumedInputs: cloneIntMapObj(m.activeCraftConsumedInputs),
-            stalledReason: typeof m.stalledReason === "string" && m.stalledReason.length > 0
-                ? m.stalledReason
-                : null
-        })),
-        sharedInventory: cloneIntMapObj(data.sharedInventory),
+        currentStageIndex,
+        currentStageId,
+        endlessWave,
+        unlockedIds,
+        goalRequired,
         goalProgress: cloneIntMapObj(data.goalProgress),
+        goalCompleted: Boolean(data.goalCompleted),
+        exploredPct: Number.isFinite(Number(data.exploredPct))
+            ? Number(data.exploredPct)
+            : computeExploredPct(exploredCount, totalTiles),
+        goalPct: Number.isFinite(Number(data.goalPct)) ? Number(data.goalPct) : 0,
+        mines: data.mines.map((m) => {
+            const purity = typeof m.purity === "string" ? m.purity : "normal";
+            const purityMul = Number.isFinite(Number(m.purityMul))
+                ? Number(m.purityMul)
+                : (purity === "pure" ? 2.0 : (purity === "impure" ? 0.5 : 1.0));
+            return {
+                id: String(m.id || ("mine_" + m.x + "_" + m.y)),
+                x: m.x | 0,
+                y: m.y | 0,
+                oreId: String(m.oreId),
+                purity,
+                purityMul,
+                infinite: m.infinite !== false
+            };
+        }),
+        machines: data.machines.map((m) => {
+            const mDef = catalogIndex.machinesById.get(m.machineId);
+            const defW = mDef && mDef.footprintW ? mDef.footprintW : 1;
+            const defH = mDef && mDef.footprintH ? mDef.footprintH : 1;
+            return {
+                x: m.x | 0,
+                y: m.y | 0,
+                w: Math.max(1, Number(m.w || defW) | 0),
+                h: Math.max(1, Number(m.h || defH) | 0),
+                machineId: String(m.machineId),
+                dir: ((m.dir | 0) % 4 + 4) % 4,
+                recipeId: typeof m.recipeId === "string" && m.recipeId.length > 0 ? m.recipeId : null,
+                inputBuffer: cloneIntMapObj(m.inputBuffer),
+                outputBuffer: cloneIntMapObj(m.outputBuffer),
+                progressMs: Number(m.progressMs || 0),
+                activeCraftRemainingMs: Number(m.activeCraftRemainingMs || 0),
+                activeCraftRecipeId: typeof m.activeCraftRecipeId === "string" && m.activeCraftRecipeId.length > 0
+                    ? m.activeCraftRecipeId
+                    : null,
+                activeCraftConsumedInputs: cloneIntMapObj(m.activeCraftConsumedInputs),
+                stalledReason: typeof m.stalledReason === "string" && m.stalledReason.length > 0
+                    ? m.stalledReason
+                    : null
+            };
+        }),
+        sharedInventory: cloneIntMapObj(data.sharedInventory),
         savedPlayers: Array.isArray(data.savedPlayers)
             ? data.savedPlayers
                 .filter((p) => p && typeof p.playerId === "string")
@@ -390,23 +449,19 @@ export function restoreGameStateFromSnapshot(snapshotData, catalogIndex = buildC
     }
     const snap = validation.snapshot;
 
-    const biomes = decodeBase64ToUint8Array(snap.biomesB64);
-    const explored = decodeBase64ToUint8Array(snap.exploredB64);
-    let exploredCount = 0;
-    for (let i = 0; i < explored.length; i++) {
-        if (explored[i] !== 0) {
-            explored[i] = 1;
-            exploredCount++;
-        }
-    }
+    const totalTiles = snap.mapWidth * snap.mapHeight;
+    const exploredBitset = decodeExploredRleB64(snap.exploredRleB64, totalTiles);
+    const exploredCount = countExploredBits(exploredBitset, totalTiles);
+    const biomeParams = createBiomeParams(snap.seed);
 
     const mines = snap.mines.map((m) => ({
         id: m.id,
         x: m.x,
         y: m.y,
         oreId: m.oreId,
-        maxOre: m.maxOre,
-        remainingOre: m.remainingOre
+        purity: m.purity,
+        purityMul: m.purityMul,
+        infinite: true
     }));
 
     const minesByTile = new Map();
@@ -417,21 +472,27 @@ export function restoreGameStateFromSnapshot(snapshotData, catalogIndex = buildC
     const world = {
         width: snap.mapWidth,
         height: snap.mapHeight,
+        mapSizeId: snap.mapSizeId,
         hubX: snap.hubX,
         hubY: snap.hubY,
         seed: snap.seed,
-        biomes,
-        explored,
+        biomeParams,
+        exploredBitset,
+        exploredCount,
+        exploredRev: snap.exploredRev,
         mines,
-        minesByTile,
-        exploredCount
+        minesByTile
     };
 
     const machines = new Map();
+    const occupiedMap = new Map();
     for (const m of snap.machines) {
-        machines.set(m.x + "," + m.y, {
+        const anchorKey = m.x + "," + m.y;
+        machines.set(anchorKey, {
             x: m.x,
             y: m.y,
+            w: m.w || 1,
+            h: m.h || 1,
             machineId: m.machineId,
             dir: m.dir,
             recipeId: m.recipeId,
@@ -443,9 +504,14 @@ export function restoreGameStateFromSnapshot(snapshotData, catalogIndex = buildC
             activeCraftConsumedInputs: cloneIntMapObj(m.activeCraftConsumedInputs),
             stalledReason: m.stalledReason
         });
+        for (let dy = 0; dy < (m.h || 1); dy++) {
+            for (let dx = 0; dx < (m.w || 1); dx++) {
+                occupiedMap.set((m.x + dx) + "," + (m.y + dy), anchorKey);
+            }
+        }
     }
 
-    const goalRequired = (catalogIndex.raw && catalogIndex.raw.goalRequired) || DEFAULT_CATALOG.goalRequired;
+    const goalRequired = Object.assign({}, snap.goalRequired);
     const goalProgress = {};
     for (const itemId of Object.keys(goalRequired)) {
         goalProgress[itemId] = snap.goalProgress[itemId] || 0;
@@ -467,10 +533,17 @@ export function restoreGameStateFromSnapshot(snapshotData, catalogIndex = buildC
         revision: snap.rev,
         drillTier: snap.drillTier,
         machineTier: snap.machineTier,
+        currentTier: snap.currentTier,
+        currentStageIndex: snap.currentStageIndex,
+        currentStageId: snap.currentStageId,
+        endlessWave: snap.endlessWave,
+        unlockedIds: snap.unlockedIds.slice(),
+        goalRequired,
+        goalProgress,
         goalCompleted: snap.goalCompleted,
         sharedInventory: cloneIntMapObj(snap.sharedInventory),
-        goalProgress,
         machines,
+        occupiedMap,
         players: new Map(),
         savedPlayerPositions
     };

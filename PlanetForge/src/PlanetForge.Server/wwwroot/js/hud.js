@@ -1,4 +1,14 @@
-import { SEAT_COLORS, DIR_NAMES } from "./renderer.js";
+import { SEAT_COLORS, DIR_NAMES, isMachineUnlockedForState } from "./renderer.js";
+import { MILESTONES, FINAL_GOAL, getEndlessWaveGoal } from "./catalog.js";
+import { WORKBENCH_RANGE } from "./engine.js";
+
+const MAP_SIZE_LABELS = {
+  small: "Small \u2014 200\u00d7200",
+  medium: "Medium \u2014 500\u00d7500",
+  large: "Large \u2014 2000\u00d72000"
+};
+
+const TAB_IDS = ["factory", "workbench", "guide"];
 
 function clearChildren(el) {
   while (el.firstChild) {
@@ -123,10 +133,11 @@ export function formatSaveSummaryText(snapshot) {
   if (!snapshot) {
     return "";
   }
-  const drillTier = snapshot.drillTier || 1;
-  const machineTier = snapshot.machineTier || 1;
+  const tier = snapshot.currentTier || snapshot.drillTier || 1;
   const exploredPct = computeExploredPctFromSnapshot(snapshot);
-  return "Resumed Save: Mk" + drillTier + " Drill / Mk" + machineTier + " Grid \u00b7 " + exploredPct + "% Explored";
+  const mapLabel = snapshot.mapWidth && snapshot.mapHeight ? snapshot.mapWidth + "\u00d7" + snapshot.mapHeight : "";
+  const wave = snapshot.endlessWave > 0 ? " \u00b7 Endless Wave " + snapshot.endlessWave : "";
+  return "Resumed Save: Tier " + tier + " / 3 \u00b7 " + mapLabel + wave + " \u00b7 " + exploredPct + "% Explored";
 }
 
 export class HudController {
@@ -141,8 +152,31 @@ export class HudController {
     this.lastGoalKeysSig = null;
     this.goalBannerEl = null;
     this.goalRowRefs = new Map();
+    this.activeTab = "factory";
+    this.lastExploredRev = null;
+    this.lastExploredPct = 0;
+    this.lastWorkbenchKey = null;
+    this.guideBuilt = false;
+    this.lobbyGuideBuilt = false;
+    this.lastStageSig = null;
+    this.stageRefs = null;
 
     this.dom = {
+      selectMapSize: document.getElementById("select-map-size"),
+      btnLobbyGuide: document.getElementById("btn-lobby-guide"),
+      modalGuide: document.getElementById("modal-guide"),
+      modalGuideBody: document.getElementById("modal-guide-body"),
+      btnCloseGuideModal: document.getElementById("btn-close-guide-modal"),
+      lobbyMapSize: document.getElementById("lobby-map-size"),
+      tabBtnFactory: document.getElementById("tab-btn-factory"),
+      tabBtnWorkbench: document.getElementById("tab-btn-workbench"),
+      tabBtnGuide: document.getElementById("tab-btn-guide"),
+      tabPanelFactory: document.getElementById("tab-panel-factory"),
+      tabPanelWorkbench: document.getElementById("tab-panel-workbench"),
+      tabPanelGuide: document.getElementById("tab-panel-guide"),
+      workbenchBanner: document.getElementById("workbench-proximity-banner"),
+      workbenchRecipeList: document.getElementById("workbench-recipe-list"),
+      guideContentBody: document.getElementById("guide-content-body"),
       screenLobby: document.getElementById("screen-lobby"),
       screenGame: document.getElementById("screen-game"),
       inputPlayerName: document.getElementById("input-player-name"),
@@ -266,6 +300,77 @@ export class HudController {
     this.lastGoalKeysSig = null;
     this.goalBannerEl = null;
     this.goalRowRefs.clear();
+    this.lastStageSig = null;
+    this.stageRefs = null;
+    this.lastWorkbenchKey = null;
+    this.lastInventorySig = null;
+    this.lastPlayersSig = null;
+    this.lastExploredRev = null;
+    if (this.dom.lobbyMapSize) {
+      this.dom.lobbyMapSize.textContent = "Map: " + this.getSelectedMapLabel();
+    }
+  }
+
+  getSelectedMapSizeId() {
+    const sel = this.dom.selectMapSize;
+    return sel && sel.value ? sel.value : "medium";
+  }
+
+  getSelectedMapLabel() {
+    const id = this.getSelectedMapSizeId();
+    return MAP_SIZE_LABELS[id] || MAP_SIZE_LABELS.medium;
+  }
+
+  setLobbyGuideOpen(open) {
+    const modal = this.dom.modalGuide;
+    if (!modal) {
+      return;
+    }
+    if (open && !this.lobbyGuideBuilt && this.dom.modalGuideBody) {
+      this.lobbyGuideBuilt = true;
+      buildGuideContent(this.dom.modalGuideBody, this.catalogRef || null);
+    }
+    modal.classList.toggle("hidden", !open);
+  }
+
+  isLobbyGuideOpen() {
+    return Boolean(this.dom.modalGuide && !this.dom.modalGuide.classList.contains("hidden"));
+  }
+
+  setCatalog(catalog) {
+    this.catalogRef = catalog || null;
+    this.guideBuilt = false;
+    this.lobbyGuideBuilt = false;
+  }
+
+  setActiveTab(tabId) {
+    const id = TAB_IDS.indexOf(tabId) === -1 ? "factory" : tabId;
+    this.activeTab = id;
+    const map = {
+      factory: [this.dom.tabBtnFactory, this.dom.tabPanelFactory],
+      workbench: [this.dom.tabBtnWorkbench, this.dom.tabPanelWorkbench],
+      guide: [this.dom.tabBtnGuide, this.dom.tabPanelGuide]
+    };
+    for (const key of TAB_IDS) {
+      const pair = map[key];
+      const on = key === id;
+      if (pair[0]) {
+        pair[0].classList.toggle("active", on);
+        pair[0].setAttribute("aria-selected", on ? "true" : "false");
+      }
+      if (pair[1]) {
+        pair[1].classList.toggle("hidden", !on);
+        pair[1].classList.toggle("active", on);
+      }
+    }
+    if (id === "guide" && !this.guideBuilt && this.dom.guideContentBody && this.catalogRef) {
+      this.guideBuilt = true;
+      buildGuideContent(this.dom.guideContentBody, this.catalogRef);
+    }
+  }
+
+  toggleGuideTab() {
+    this.setActiveTab(this.activeTab === "guide" ? "factory" : "guide");
   }
 
   showToast(message, isError = false) {
@@ -323,8 +428,7 @@ export class HudController {
 
       const summary = slot.summary || slot;
       const snap = slot.snapshot || null;
-      const drillTier = summary.drillTier || (snap && snap.drillTier) || 1;
-      const machineTier = summary.machineTier || (snap && snap.machineTier) || 1;
+      const tierNum = summary.currentTier || (snap && snap.currentTier) || summary.drillTier || (snap && snap.drillTier) || 1;
       const exploredPct = typeof summary.exploredPct === "number"
         ? Math.round(summary.exploredPct)
         : computeExploredPctFromSnapshot(snap);
@@ -335,7 +439,7 @@ export class HudController {
 
       const metaText =
         savedAt +
-        " \u00b7 Mk" + drillTier + " Drill / Mk" + machineTier + " Grid" +
+        " \u00b7 Tier " + tierNum + " / 3" +
         " \u00b7 " + exploredPct + "% Explored" +
         " \u00b7 Goal " + goalPct + "%";
       info.appendChild(el("div", "save-slot-meta", metaText));
@@ -376,6 +480,7 @@ export class HudController {
     }
   }
 
+
   renderLobbyState(lobby, localPlayerId) {
     if (!lobby) {
       this.resetLobbyRoomPanel();
@@ -387,6 +492,15 @@ export class HudController {
     const maxP = lobby.maxPlayers || 6;
     this.dom.lobbyPlayerCount.textContent = players.length + " / " + maxP;
 
+    if (this.dom.lobbyMapSize) {
+      const lobbyMapId = lobby.mapSizeId || this.getSelectedMapSizeId();
+      let label = MAP_SIZE_LABELS[lobbyMapId];
+      if (!label && lobby.mapWidth && lobby.mapHeight) {
+        label = lobby.mapWidth + "\u00d7" + lobby.mapHeight;
+      }
+      this.dom.lobbyMapSize.textContent = "Map: " + (label || this.getSelectedMapLabel());
+    }
+
     clearChildren(this.dom.lobbyPlayerList);
     let localSeat = -1;
     for (const p of players) {
@@ -397,10 +511,7 @@ export class HudController {
       const dot = el("span", "seat-dot");
       dot.style.backgroundColor = SEAT_COLORS[p.seat % SEAT_COLORS.length];
       li.appendChild(dot);
-
-      const nameSpan = el("span", "", p.name || ("Player " + (p.seat + 1)));
-      li.appendChild(nameSpan);
-
+      li.appendChild(el("span", "", p.name || ("Player " + (p.seat + 1))));
       if (p.seat === lobby.hostSeat) {
         li.appendChild(el("span", "badge badge-host", "HOST"));
       }
@@ -418,52 +529,97 @@ export class HudController {
     this.dom.btnStartGame.textContent = isHost ? "Launch Expedition" : "Waiting for Host...";
   }
 
+  _computeExploredPct(state) {
+    const rev = state.exploredRev;
+    if (typeof rev === "number" && rev === this.lastExploredRev) {
+      return this.lastExploredPct;
+    }
+    const mapW = state.mapWidth || 200;
+    const mapH = state.mapHeight || 200;
+    const total = mapW * mapH;
+    let count = 0;
+    if (typeof state.exploredCount === "number") {
+      count = state.exploredCount;
+    } else {
+      const bits = state.exploredBitset || (state.world && state.world.exploredBitset) || null;
+      if (bits && bits.length > 0) {
+        for (let i = 0; i < bits.length; i += 1) {
+          let b = bits[i];
+          while (b) {
+            count += b & 1;
+            b >>= 1;
+          }
+        }
+      }
+    }
+    const pct = total > 0 ? Math.min(100, Math.round((count / total) * 1000) / 10) : 0;
+    this.lastExploredRev = typeof rev === "number" ? rev : null;
+    this.lastExploredPct = pct;
+    return pct;
+  }
+
   renderGameHud(state, catalog, uiState) {
     if (!state || !catalog) {
       return;
     }
+    if (this.catalogRef !== catalog) {
+      this.setCatalog(catalog);
+      if (this.activeTab === "guide") {
+        this.setActiveTab("guide");
+      }
+    }
 
     const players = Array.isArray(state.players) ? state.players : [];
+    const tier = state.currentTier || state.machineTier || 1;
     this.dom.hudRoomCode.textContent = state.roomCode || "-----";
     this.dom.hudPlayerCount.textContent = players.length + "/6";
-    this.dom.hudDrillTier.textContent = "Mk" + (state.drillTier || 1);
-    this.dom.hudMachineTier.textContent = "Mk" + (state.machineTier || 1);
+    this.dom.hudDrillTier.textContent = "Tier " + tier + " / 3";
+    this.dom.hudMachineTier.textContent = getStageShortLabel(state);
+    this.dom.hudExploredPct.textContent = this._computeExploredPct(state) + "%";
 
-    let exploredPct = 0;
-    if (state.explored && state.explored.length > 0) {
-      let count = 0;
-      for (let i = 0; i < state.explored.length; i += 1) {
-        if (state.explored[i] === 1) {
-          count += 1;
-        }
-      }
-      exploredPct = Math.round((count / state.explored.length) * 100);
-    }
-    this.dom.hudExploredPct.textContent = exploredPct + "%";
-
-    this._renderGoalPanel(state, catalog);
-    this._renderUpgradesPanel(state, catalog);
+    this._renderStagePanel(state, catalog);
     this._renderInventoryPanel(state, catalog);
     this._renderPlayersPanel(state, uiState.localPlayerId);
     this._renderBuildBar(state, catalog, uiState);
     this._renderInspector(state, catalog, uiState);
+    if (this.activeTab === "workbench") {
+      this._renderWorkbench(state, catalog, uiState);
+    }
   }
 
-  _renderGoalPanel(state, catalog) {
+  _renderStagePanel(state, catalog) {
     const container = this.dom.goalList;
     const required = state.goalRequired || {};
     const progress = state.goalProgress || {};
     const inv = state.sharedInventory || {};
     const entries = Object.entries(required);
-    const keysSig = entries.map(([k]) => k).join("|");
+    const stageSig = (state.currentStageId || "") + "|" + (state.endlessWave || 0) + "|" + entries.map(([k]) => k).join(",");
 
-    if (this.lastGoalKeysSig !== keysSig) {
-      this.lastGoalKeysSig = keysSig;
+    if (this.lastStageSig !== stageSig) {
+      this.lastStageSig = stageSig;
       this.goalRowRefs.clear();
       clearChildren(container);
 
-      this.goalBannerEl = el("div", "goal-banner hidden", "ORBITAL GOAL COMPLETE! PlanetForge Grid Operational.");
+      const header = el("div", "stage-header");
+      const titleRow = el("div", "stage-title-row");
+      const stageTitle = el("span", "", "");
+      const tierPill = el("span", "stage-tier-pill", "");
+      titleRow.appendChild(stageTitle);
+      titleRow.appendChild(tierPill);
+      header.appendChild(titleRow);
+      const descEl = el("div", "muted", "");
+      header.appendChild(descEl);
+      const unlockEl = el("div", "stage-unlocks", "");
+      header.appendChild(unlockEl);
+      container.appendChild(header);
+
+      this.goalBannerEl = el(
+        "div",
+        "goal-banner hidden",
+        "VICTORY! Orbital Project Core launched \u2014 PlanetForge Grid Operational. Endless Waves continue below!"
+      );
       container.appendChild(this.goalBannerEl);
+      this.stageRefs = { stageTitle, tierPill, descEl, unlockEl };
 
       for (const [itemId] of entries) {
         const row = el("div", "goal-row");
@@ -472,15 +628,7 @@ export class HudController {
         top.appendChild(labelSpan);
 
         const actions = el("div", "goal-actions");
-        const rowRef = {
-          itemId,
-          labelSpan,
-          btnOne: null,
-          btnAll: null,
-          doneBadge: null,
-          fillEl: null,
-          deliverMax: 0
-        };
+        const rowRef = { itemId, labelSpan, btnOne: null, btnAll: null, doneBadge: null, fillEl: null, deliverMax: 0 };
 
         const btnOne = el("button", "btn btn-secondary btn-xs", "+1");
         btnOne.type = "button";
@@ -499,7 +647,6 @@ export class HudController {
         });
 
         const doneBadge = el("span", "badge badge-you hidden", "DONE");
-
         actions.appendChild(btnOne);
         actions.appendChild(btnAll);
         actions.appendChild(doneBadge);
@@ -518,6 +665,14 @@ export class HudController {
         this.goalRowRefs.set(itemId, rowRef);
         container.appendChild(row);
       }
+    }
+
+    if (this.stageRefs) {
+      const info = describeStage(state, catalog);
+      this.stageRefs.stageTitle.textContent = info.title;
+      this.stageRefs.tierPill.textContent = "Tier " + (state.currentTier || 1) + " / 3";
+      this.stageRefs.descEl.textContent = info.description;
+      this.stageRefs.unlockEl.textContent = info.unlocksText;
     }
 
     if (this.goalBannerEl) {
@@ -557,64 +712,18 @@ export class HudController {
     }
   }
 
-  _renderUpgradesPanel(state, catalog) {
-    const inv = state.sharedInventory || {};
-
-    // Drill Upgrade
-    const currDrill = catalog.drillTiersByTier[state.drillTier];
-    const nextDrill = catalog.drillTiersByTier[(state.drillTier || 1) + 1];
-    clearChildren(this.dom.drillUpgradeInfo);
-
-    const drillTitle = el("div", "", "Drill: " + (currDrill ? currDrill.name : "Mk" + state.drillTier));
-    this.dom.drillUpgradeInfo.appendChild(drillTitle);
-
-    if (nextDrill) {
-      this.dom.drillUpgradeInfo.appendChild(
-        el("div", "muted", "Next: " + nextDrill.name + " (Ore Tier " + nextDrill.maxOreTier + ", Yield " + nextDrill.extractYield + ")")
-      );
-      this.dom.drillUpgradeInfo.appendChild(
-        el("div", "cost-line", "Cost: " + formatCostMap(nextDrill.cost, catalog))
-      );
-      this.dom.btnUpgradeDrill.disabled = !canAfford(nextDrill.cost, inv);
-      this.dom.btnUpgradeDrill.textContent = "Upgrade to Mk" + nextDrill.tier;
-    } else {
-      this.dom.drillUpgradeInfo.appendChild(el("div", "muted", "Maximum drill tier unlocked."));
-      this.dom.btnUpgradeDrill.disabled = true;
-      this.dom.btnUpgradeDrill.textContent = "Drill Maxed";
-    }
-
-    // Machine Upgrade
-    const currMach = catalog.machineTiersByTier[state.machineTier];
-    const nextMach = catalog.machineTiersByTier[(state.machineTier || 1) + 1];
-    clearChildren(this.dom.machineUpgradeInfo);
-
-    const machTitle = el("div", "", "Grid: " + (currMach ? currMach.name : "Mk" + state.machineTier) + " (" + (currMach ? currMach.speedMultiplier : 1) + "x)");
-    this.dom.machineUpgradeInfo.appendChild(machTitle);
-
-    if (nextMach) {
-      this.dom.machineUpgradeInfo.appendChild(
-        el("div", "muted", "Next: " + nextMach.name + " (" + nextMach.speedMultiplier + "x speed, Ore T" + nextMach.maxExtractorOreTier + ")")
-      );
-      this.dom.machineUpgradeInfo.appendChild(
-        el("div", "cost-line", "Cost: " + formatCostMap(nextMach.cost, catalog))
-      );
-      this.dom.btnUpgradeMachine.disabled = !canAfford(nextMach.cost, inv);
-      this.dom.btnUpgradeMachine.textContent = "Upgrade to Mk" + nextMach.tier;
-    } else {
-      this.dom.machineUpgradeInfo.appendChild(el("div", "muted", "Maximum machinery tier unlocked."));
-      this.dom.btnUpgradeMachine.disabled = true;
-      this.dom.btnUpgradeMachine.textContent = "Grid Maxed";
-    }
-  }
-
   _renderInventoryPanel(state, catalog) {
-    const container = this.dom.inventoryList;
-    clearChildren(container);
-
-    const grid = el("div", "inventory-grid");
     const inv = state.sharedInventory || {};
     const items = Array.isArray(catalog.raw.items) ? catalog.raw.items : [];
+    const sig = items.map((it) => (inv[it.id] || 0)).join(",");
+    if (this.lastInventorySig === sig) {
+      return;
+    }
+    this.lastInventorySig = sig;
 
+    const container = this.dom.inventoryList;
+    clearChildren(container);
+    const grid = el("div", "inventory-grid");
     for (const item of items) {
       const qty = inv[item.id] || 0;
       const box = el("div", "inv-item");
@@ -631,10 +740,15 @@ export class HudController {
   }
 
   _renderPlayersPanel(state, localPlayerId) {
+    const players = Array.isArray(state.players) ? state.players : [];
+    const sig = players.map((p) => p.playerId + ":" + Math.floor(p.x) + "," + Math.floor(p.y) + ":" + (p.connected ? 1 : 0)).join("|");
+    if (this.lastPlayersSig === sig) {
+      return;
+    }
+    this.lastPlayersSig = sig;
+
     const container = this.dom.playersList;
     clearChildren(container);
-
-    const players = Array.isArray(state.players) ? state.players : [];
     for (const p of players) {
       const row = el("div", "roster-row");
       const left = el("div", "roster-left");
@@ -654,12 +768,12 @@ export class HudController {
   _renderBuildBar(state, catalog, uiState) {
     const machines = Array.isArray(catalog.raw.machines) ? catalog.raw.machines : [];
     const inv = state.sharedInventory || {};
-    const mTier = state.machineTier || 1;
     const keyParts = [
-      mTier,
+      state.currentTier || 1,
+      (Array.isArray(state.unlockedIds) ? state.unlockedIds.length : 0),
       uiState.buildTool || "",
       uiState.buildDir,
-      machines.map((m) => (canAfford(m.buildCost, inv) ? "1" : "0")).join("")
+      machines.map((m) => (isMachineUnlockedForState(state, m) ? (canAfford(m.buildCost, inv) ? "2" : "1") : "0")).join("")
     ];
     const sig = keyParts.join("|");
     if (this.lastBuildBarKey === sig) {
@@ -672,7 +786,7 @@ export class HudController {
 
     const handBtn = el("button", uiState.buildTool ? "build-btn" : "build-btn active");
     handBtn.type = "button";
-    handBtn.appendChild(el("div", "build-btn-title", "Interact / Drill"));
+    handBtn.appendChild(el("div", "build-btn-title", "Interact / Mine"));
     handBtn.appendChild(el("div", "build-btn-cost", "Mine or Inspect"));
     handBtn.addEventListener("click", () => {
       if (this.callbacks.onSelectBuildTool) {
@@ -683,7 +797,7 @@ export class HudController {
 
     for (let i = 0; i < machines.length; i += 1) {
       const m = machines[i];
-      const unlocked = mTier >= m.requiredMachineTier;
+      const unlocked = isMachineUnlockedForState(state, m);
       const affordable = canAfford(m.buildCost, inv);
       const isSelected = uiState.buildTool === m.id;
 
@@ -695,12 +809,15 @@ export class HudController {
       const sw = el("span", "color-swatch");
       sw.style.backgroundColor = m.colorHex || "#94a3b8";
       title.appendChild(sw);
-      title.appendChild(el("span", "", (i + 1) + ". " + m.name));
+      const fw = m.footprintW || 1;
+      const fh = m.footprintH || 1;
+      const sizeTag = (fw > 1 || fh > 1) ? " [" + fw + "x" + fh + "]" : "";
+      title.appendChild(el("span", "", (i + 1) + ". " + m.name + sizeTag));
       btn.appendChild(title);
 
       const costText = unlocked
         ? formatCostMap(m.buildCost, catalog)
-        : "Requires Grid Mk" + m.requiredMachineTier;
+        : "Locked \u2014 Tier " + (m.requiredMachineTier || 1) + (m.unlockedByMilestone ? " / " + m.unlockedByMilestone.replace("m", "").replace("_", ".") : "");
       const costEl = el("div", "build-btn-cost", costText);
       if (unlocked && !affordable) {
         costEl.style.color = "#fca5a5";
@@ -712,7 +829,6 @@ export class HudController {
           this.callbacks.onSelectBuildTool(isSelected ? null : m.id);
         }
       });
-
       bar.appendChild(btn);
     }
 
@@ -727,6 +843,104 @@ export class HudController {
     });
     dirPill.appendChild(rotBtn);
     bar.appendChild(dirPill);
+  }
+
+  _renderWorkbench(state, catalog, uiState) {
+    const inv = state.sharedInventory || {};
+    const tier = state.currentTier || 1;
+    const players = Array.isArray(state.players) ? state.players : [];
+    const me = players.find((p) => p.playerId === uiState.localPlayerId) || null;
+    let near = false;
+    if (me && Array.isArray(state.machines)) {
+      for (const m of state.machines) {
+        if (m.machineId === "workbench") {
+          const cx = m.x + (m.w || 1) * 0.5;
+          const cy = m.y + (m.h || 1) * 0.5;
+          if (Math.hypot(me.x - cx, me.y - cy) <= WORKBENCH_RANGE + 1e-9) {
+            near = true;
+            break;
+          }
+        }
+      }
+    }
+
+    const banner = this.dom.workbenchBanner;
+    if (banner) {
+      banner.textContent = near
+        ? "In Workbench Range (\u2264 4.5m) \u2014 Full Manual Crafting Unlocked"
+        : "Pocket Crafting Only \u2014 Move near a Workbench for more recipes";
+      banner.className = near ? "proximity-banner in-range" : "proximity-banner out-of-range";
+    }
+
+    const recipes = Array.isArray(catalog.raw.manualRecipes) ? catalog.raw.manualRecipes : [];
+    const stockSig = recipes.map((r) => {
+      let s = 0;
+      for (const k of Object.keys(r.inputs || {})) {
+        s += (inv[k] || 0) * 7 + 1;
+      }
+      return s;
+    }).join(",");
+    const sig = [near ? 1 : 0, tier, stockSig].join("|");
+    if (this.lastWorkbenchKey === sig) {
+      return;
+    }
+    this.lastWorkbenchKey = sig;
+
+    const list = this.dom.workbenchRecipeList;
+    clearChildren(list);
+    const sections = [
+      { label: "Pocket Recipes (always available)", filter: (r) => !r.requiresWorkbench },
+      { label: "Workbench Recipes", filter: (r) => Boolean(r.requiresWorkbench) }
+    ];
+    for (const section of sections) {
+      list.appendChild(el("div", "inspector-section-label", section.label));
+      for (const r of recipes.filter(section.filter)) {
+        const lockedTier = (r.requiredTier || 1) > tier;
+        const needsBench = Boolean(r.requiresWorkbench) && !near;
+        const card = el("div", "workbench-recipe-card");
+        const top = el("div", "workbench-recipe-top");
+        top.appendChild(el("span", "", r.name || r.id));
+        const badges = el("span", "");
+        if (lockedTier) {
+          badges.appendChild(el("span", "badge badge-lock", "[Locked Tier " + (r.requiredTier || 1) + "]"));
+        } else if (needsBench) {
+          badges.appendChild(el("span", "badge badge-warn", "[Requires Workbench]"));
+        }
+        top.appendChild(badges);
+        card.appendChild(top);
+        card.appendChild(el("div", "workbench-recipe-io", formatCostMap(r.inputs, catalog) + " \u2192 " + formatCostMap(r.outputs, catalog)));
+
+        const stockParts = [];
+        for (const k of Object.keys(r.inputs || {})) {
+          const def = catalog.itemsById[k];
+          stockParts.push((def ? def.name : k) + ": " + (inv[k] || 0));
+        }
+        const bottom = el("div", "workbench-recipe-bottom");
+        bottom.appendChild(el("span", "muted", "Stock \u2014 " + stockParts.join(", ")));
+        const btnWrap = el("div", "goal-actions");
+        const blocked = lockedTier || needsBench;
+        const mkBtn = (amount) => {
+          const scaled = {};
+          for (const [k, v] of Object.entries(r.inputs || {})) {
+            scaled[k] = v * amount;
+          }
+          const btn = el("button", "btn btn-primary btn-xs", "Craft x" + amount);
+          btn.type = "button";
+          btn.disabled = blocked || !canAfford(scaled, inv);
+          btn.addEventListener("click", () => {
+            if (this.callbacks.onCraftManual) {
+              this.callbacks.onCraftManual(r.id, amount);
+            }
+          });
+          return btn;
+        };
+        btnWrap.appendChild(mkBtn(1));
+        btnWrap.appendChild(mkBtn(5));
+        bottom.appendChild(btnWrap);
+        card.appendChild(bottom);
+        list.appendChild(card);
+      }
+    }
   }
 
   _renderInspector(state, catalog, uiState) {
@@ -745,8 +959,8 @@ export class HudController {
       return;
     }
 
-    const machines = Array.isArray(state.machines) ? state.machines : [];
-    const machine = machines.find((m) => m.x === pos.x && m.y === pos.y);
+    const machinesList = Array.isArray(state.machines) ? state.machines : [];
+    const machine = machinesList.find((m) => m.x === pos.x && m.y === pos.y) || null;
     if (!machine) {
       if (this.lastInspectorKey !== "missing") {
         this.lastInspectorKey = "missing";
@@ -761,6 +975,8 @@ export class HudController {
 
     const mDef = catalog.machinesById[machine.machineId];
     const inv = state.sharedInventory || {};
+    const mw = machine.w || (mDef && mDef.footprintW) || 1;
+    const mh = machine.h || (mDef && mDef.footprintH) || 1;
     const baseKey = machine.x + "|" + machine.y + "|" + machine.machineId + "|" + machine.dir;
 
     if (this.lastInspectorKey !== baseKey || !this.inspectorRefs) {
@@ -771,8 +987,13 @@ export class HudController {
 
       const header = el("div", "inspector-header");
       header.appendChild(el("span", "", mDef ? mDef.name : machine.machineId));
-      header.appendChild(el("span", "inspector-meta", "(" + machine.x + "," + machine.y + ") " + DIR_NAMES[machine.dir % 4]));
+      header.appendChild(el("span", "inspector-meta", "(" + machine.x + "," + machine.y + ") " + mw + "\u00d7" + mh + " " + DIR_NAMES[machine.dir % 4]));
       container.appendChild(header);
+
+      if (mDef && mDef.category === "Processor") {
+        const n = mDef.inputCount || 1;
+        container.appendChild(el("div", "muted", "Inputs: " + n + " rear port" + (n > 1 ? "s" : "") + " \u2192 1 front output"));
+      }
 
       const statusEl = el("div", "inspector-status", "");
       container.appendChild(statusEl);
@@ -798,7 +1019,6 @@ export class HudController {
 
       const dynamicBody = el("div", "panel-body");
       container.appendChild(dynamicBody);
-
       this.inspectorRefs = { statusEl, recipeSelect, dynamicBody };
     }
 
@@ -811,10 +1031,10 @@ export class HudController {
     statusEl.textContent = statusText;
     statusEl.className = machine.stalledReason ? "inspector-status stalled" : "inspector-status";
 
+    const tier = Math.max(state.currentTier || 1, state.machineTier || 1);
     if (recipeSelect) {
-      const activeEl = document.activeElement;
-      const selectFocused = activeEl === recipeSelect;
-      const recipeKey = (machine.recipeId || "") + "|" + (state.machineTier || 1);
+      const selectFocused = document.activeElement === recipeSelect;
+      const recipeKey = (machine.recipeId || "") + "|" + tier;
       if (!selectFocused && this.lastInspectorRecipeKey !== recipeKey) {
         this.lastInspectorRecipeKey = recipeKey;
         recipeSelect.dataset.currentRecipe = machine.recipeId || "";
@@ -831,13 +1051,12 @@ export class HudController {
         for (const r of recipes) {
           const opt = document.createElement("option");
           opt.value = r.id;
-          const unlocked = (state.machineTier || 1) >= r.requiredMachineTier;
-          const label = formatCostMap(r.inputs, catalog) + " -> " + formatCostMap(r.outputs, catalog);
-          opt.textContent = unlocked ? label : "[Mk" + r.requiredMachineTier + "] " + label;
+          const unlocked = tier >= (r.requiredMachineTier || 1);
+          const inCount = Object.keys(r.inputs || {}).length;
+          const secs = r.durationMs ? (r.durationMs / 1000).toFixed(1) + "s" : "";
+          const label = "[" + inCount + "-in, " + secs + "] " + formatCostMap(r.inputs, catalog) + " -> " + formatCostMap(r.outputs, catalog);
+          opt.textContent = unlocked ? label : "[Tier " + r.requiredMachineTier + "] " + label;
           opt.disabled = !unlocked;
-          if (machine.recipeId === r.id) {
-            opt.selected = true;
-          }
           recipeSelect.appendChild(opt);
         }
         recipeSelect.value = machine.recipeId || "";
@@ -930,5 +1149,161 @@ export class HudController {
     actions.appendChild(collectBtn);
     actions.appendChild(removeBtn);
     dynamicBody.appendChild(actions);
+  }
+}
+
+function prettyId(id) {
+  const parts = String(id).split("_");
+  return parts.map((p) => (p.length > 0 ? p.charAt(0).toUpperCase() + p.slice(1) : p)).join(" ");
+}
+
+function getStageShortLabel(state) {
+  if (state.endlessWave && state.endlessWave > 0) {
+    return "Endless " + state.endlessWave;
+  }
+  if (state.currentStageId === "final_goal") {
+    return "Final Goal";
+  }
+  const id = state.currentStageId || "m1_1";
+  return id.replace("m", "").replace("_", ".");
+}
+
+function describeStage(state, catalog) {
+  const wave = state.endlessWave || 0;
+  if (wave > 0) {
+    const next = getEndlessWaveGoal(wave + 1);
+    return {
+      title: "Endless Wave " + wave,
+      description: "Campaign complete! Keep delivering to scale ever-larger waves.",
+      unlocksText: "Next: Wave " + (wave + 1) + " needs " + next.iron_plate + " Iron Plate and escalating parts."
+    };
+  }
+  const stageId = state.currentStageId || "m1_1";
+  if (stageId === "final_goal") {
+    return {
+      title: "Final Project Goal",
+      description: FINAL_GOAL.description,
+      unlocksText: "Completing this unlocks: Victory + Endless Scaling Waves."
+    };
+  }
+  const ms = MILESTONES.find((m) => m.id === stageId) || null;
+  if (!ms) {
+    return { title: "Milestone " + stageId, description: "", unlocksText: "" };
+  }
+  const names = [];
+  for (const u of ms.unlocks || []) {
+    if (u === "final_goal") {
+      names.push("Final Project Goal");
+    } else if (u.indexOf("tier_") === 0) {
+      names.push("Tier " + u.slice(5));
+    } else {
+      const def = catalog && catalog.machinesById ? catalog.machinesById[u] : null;
+      names.push(def ? def.name : prettyId(u));
+    }
+  }
+  return {
+    title: "Milestone " + ms.name,
+    description: ms.description,
+    unlocksText: "Completing this unlocks: " + (names.length ? names.join(", ") : "next milestone") + "."
+  };
+}
+
+function guideSection(parent, title) {
+  const sec = el("div", "guide-section");
+  sec.appendChild(el("h3", "", title));
+  parent.appendChild(sec);
+  return sec;
+}
+
+function guideKv(parent, key, text) {
+  const row = el("div", "guide-kv-row");
+  row.appendChild(el("span", "guide-kv-key", key));
+  row.appendChild(el("span", "", text));
+  parent.appendChild(row);
+}
+
+function guideTable(parent, headers, rows) {
+  const table = el("table", "guide-table");
+  const thead = el("thead", "");
+  const hr = el("tr", "");
+  for (const h of headers) {
+    hr.appendChild(el("th", "", h));
+  }
+  thead.appendChild(hr);
+  table.appendChild(thead);
+  const tbody = el("tbody", "");
+  for (const row of rows) {
+    const tr = el("tr", "");
+    for (const cell of row) {
+      tr.appendChild(el("td", "", cell));
+    }
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody);
+  parent.appendChild(table);
+}
+
+export function buildGuideContent(root, catalog) {
+  clearChildren(root);
+
+  const controls = guideSection(root, "Controls & Keybinds");
+  const list = el("div", "guide-kv-list");
+  guideKv(list, "WASD / Arrows", "Move your robot and reveal fog-of-war");
+  guideKv(list, "Mouse Wheel", "Zoom in/out (14\u201364 px per tile)");
+  guideKv(list, "Click Ore", "Mine an infinite vein (within 3.2 tiles)");
+  guideKv(list, "Click / Drag", "Place machines; drag with a belt selected to lay lines");
+  guideKv(list, "1 \u2013 9", "Select build hotkeys (see build bar)");
+  guideKv(list, "R", "Rotate machine / belt output ports (N, E, S, W)");
+  guideKv(list, "Click Machine", "Open Machine Inspector (recipe, feed, collect, dismantle)");
+  guideKv(list, "C / Minimap", "Center camera on your robot / jump camera via minimap");
+  guideKv(list, "H", "Toggle this Controls & Guide tab");
+  guideKv(list, "Esc", "Clear build tool / selection / close guide");
+  controls.appendChild(list);
+
+  const systems = guideSection(root, "Game Systems & Math");
+  const sysList = el("div", "guide-kv-list");
+  guideKv(sysList, "Maps", "Small 200\u00b2, Medium 500\u00b2, Large 2000\u00b2 tiles");
+  guideKv(sysList, "Mines", "Scarce but infinite \u221e \u2014 they never deplete");
+  guideKv(sysList, "Purity", "Impure 0.5x / Normal 1x / Pure 2x extraction speed");
+  guideKv(sysList, "Workbench", "Stand within 4.5 tiles to unlock full manual crafting");
+  guideKv(sysList, "Multi-tile", "2\u00d72 Smelter/Constructor (1 input), 3\u00d73 Assembler (2 inputs), 4\u00d74 Manufacturer (4 parallel inputs); cyan = rear inputs, amber = front output");
+  guideKv(sysList, "Progression", "3 Tiers \u00d7 3 Milestones \u2192 Final Project Goal \u2192 Endless Scaling Waves");
+  guideKv(sysList, "Save / Co-op", "Auto-save + .json export; 1\u20136 players across networks, join mid-game");
+  systems.appendChild(sysList);
+  guideTable(systems, ["Belt \\ Drill", "Drill Mk1", "Drill Mk2", "Drill Mk3"], [
+    ["Belt Mk1 (2/s)", "2 items/s", "2 items/s", "2 items/s"],
+    ["Belt Mk2 (5/s)", "2 items/s", "5 items/s", "5 items/s"],
+    ["Belt Mk3 (10/s)", "2 items/s", "5 items/s", "10 items/s"]
+  ]);
+  systems.appendChild(el("div", "muted", "Throughput = min(Drill rate x purity, Belt rate). Drill Mk1-3 x Belt Mk1-3 yield 2 / 5 / 10 items/s."));
+
+  const codex = guideSection(root, "Live Machine & Recipe Codex");
+  if (!catalog || !catalog.raw) {
+    codex.appendChild(el("div", "muted", "Codex loads once the game catalog is available."));
+    return;
+  }
+  const machines = Array.isArray(catalog.raw.machines) ? catalog.raw.machines : [];
+  for (const m of machines) {
+    const fw = m.footprintW || 1;
+    const fh = m.footprintH || 1;
+    const speed = m.baseCycleMs ? (1000 / m.baseCycleMs).toFixed(1) + "/s" : "-";
+    const item = el("div", "guide-codex-item");
+    item.appendChild(el("strong", "", m.name + " (" + fw + "\u00d7" + fh + ", " + (m.category || "") + ", Tier " + (m.requiredMachineTier || 1) + ")"));
+    item.appendChild(el("div", "muted", "Inputs: " + (m.inputCount || 1) + " \u00b7 Speed: " + speed + " \u00b7 Cost: " + formatCostMap(m.buildCost, catalog)));
+    codex.appendChild(item);
+    const recs = catalog.recipesByMachineId ? (catalog.recipesByMachineId[m.id] || []) : [];
+    for (const r of recs) {
+      codex.appendChild(el("div", "workbench-recipe-io", "  " + formatCostMap(r.inputs, catalog) + " \u2192 " + formatCostMap(r.outputs, catalog) + " (" + ((r.durationMs || 0) / 1000).toFixed(1) + "s)"));
+    }
+  }
+  const manual = Array.isArray(catalog.raw.manualRecipes) ? catalog.raw.manualRecipes : [];
+  if (manual.length > 0) {
+    const item = el("div", "guide-codex-item");
+    item.appendChild(el("strong", "", "Manual Crafting (Pocket & Workbench)"));
+    codex.appendChild(item);
+    for (const r of manual) {
+      const tag = r.requiresWorkbench ? "[Workbench]" : "[Pocket]";
+      codex.appendChild(el("div", "workbench-recipe-io", tag + " " + (r.name || r.id) + ": " + formatCostMap(r.inputs, catalog) + " \u2192 " + formatCostMap(r.outputs, catalog)));
+    }
   }
 }

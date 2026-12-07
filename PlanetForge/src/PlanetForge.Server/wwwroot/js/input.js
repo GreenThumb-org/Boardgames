@@ -1,9 +1,19 @@
+import { isMachineUnlockedForState } from "./renderer.js";
+
 function isTypingTarget(target) {
   if (!target || !target.tagName) {
     return false;
   }
   const tag = target.tagName.toUpperCase();
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+}
+
+function isBeltTool(toolId) {
+  return toolId === "conveyor" || (typeof toolId === "string" && toolId.indexOf("conveyor_") === 0);
+}
+
+function isMachineUnlocked(state, machineDef) {
+  return isMachineUnlockedForState(state, machineDef);
 }
 
 export class InputController {
@@ -19,11 +29,18 @@ export class InputController {
     this.catalog = null;
     this.buildTool = null;
 
+    this.isDraggingBelt = false;
+    this.lastDraggedTileKey = null;
+    this.suppressNextClick = false;
+
     this._onKeyDown = this._handleKeyDown.bind(this);
     this._onKeyUp = this._handleKeyUp.bind(this);
     this._onBlur = this._handleBlur.bind(this);
     this._onMouseMove = this._handleMouseMove.bind(this);
+    this._onMouseDown = this._handleMouseDown.bind(this);
+    this._onMouseUp = this._handleMouseUp.bind(this);
     this._onMouseLeave = this._handleMouseLeave.bind(this);
+    this._onWheel = this._handleWheel.bind(this);
     this._onClick = this._handleClick.bind(this);
   }
 
@@ -31,8 +48,11 @@ export class InputController {
     window.addEventListener("keydown", this._onKeyDown);
     window.addEventListener("keyup", this._onKeyUp);
     window.addEventListener("blur", this._onBlur);
+    window.addEventListener("mouseup", this._onMouseUp);
     this.canvas.addEventListener("mousemove", this._onMouseMove);
+    this.canvas.addEventListener("mousedown", this._onMouseDown);
     this.canvas.addEventListener("mouseleave", this._onMouseLeave);
+    this.canvas.addEventListener("wheel", this._onWheel, { passive: false });
     this.canvas.addEventListener("click", this._onClick);
 
     if (this.moveIntervalId === null) {
@@ -44,8 +64,11 @@ export class InputController {
     window.removeEventListener("keydown", this._onKeyDown);
     window.removeEventListener("keyup", this._onKeyUp);
     window.removeEventListener("blur", this._onBlur);
+    window.removeEventListener("mouseup", this._onMouseUp);
     this.canvas.removeEventListener("mousemove", this._onMouseMove);
+    this.canvas.removeEventListener("mousedown", this._onMouseDown);
     this.canvas.removeEventListener("mouseleave", this._onMouseLeave);
+    this.canvas.removeEventListener("wheel", this._onWheel);
     this.canvas.removeEventListener("click", this._onClick);
 
     if (this.moveIntervalId !== null) {
@@ -53,12 +76,16 @@ export class InputController {
       this.moveIntervalId = null;
     }
     this.heldKeys.clear();
+    this.isDraggingBelt = false;
+    this.lastDraggedTileKey = null;
   }
 
   setGameActive(isActive) {
     this.active = Boolean(isActive);
     if (!this.active) {
       this.heldKeys.clear();
+      this.isDraggingBelt = false;
+      this.lastDraggedTileKey = null;
     }
   }
 
@@ -70,6 +97,8 @@ export class InputController {
 
   _handleBlur() {
     this.heldKeys.clear();
+    this.isDraggingBelt = false;
+    this.lastDraggedTileKey = null;
   }
 
   _handleKeyDown(e) {
@@ -107,6 +136,25 @@ export class InputController {
       return;
     }
 
+    if (lower === "c" && !e.repeat) {
+      e.preventDefault();
+      if (typeof this.renderer.recenterCamera === "function") {
+        this.renderer.recenterCamera();
+      }
+      if (this.callbacks.onCenterCamera) {
+        this.callbacks.onCenterCamera();
+      }
+      return;
+    }
+
+    if (lower === "h" && !e.repeat) {
+      e.preventDefault();
+      if (this.callbacks.onToggleGuide) {
+        this.callbacks.onToggleGuide();
+      }
+      return;
+    }
+
     if (key === "Escape" && !e.repeat) {
       e.preventDefault();
       if (this.callbacks.onClearSelection) {
@@ -120,8 +168,7 @@ export class InputController {
       const machines = this.catalog.raw.machines;
       if (idx >= 0 && idx < machines.length && this.callbacks.onSelectBuildTool) {
         const chosen = machines[idx];
-        const mTier = this.latestState ? (this.latestState.machineTier || 1) : 1;
-        if (mTier >= chosen.requiredMachineTier) {
+        if (isMachineUnlocked(this.latestState, chosen)) {
           this.callbacks.onSelectBuildTool(this.buildTool === chosen.id ? null : chosen.id);
         }
       }
@@ -170,12 +217,71 @@ export class InputController {
     }
   }
 
+  _handleWheel(e) {
+    if (!this.active) {
+      return;
+    }
+    e.preventDefault();
+    if (typeof this.renderer.zoomBy === "function") {
+      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+      this.renderer.zoomBy(factor, e.clientX, e.clientY);
+    }
+  }
+
+  _handleMouseDown(e) {
+    if (!this.active || !this.latestState || e.button !== 0) {
+      return;
+    }
+    if (typeof this.renderer.handleMinimapClick === "function" && this.renderer.handleMinimapClick(e.clientX, e.clientY, this.latestState)) {
+      this.suppressNextClick = true;
+      return;
+    }
+
+    if (this.buildTool && isBeltTool(this.buildTool)) {
+      const tile = this.renderer.screenToTile(e.clientX, e.clientY);
+      const mapW = this.latestState.mapWidth || 200;
+      const mapH = this.latestState.mapHeight || 200;
+      if (tile.x >= 0 && tile.x < mapW && tile.y >= 0 && tile.y < mapH) {
+        this.isDraggingBelt = true;
+        this.lastDraggedTileKey = tile.x + "," + tile.y;
+        this.suppressNextClick = true;
+        if (this.callbacks.onPlaceMachine) {
+          this.callbacks.onPlaceMachine(this.buildTool, tile.x, tile.y);
+        }
+      }
+    }
+  }
+
+  _handleMouseUp() {
+    this.isDraggingBelt = false;
+    this.lastDraggedTileKey = null;
+  }
+
   _handleMouseMove(e) {
     if (!this.active) {
       return;
     }
     const tile = this.renderer.screenToTile(e.clientX, e.clientY);
     this.renderer.setHoverTile(tile.x, tile.y);
+
+    if (this.isDraggingBelt) {
+      if ((e.buttons & 1) === 0 || !this.buildTool || !isBeltTool(this.buildTool) || !this.latestState) {
+        this.isDraggingBelt = false;
+        this.lastDraggedTileKey = null;
+        return;
+      }
+      const mapW = this.latestState.mapWidth || 200;
+      const mapH = this.latestState.mapHeight || 200;
+      if (tile.x >= 0 && tile.x < mapW && tile.y >= 0 && tile.y < mapH) {
+        const key = tile.x + "," + tile.y;
+        if (key !== this.lastDraggedTileKey) {
+          this.lastDraggedTileKey = key;
+          if (this.callbacks.onPlaceMachine) {
+            this.callbacks.onPlaceMachine(this.buildTool, tile.x, tile.y);
+          }
+        }
+      }
+    }
   }
 
   _handleMouseLeave() {
@@ -183,14 +289,22 @@ export class InputController {
   }
 
   _handleClick(e) {
+    if (this.suppressNextClick) {
+      this.suppressNextClick = false;
+      return;
+    }
     if (!this.active || !this.latestState) {
       return;
     }
+    if (typeof this.renderer.isPointInMinimap === "function" && this.renderer.isPointInMinimap(e.clientX, e.clientY)) {
+      return;
+    }
+
     const tile = this.renderer.screenToTile(e.clientX, e.clientY);
     const tx = tile.x;
     const ty = tile.y;
-    const mapW = this.latestState.mapWidth || 48;
-    const mapH = this.latestState.mapHeight || 48;
+    const mapW = this.latestState.mapWidth || 200;
+    const mapH = this.latestState.mapHeight || 200;
     if (tx < 0 || tx >= mapW || ty < 0 || ty >= mapH) {
       return;
     }
@@ -203,10 +317,14 @@ export class InputController {
     }
 
     const machines = Array.isArray(this.latestState.machines) ? this.latestState.machines : [];
-    const machine = machines.find((m) => m.x === tx && m.y === ty);
+    const machine = machines.find((m) => {
+      const mw = m.w || 1;
+      const mh = m.h || 1;
+      return tx >= m.x && tx < m.x + mw && ty >= m.y && ty < m.y + mh;
+    });
     if (machine) {
       if (this.callbacks.onSelectMachine) {
-        this.callbacks.onSelectMachine({ x: tx, y: ty });
+        this.callbacks.onSelectMachine({ x: machine.x, y: machine.y });
       }
       return;
     }

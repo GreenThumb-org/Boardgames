@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using PlanetForge.Core.Simulation;
+using PlanetForge.Core.World;
 
 namespace PlanetForge.Core.Multiplayer;
 
@@ -14,6 +15,7 @@ public static class ProtocolErrors
     public const string DrillTierTooLow = "DRILL_TIER_TOO_LOW";
     public const string MachineTierTooLow = "MACHINE_TIER_TOO_LOW";
     public const string CooldownActive = "COOLDOWN_ACTIVE";
+    public const string WorkbenchOutOfRange = "WORKBENCH_OUT_OF_RANGE";
 }
 
 public static class ProtocolJson
@@ -45,12 +47,15 @@ public sealed record MineDto(
     int X,
     int Y,
     string OreId,
-    int RemainingOre,
-    int MaxOre);
+    MinePurity Purity,
+    double PurityMul,
+    bool Infinite);
 
 public sealed record MachineDto(
     int X,
     int Y,
+    int W,
+    int H,
     string MachineId,
     int Dir,
     string? RecipeId,
@@ -88,6 +93,9 @@ public sealed record LobbyStateMessage(
     int HostSeat,
     int MaxPlayers,
     int Seed,
+    string MapSizeId,
+    int MapWidth,
+    int MapHeight,
     IReadOnlyList<LobbyPlayerDto> Players)
 {
     public string Type { get; } = "lobby_state";
@@ -98,18 +106,23 @@ public sealed record GameStateMessage(
     string Phase,
     long Rev,
     long Tick,
+    int Seed,
+    string MapSizeId,
     int MapWidth,
     int MapHeight,
     int HubX,
     int HubY,
-    string? BiomesB64,
-    string ExploredB64,
+    long ExploredRev,
+    string? ExploredRleB64,
     IReadOnlyList<MineDto> Mines,
     IReadOnlyList<MachineDto> Machines,
     IReadOnlyList<PlayerStateDto> Players,
     IReadOnlyDictionary<string, int> SharedInventory,
-    int DrillTier,
-    int MachineTier,
+    int CurrentTier,
+    int CurrentStageIndex,
+    string CurrentStageId,
+    int EndlessWave,
+    IReadOnlyList<string> UnlockedIds,
     IReadOnlyDictionary<string, int> GoalProgress,
     IReadOnlyDictionary<string, int> GoalRequired,
     bool GoalCompleted)
@@ -159,28 +172,35 @@ public static class ProtocolSnapshot
             players[i] = new LobbyPlayerDto(p.Seat, p.PlayerId, p.Name, p.Connected);
         }
 
-        return new LobbyStateMessage(roomCode, phase, hostSeat, maxPlayers, seed, players);
+        return new LobbyStateMessage(
+            roomCode,
+            phase,
+            hostSeat,
+            maxPlayers,
+            seed,
+            state.World.MapSizeId,
+            state.World.Width,
+            state.World.Height,
+            players);
     }
 
     public static GameStateMessage BuildGameState(
         string roomCode,
         string phase,
         GameState state,
-        bool includeBiomes,
-        string? cachedExploredB64 = null,
-        string? cachedBiomesB64 = null)
+        bool includeExplored = true,
+        string? cachedExploredRleB64 = null)
     {
         var world = state.World;
-        string? biomesB64 = includeBiomes
-            ? (cachedBiomesB64 ?? Convert.ToBase64String(world.Biomes))
+        string? exploredRleB64 = includeExplored
+            ? (cachedExploredRleB64 ?? world.EncodeExploredRleB64())
             : null;
-        string exploredB64 = cachedExploredB64 ?? Convert.ToBase64String(world.GetExploredBytes());
 
         var mines = new MineDto[world.Mines.Count];
         for (int i = 0; i < world.Mines.Count; i++)
         {
             var m = world.Mines[i];
-            mines[i] = new MineDto(m.Id, m.X, m.Y, m.OreId, m.RemainingOre, m.MaxOre);
+            mines[i] = new MineDto(m.Id, m.X, m.Y, m.OreId, m.Purity, m.PurityMul, m.Infinite);
         }
 
         var orderedMachines = state.Machines.Values
@@ -194,6 +214,8 @@ public static class ProtocolSnapshot
             machines[i] = new MachineDto(
                 m.X,
                 m.Y,
+                m.W,
+                m.H,
                 m.MachineId,
                 m.Dir,
                 m.RecipeId,
@@ -217,20 +239,25 @@ public static class ProtocolSnapshot
             phase,
             state.Revision,
             state.TickCount,
+            world.Seed,
+            world.MapSizeId,
             world.Width,
             world.Height,
             world.HubX,
             world.HubY,
-            biomesB64,
-            exploredB64,
+            world.ExploredRev,
+            exploredRleB64,
             mines,
             machines,
             players,
             new Dictionary<string, int>(state.SharedInventory, StringComparer.Ordinal),
-            state.DrillTier,
-            state.MachineTier,
+            state.CurrentTier,
+            state.CurrentStageIndex,
+            state.CurrentStageId,
+            state.EndlessWave,
+            state.UnlockedIds.OrderBy(id => id, StringComparer.Ordinal).ToArray(),
             new Dictionary<string, int>(state.GoalProgress, StringComparer.Ordinal),
-            new Dictionary<string, int>(state.Registry.Goal.Required, StringComparer.Ordinal),
+            new Dictionary<string, int>(state.CurrentStageRequired, StringComparer.Ordinal),
             state.GoalCompleted);
     }
 

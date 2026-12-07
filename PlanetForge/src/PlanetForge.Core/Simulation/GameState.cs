@@ -39,6 +39,8 @@ public sealed class MachineInstance
 {
     public int X { get; }
     public int Y { get; }
+    public int W { get; }
+    public int H { get; }
     public string MachineId { get; }
     public int Dir { get; set; }
     public string? RecipeId { get; set; }
@@ -56,13 +58,17 @@ public sealed class MachineInstance
         string machineId,
         int dir,
         string? recipeId = null,
-        string? stalledReason = null)
+        string? stalledReason = null,
+        int w = 1,
+        int h = 1)
     {
         if (string.IsNullOrWhiteSpace(machineId))
             throw new ArgumentException("MachineId cannot be empty.", nameof(machineId));
 
         X = x;
         Y = y;
+        W = Math.Max(1, w);
+        H = Math.Max(1, h);
         MachineId = machineId;
         Dir = ((dir % 4) + 4) % 4;
         RecipeId = recipeId;
@@ -149,13 +155,19 @@ public sealed class GameState
     public GameRegistry Registry { get; }
     public long TickCount { get; set; }
     public long Revision { get; set; }
-    public int DrillTier { get; set; }
-    public int MachineTier { get; set; }
+    public int CurrentTier { get; set; }
+    public int CurrentStageIndex { get; set; }
+    public int EndlessWave { get; set; }
     public bool GoalCompleted { get; set; }
+    public HashSet<string> UnlockedIds { get; }
     public Dictionary<string, int> SharedInventory { get; }
     public Dictionary<string, int> GoalProgress { get; }
     public Dictionary<(int X, int Y), MachineInstance> Machines { get; }
+    public Dictionary<(int X, int Y), (int AnchorX, int AnchorY)> OccupiedMap { get; }
     public Dictionary<string, PlayerEntity> Players { get; }
+
+    public string CurrentStageId => Registry.GetStageId(CurrentStageIndex);
+    public IReadOnlyDictionary<string, int> CurrentStageRequired => Registry.GetStageRequired(CurrentStageIndex);
 
     public GameState(WorldMap world, GameRegistry? registry = null)
     {
@@ -165,9 +177,11 @@ public sealed class GameState
         Registry = registry ?? GameRegistry.Default;
         TickCount = 0;
         Revision = 0;
-        DrillTier = Registry.DrillTiers[0].Tier;
-        MachineTier = Registry.MachineTiers[0].Tier;
+        CurrentTier = 1;
+        CurrentStageIndex = 0;
+        EndlessWave = 0;
         GoalCompleted = false;
+        UnlockedIds = new HashSet<string>(StringComparer.Ordinal);
 
         SharedInventory = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var (itemId, amount) in Registry.StarterInventory)
@@ -177,12 +191,10 @@ public sealed class GameState
         }
 
         GoalProgress = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var itemId in Registry.Goal.Required.Keys)
-        {
-            GoalProgress[itemId] = 0;
-        }
+        ResetGoalProgressForCurrentStage();
 
         Machines = new Dictionary<(int X, int Y), MachineInstance>();
+        OccupiedMap = new Dictionary<(int X, int Y), (int AnchorX, int AnchorY)>();
         Players = new Dictionary<string, PlayerEntity>(StringComparer.Ordinal);
     }
 
@@ -190,11 +202,82 @@ public sealed class GameState
         int seed,
         GameRegistry? registry = null,
         int width = WorldGenerator.DefaultWidth,
-        int height = WorldGenerator.DefaultHeight)
+        int height = WorldGenerator.DefaultHeight,
+        string? mapSizeId = null)
     {
         var reg = registry ?? GameRegistry.Default;
-        var world = WorldGenerator.Generate(seed, reg, width, height);
+        var world = WorldGenerator.Generate(seed, reg, width, height, mapSizeId);
         return new GameState(world, reg);
+    }
+
+    public static GameState Create(int seed, string mapSizeId, GameRegistry? registry = null)
+    {
+        var reg = registry ?? GameRegistry.Default;
+        var world = WorldGenerator.Generate(seed, mapSizeId, reg);
+        return new GameState(world, reg);
+    }
+
+    public void ResetGoalProgressForCurrentStage()
+    {
+        GoalProgress.Clear();
+        foreach (string itemId in CurrentStageRequired.Keys)
+        {
+            GoalProgress[itemId] = 0;
+        }
+    }
+
+    public bool IsMachineUnlocked(MachineDef def)
+    {
+        if (def.Tier > CurrentTier) return false;
+        if (string.IsNullOrEmpty(def.RequiredMilestoneId)) return true;
+        return UnlockedIds.Contains(def.RequiredMilestoneId) || UnlockedIds.Contains(def.Id);
+    }
+
+    public bool IsRecipeUnlocked(RecipeDef def)
+    {
+        if (def.Tier > CurrentTier) return false;
+        if (string.IsNullOrEmpty(def.RequiredMilestoneId)) return true;
+        return UnlockedIds.Contains(def.RequiredMilestoneId) || UnlockedIds.Contains(def.Id);
+    }
+
+    public bool IsManualRecipeUnlocked(ManualRecipeDef def)
+    {
+        if (def.Tier > CurrentTier) return false;
+        if (string.IsNullOrEmpty(def.RequiredMilestoneId)) return true;
+        return UnlockedIds.Contains(def.RequiredMilestoneId) || UnlockedIds.Contains(def.Id);
+    }
+
+    public void RegisterMachine(MachineInstance machine)
+    {
+        Machines[(machine.X, machine.Y)] = machine;
+        for (int dy = 0; dy < machine.H; dy++)
+        {
+            for (int dx = 0; dx < machine.W; dx++)
+            {
+                OccupiedMap[(machine.X + dx, machine.Y + dy)] = (machine.X, machine.Y);
+            }
+        }
+    }
+
+    public void UnregisterMachine(MachineInstance machine)
+    {
+        Machines.Remove((machine.X, machine.Y));
+        for (int dy = 0; dy < machine.H; dy++)
+        {
+            for (int dx = 0; dx < machine.W; dx++)
+            {
+                OccupiedMap.Remove((machine.X + dx, machine.Y + dy));
+            }
+        }
+    }
+
+    public bool TryGetMachineAtTile(int x, int y, out MachineInstance? machine)
+    {
+        if (OccupiedMap.TryGetValue((x, y), out var anchor))
+        {
+            return Machines.TryGetValue(anchor, out machine);
+        }
+        return Machines.TryGetValue((x, y), out machine);
     }
 
     public PlayerEntity AddOrReconnectPlayer(string playerId, string name, int seat, bool connected = true)
@@ -208,7 +291,7 @@ public sealed class GameState
             if (!string.IsNullOrWhiteSpace(name))
                 existing.Name = name;
             existing.Connected = connected;
-            World.RevealAround((int)Math.Floor(existing.X), (int)Math.Floor(existing.Y), 5);
+            World.RevealAround((int)Math.Floor(existing.X), (int)Math.Floor(existing.Y), SimulationEngine.VisionRadius);
             Revision++;
             return existing;
         }
@@ -217,7 +300,7 @@ public sealed class GameState
         double spawnY = World.HubY + 0.5;
         var player = new PlayerEntity(seat, playerId, name, spawnX, spawnY, connected);
         Players[playerId] = player;
-        World.RevealAround((int)Math.Floor(spawnX), (int)Math.Floor(spawnY), 5);
+        World.RevealAround((int)Math.Floor(spawnX), (int)Math.Floor(spawnY), SimulationEngine.VisionRadius);
         Revision++;
         return player;
     }
@@ -262,25 +345,25 @@ public sealed class GameState
         return true;
     }
 
-    public bool HasItems(IReadOnlyDictionary<string, int> required)
+    public bool HasItems(IReadOnlyDictionary<string, int> required, int multiplier = 1)
     {
         foreach (var (itemId, amount) in required)
         {
-            if (amount > 0 && GetInventoryCount(itemId) < amount)
+            if (amount > 0 && GetInventoryCount(itemId) < amount * multiplier)
                 return false;
         }
         return true;
     }
 
-    public bool TryConsumeItems(IReadOnlyDictionary<string, int> cost)
+    public bool TryConsumeItems(IReadOnlyDictionary<string, int> required, int multiplier = 1)
     {
-        if (!HasItems(cost))
+        if (!HasItems(required, multiplier))
             return false;
 
-        foreach (var (itemId, amount) in cost)
+        foreach (var (itemId, amount) in required)
         {
             if (amount > 0)
-                ConsumeInventory(itemId, amount);
+                ConsumeInventory(itemId, amount * multiplier);
         }
         return true;
     }

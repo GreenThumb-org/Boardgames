@@ -10,12 +10,15 @@ public sealed record SavedMineDto(
     int X,
     int Y,
     string OreId,
-    int RemainingOre,
-    int MaxOre);
+    MinePurity Purity,
+    double PurityMul,
+    bool Infinite);
 
 public sealed record SavedMachineDto(
     int X,
     int Y,
+    int W,
+    int H,
     string MachineId,
     int Dir,
     string? RecipeId,
@@ -42,19 +45,22 @@ public sealed record SaveSnapshot(
     string SavedAt,
     string RoomCode,
     int Seed,
+    string MapSizeId,
     int MapWidth,
     int MapHeight,
     int HubX,
     int HubY,
     long Tick,
     long Rev,
-    int DrillTier,
-    int MachineTier,
+    long ExploredRev,
+    int CurrentTier,
+    int CurrentStageIndex,
+    int EndlessWave,
     bool GoalCompleted,
+    IReadOnlyList<string> UnlockedIds,
     double ExploredPct,
     double GoalPct,
-    string BiomesB64,
-    string ExploredB64,
+    string ExploredRleB64,
     IReadOnlyList<SavedMineDto> Mines,
     IReadOnlyList<SavedMachineDto> Machines,
     IReadOnlyDictionary<string, int> SharedInventory,
@@ -64,7 +70,7 @@ public sealed record SaveSnapshot(
 public static class SaveSerializer
 {
     public const string SaveFormat = "planetforge-save";
-    public const int SaveVersion = 1;
+    public const int SaveVersion = 2;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -84,14 +90,13 @@ public static class SaveSerializer
         ArgumentNullException.ThrowIfNull(state);
 
         var world = state.World;
-        string biomesB64 = Convert.ToBase64String(world.Biomes);
-        string exploredB64 = Convert.ToBase64String(world.GetExploredBytes());
+        string exploredRleB64 = world.EncodeExploredRleB64();
 
         var mines = new SavedMineDto[world.Mines.Count];
         for (int i = 0; i < world.Mines.Count; i++)
         {
             var m = world.Mines[i];
-            mines[i] = new SavedMineDto(m.Id, m.X, m.Y, m.OreId, m.RemainingOre, m.MaxOre);
+            mines[i] = new SavedMineDto(m.Id, m.X, m.Y, m.OreId, m.Purity, m.PurityMul, m.Infinite);
         }
 
         var orderedMachines = state.Machines.Values
@@ -105,6 +110,8 @@ public static class SaveSerializer
             machines[i] = new SavedMachineDto(
                 m.X,
                 m.Y,
+                m.W,
+                m.H,
                 m.MachineId,
                 m.Dir,
                 m.RecipeId,
@@ -125,7 +132,7 @@ public static class SaveSerializer
         }
 
         var goalProgress = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var itemId in state.Registry.Goal.Required.Keys)
+        foreach (string itemId in state.CurrentStageRequired.Keys)
         {
             goalProgress[itemId] = state.GoalProgress.GetValueOrDefault(itemId);
         }
@@ -157,19 +164,22 @@ public static class SaveSerializer
             DateTimeOffset.UtcNow.ToString("O"),
             cleanRoom,
             world.Seed,
+            world.MapSizeId,
             world.Width,
             world.Height,
             world.HubX,
             world.HubY,
             state.TickCount,
             state.Revision,
-            state.DrillTier,
-            state.MachineTier,
+            world.ExploredRev,
+            state.CurrentTier,
+            state.CurrentStageIndex,
+            state.EndlessWave,
             state.GoalCompleted,
+            state.UnlockedIds.OrderBy(id => id, StringComparer.Ordinal).ToArray(),
             exploredPct,
             goalPct,
-            biomesB64,
-            exploredB64,
+            exploredRleB64,
             mines,
             machines,
             sharedInventory,
@@ -186,33 +196,23 @@ public static class SaveSerializer
             throw new InvalidOperationException($"Invalid save format '{snapshot.Format}'.");
         if (snapshot.Version != SaveVersion)
             throw new InvalidOperationException($"Unsupported save version '{snapshot.Version}'.");
-        if (snapshot.MapWidth < 8 || snapshot.MapHeight < 8)
+        if (snapshot.MapWidth < 24 || snapshot.MapHeight < 24)
             throw new InvalidOperationException("Invalid map dimensions in save snapshot.");
         if (snapshot.HubX < 0 || snapshot.HubX >= snapshot.MapWidth || snapshot.HubY < 0 || snapshot.HubY >= snapshot.MapHeight)
             throw new InvalidOperationException("Hub coordinates out of bounds in save snapshot.");
-        if (!reg.TryGetDrillTier(snapshot.DrillTier, out _))
-            throw new InvalidOperationException($"Invalid drill tier {snapshot.DrillTier}.");
-        if (!reg.TryGetMachineTier(snapshot.MachineTier, out _))
-            throw new InvalidOperationException($"Invalid machine tier {snapshot.MachineTier}.");
+        if (snapshot.CurrentTier < 1 || snapshot.CurrentTier > GameRegistry.MaxTier)
+            throw new InvalidOperationException($"Invalid tier {snapshot.CurrentTier}.");
 
-        byte[] biomes = Convert.FromBase64String(snapshot.BiomesB64);
-        byte[] exploredBytes = Convert.FromBase64String(snapshot.ExploredB64);
-        int expectedLen = snapshot.MapWidth * snapshot.MapHeight;
-        if (biomes.Length != expectedLen || exploredBytes.Length != expectedLen)
-            throw new InvalidOperationException("Map array lengths do not match map dimensions.");
-
-        bool[] explored = new bool[expectedLen];
-        for (int i = 0; i < expectedLen; i++)
-        {
-            explored[i] = exploredBytes[i] != 0;
-        }
+        var biomeParams = WorldGenerator.CreateBiomeParams(snapshot.Seed, reg.Biomes.Count);
+        int totalTiles = snapshot.MapWidth * snapshot.MapHeight;
+        byte[] exploredBitset = WorldMap.DecodeExploredRleB64(snapshot.ExploredRleB64, totalTiles);
 
         var mines = new List<OreMine>(snapshot.Mines.Count);
         foreach (var m in snapshot.Mines)
         {
             if (!reg.TryGetOre(m.OreId, out _))
                 throw new InvalidOperationException($"Unknown ore '{m.OreId}' in save snapshot.");
-            mines.Add(new OreMine(m.Id, m.X, m.Y, m.OreId, m.MaxOre, m.RemainingOre));
+            mines.Add(new OreMine(m.Id, m.X, m.Y, m.OreId, m.Purity, m.Infinite));
         }
 
         var world = new WorldMap(
@@ -221,73 +221,98 @@ public static class SaveSerializer
             snapshot.HubX,
             snapshot.HubY,
             snapshot.Seed,
-            biomes,
-            explored,
-            mines);
+            snapshot.MapSizeId,
+            biomeParams,
+            exploredBitset,
+            mines,
+            snapshot.ExploredRev);
 
         var state = new GameState(world, reg)
         {
             TickCount = Math.Max(0, snapshot.Tick),
             Revision = Math.Max(0, snapshot.Rev),
-            DrillTier = snapshot.DrillTier,
-            MachineTier = snapshot.MachineTier,
+            CurrentTier = snapshot.CurrentTier,
+            CurrentStageIndex = Math.Max(0, snapshot.CurrentStageIndex),
+            EndlessWave = Math.Max(0, snapshot.EndlessWave),
             GoalCompleted = snapshot.GoalCompleted
         };
 
+        if (snapshot.UnlockedIds is not null)
+        {
+            foreach (string id in snapshot.UnlockedIds)
+            {
+                if (!string.IsNullOrWhiteSpace(id))
+                    state.UnlockedIds.Add(id);
+            }
+        }
+
         state.SharedInventory.Clear();
-        foreach (var (itemId, amount) in snapshot.SharedInventory)
+        if (snapshot.SharedInventory is not null)
         {
-            if (amount > 0)
-                state.SharedInventory[itemId] = amount;
+            foreach (var (itemId, amount) in snapshot.SharedInventory)
+            {
+                if (amount > 0)
+                    state.SharedInventory[itemId] = amount;
+            }
         }
 
-        foreach (var itemId in reg.Goal.Required.Keys)
+        state.ResetGoalProgressForCurrentStage();
+        if (snapshot.GoalProgress is not null)
         {
-            state.GoalProgress[itemId] = snapshot.GoalProgress.TryGetValue(itemId, out int val) && val > 0 ? val : 0;
+            foreach (string itemId in state.CurrentStageRequired.Keys)
+            {
+                if (snapshot.GoalProgress.TryGetValue(itemId, out int val) && val > 0)
+                    state.GoalProgress[itemId] = val;
+            }
         }
 
-        foreach (var m in snapshot.Machines)
+        if (snapshot.Machines is not null)
         {
-            if (!reg.TryGetMachine(m.MachineId, out _))
-                throw new InvalidOperationException($"Unknown machine '{m.MachineId}' in save snapshot.");
-            if (!string.IsNullOrWhiteSpace(m.RecipeId) && !reg.TryGetRecipe(m.RecipeId, out _))
-                throw new InvalidOperationException($"Unknown recipe '{m.RecipeId}' in save snapshot.");
-
-            var instance = new MachineInstance(m.X, m.Y, m.MachineId, m.Dir, m.RecipeId, m.StalledReason)
+            foreach (var m in snapshot.Machines)
             {
-                ProgressMs = m.ProgressMs,
-                ActiveCraftRemainingMs = m.ActiveCraftRemainingMs,
-                ActiveCraftRecipeId = m.ActiveCraftRecipeId
-            };
+                if (!reg.TryGetMachine(m.MachineId, out var mDef))
+                    throw new InvalidOperationException($"Unknown machine '{m.MachineId}' in save snapshot.");
+                if (!string.IsNullOrWhiteSpace(m.RecipeId) && !reg.TryGetRecipe(m.RecipeId, out _))
+                    throw new InvalidOperationException($"Unknown recipe '{m.RecipeId}' in save snapshot.");
 
-            if (m.InputBuffer is not null)
-            {
-                foreach (var (k, v) in m.InputBuffer)
+                int w = m.W > 0 ? m.W : mDef.FootprintW;
+                int h = m.H > 0 ? m.H : mDef.FootprintH;
+                var instance = new MachineInstance(m.X, m.Y, m.MachineId, m.Dir, m.RecipeId, m.StalledReason, w, h)
                 {
-                    if (v > 0)
-                        instance.InputBuffer[k] = v;
-                }
-            }
+                    ProgressMs = m.ProgressMs,
+                    ActiveCraftRemainingMs = m.ActiveCraftRemainingMs,
+                    ActiveCraftRecipeId = m.ActiveCraftRecipeId
+                };
 
-            if (m.OutputBuffer is not null)
-            {
-                foreach (var (k, v) in m.OutputBuffer)
+                if (m.InputBuffer is not null)
                 {
-                    if (v > 0)
-                        instance.OutputBuffer[k] = v;
+                    foreach (var (k, v) in m.InputBuffer)
+                    {
+                        if (v > 0)
+                            instance.InputBuffer[k] = v;
+                    }
                 }
-            }
 
-            if (m.ActiveCraftConsumedInputs is not null)
-            {
-                foreach (var (k, v) in m.ActiveCraftConsumedInputs)
+                if (m.OutputBuffer is not null)
                 {
-                    if (v > 0)
-                        instance.ActiveCraftConsumedInputs[k] = v;
+                    foreach (var (k, v) in m.OutputBuffer)
+                    {
+                        if (v > 0)
+                            instance.OutputBuffer[k] = v;
+                    }
                 }
-            }
 
-            state.Machines[(m.X, m.Y)] = instance;
+                if (m.ActiveCraftConsumedInputs is not null)
+                {
+                    foreach (var (k, v) in m.ActiveCraftConsumedInputs)
+                    {
+                        if (v > 0)
+                            instance.ActiveCraftConsumedInputs[k] = v;
+                    }
+                }
+
+                state.RegisterMachine(instance);
+            }
         }
 
         return state;
@@ -310,12 +335,9 @@ public static class SaveSerializer
 
     private static double ComputeGoalPercent(GameState state)
     {
-        if (state.GoalCompleted)
-            return 100.0;
-
         int totalReq = 0;
         int totalHave = 0;
-        foreach (var (itemId, req) in state.Registry.Goal.Required)
+        foreach (var (itemId, req) in state.CurrentStageRequired)
         {
             if (req > 0)
             {

@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Threading.Channels;
 using PlanetForge.Core.Content;
 using PlanetForge.Core.Simulation;
+using PlanetForge.Core.World;
 
 namespace PlanetForge.Core.Multiplayer;
 
@@ -17,7 +18,7 @@ public sealed class ClientConnection : IAsyncDisposable
     private int _disposed;
 
     public WebSocket Socket { get; }
-    public bool HasSentBiomes { get; set; }
+    public long LastSentExploredRev { get; set; } = -1;
     public bool IsBroken { get; private set; }
 
     public ClientConnection(WebSocket socket)
@@ -230,7 +231,6 @@ public sealed class LobbySession : IAsyncDisposable
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly Dictionary<string, ClientConnection> _connections = new(StringComparer.Ordinal);
     private readonly Func<string, Task>? _onRoomEmpty;
-    private readonly string _cachedBiomesB64;
 
     private CancellationTokenSource? _tickCts;
     private Task? _tickTask;
@@ -240,6 +240,7 @@ public sealed class LobbySession : IAsyncDisposable
 
     public string RoomCode { get; }
     public int Seed { get; }
+    public string MapSizeId { get; }
     public string Phase { get; private set; } = "lobby";
     public int HostSeat { get; private set; }
     public GameState State { get; }
@@ -249,6 +250,7 @@ public sealed class LobbySession : IAsyncDisposable
     public LobbySession(
         string roomCode,
         int seed,
+        string mapSizeId = WorldGenerator.DefaultMapSizeId,
         GameRegistry? registry = null,
         Func<string, Task>? onRoomEmpty = null)
     {
@@ -258,9 +260,9 @@ public sealed class LobbySession : IAsyncDisposable
         RoomCode = roomCode.Trim().ToUpperInvariant();
         Seed = seed;
         Registry = registry ?? GameRegistry.Default;
-        State = GameState.Create(seed, Registry);
+        MapSizeId = Registry.TryGetMapSize(mapSizeId, out var preset) ? preset.Id : WorldGenerator.DefaultMapSizeId;
+        State = GameState.Create(seed, MapSizeId, Registry);
         _onRoomEmpty = onRoomEmpty;
-        _cachedBiomesB64 = Convert.ToBase64String(State.World.Biomes);
     }
 
     public static string SanitizePlayerName(string? rawName, int seat)
@@ -302,7 +304,7 @@ public sealed class LobbySession : IAsyncDisposable
                 State.AddOrReconnectPlayer(playerId, nameToUse, existing.Seat, connected: true);
                 _connections[playerId] = conn;
                 _playerCount = State.Players.Count;
-                conn.HasSentBiomes = false;
+                conn.LastSentExploredRev = -1;
 
                 conn.Enqueue(ProtocolJson.SerializeToUtf8Bytes(new WelcomeMessage(playerId, existing.Seat, RoomCode)));
                 BroadcastLobbyStateLocked();
@@ -335,7 +337,7 @@ public sealed class LobbySession : IAsyncDisposable
                 State.AddOrReconnectPlayer(playerId, sanitizedName, seat, connected: true);
                 _connections[playerId] = conn;
                 _playerCount = State.Players.Count;
-                conn.HasSentBiomes = false;
+                conn.LastSentExploredRev = -1;
 
                 if (State.Players.Count == 1)
                     HostSeat = seat;
@@ -390,7 +392,7 @@ public sealed class LobbySession : IAsyncDisposable
 
             if (Phase == "playing")
             {
-                if (!conn.HasSentBiomes)
+                if (conn.LastSentExploredRev != State.World.ExploredRev)
                     BroadcastGameStateLocked();
                 return;
             }
@@ -571,35 +573,35 @@ public sealed class LobbySession : IAsyncDisposable
         if (_connections.Count == 0)
             return;
 
-        string exploredB64 = Convert.ToBase64String(State.World.GetExploredBytes());
-        byte[]? fullBytes = null;
-        byte[]? deltaBytes = null;
+        long currentExploredRev = State.World.ExploredRev;
+        string? exploredRleB64 = null;
+        byte[]? withExploredBytes = null;
+        byte[]? withoutExploredBytes = null;
 
         foreach (var c in _connections.Values)
         {
-            if (!c.HasSentBiomes)
+            if (c.LastSentExploredRev != currentExploredRev)
             {
-                fullBytes ??= ProtocolJson.SerializeToUtf8Bytes(
+                exploredRleB64 ??= State.World.EncodeExploredRleB64();
+                withExploredBytes ??= ProtocolJson.SerializeToUtf8Bytes(
                     ProtocolSnapshot.BuildGameState(
                         RoomCode,
                         Phase,
                         State,
-                        includeBiomes: true,
-                        cachedExploredB64: exploredB64,
-                        cachedBiomesB64: _cachedBiomesB64));
-                c.Enqueue(fullBytes);
-                c.HasSentBiomes = true;
+                        includeExplored: true,
+                        cachedExploredRleB64: exploredRleB64));
+                c.Enqueue(withExploredBytes);
+                c.LastSentExploredRev = currentExploredRev;
             }
             else
             {
-                deltaBytes ??= ProtocolJson.SerializeToUtf8Bytes(
+                withoutExploredBytes ??= ProtocolJson.SerializeToUtf8Bytes(
                     ProtocolSnapshot.BuildGameState(
                         RoomCode,
                         Phase,
                         State,
-                        includeBiomes: false,
-                        cachedExploredB64: exploredB64));
-                c.Enqueue(deltaBytes);
+                        includeExplored: false));
+                c.Enqueue(withoutExploredBytes);
             }
         }
     }
@@ -665,6 +667,17 @@ public sealed class LobbySession : IAsyncDisposable
                 return SimulationEngine.Mine(State, playerId, x, y, nowMs);
             }
 
+            case "craft_manual":
+            {
+                if (!TryGetString(el, "recipeId", out string? recipeId) || string.IsNullOrWhiteSpace(recipeId))
+                    return ActionOutcome.Fail(kind, ProtocolErrors.InvalidAction, "Missing or invalid 'recipeId' for craft_manual.");
+
+                if (!TryGetOptionalInt32(el, "amount", out int? amount))
+                    return ActionOutcome.Fail(kind, ProtocolErrors.InvalidAction, "Invalid 'amount' for craft_manual.");
+
+                return SimulationEngine.CraftManual(State, playerId, recipeId, amount ?? 1);
+            }
+
             case "place_machine":
             {
                 if (!TryGetString(el, "machineId", out string? machineId) ||
@@ -727,12 +740,6 @@ public sealed class LobbySession : IAsyncDisposable
 
                 return SimulationEngine.CollectMachine(State, playerId, x, y, itemId, amount);
             }
-
-            case "upgrade_drill":
-                return SimulationEngine.UpgradeDrill(State, playerId);
-
-            case "upgrade_machine_tier":
-                return SimulationEngine.UpgradeMachineTier(State, playerId);
 
             case "deliver_goal":
             {
