@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>VoxelBlade – 3D Voxel-Schwertkampf (2–6 Spieler)</title>
+  <link rel="stylesheet" href="style.css?v=20261207" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+  <script src="https://unpkg.com/mqtt@5/dist/mqtt.min.js"></script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- In-Game HUD -->
+  <div id="hud" class="hidden">
+    <div id="hud-top">
+      <div class="hud-left">
+        <button id="btn-menu" class="hud-pill" type="button">Lobby</button>
+        <button id="btn-mute" class="hud-pill" type="button" title="Ton an/aus">🔊</button>
+        <span id="hud-phase-badge" class="hud-pill phase-badge">AUFWÄRMEN</span>
+      </div>
+
+      <div class="hud-center">
+        <div id="scoreboard-bar" class="scoreboard-bar">
+          <span class="sb-info">Warte auf Spieler...</span>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <button id="btn-copy-code" class="hud-pill room-badge" type="button" title="Raumcode kopieren">Code: -----</button>
+        <span id="hud-player-count" class="hud-pill">1/6</span>
+        <div id="kill-feed" class="kill-feed"></div>
+      </div>
+    </div>
+
+    <div id="crosshair" class="crosshair" aria-hidden="true">
+      <div class="ch-dot"></div>
+      <div id="ch-ring" class="ch-ring"></div>
+    </div>
+
+    <div id="pointer-hint" class="pointer-hint">
+      Auf die Arena klicken für Maus-Kamera &middot; Q / E oder &larr; / &rarr; zum Drehen
+    </div>
+
+    <div id="respawn-banner" class="respawn-banner hidden">
+      <div class="respawn-title">In Voxel zerlegt!</div>
+      <div id="respawn-timer" class="respawn-sub">Wiedereinstieg in 3.0s...</div>
+    </div>
+
+    <div id="hud-bottom">
+      <div class="limb-panel" title="Status deiner Roboter-Module">
+        <div class="limb-figure">
+          <div id="limb-head" class="limb-box l-head intact"></div>
+          <div id="limb-leftArm" class="limb-box l-larm intact"></div>
+          <div id="limb-torso" class="limb-box l-torso intact"></div>
+          <div id="limb-rightArm" class="limb-box l-rarm intact"></div>
+          <div id="limb-leftLeg" class="limb-box l-lleg intact"></div>
+          <div id="limb-rightLeg" class="limb-box l-rleg intact"></div>
+        </div>
+        <span id="limb-status-text" class="limb-label">System: 100%</span>
+      </div>
+
+      <div class="energy-panel">
+        <div class="energy-head">
+          <span>JETPACK-ENERGIE</span>
+          <span id="combat-state-label">BEREIT</span>
+        </div>
+        <div class="energy-track">
+          <div id="energy-fill" class="energy-fill" style="width: 100%;"></div>
+        </div>
+      </div>
+
+      <div class="controls-hint">
+        WASD: Laufen &middot; Linksklick: Schlag (A/D/W) &middot; Rechtsklick: Block/Parry &middot; Shift: Dash &middot; Leertaste: Sprung &middot; Tab: Tabelle
+      </div>
+    </div>
+
+    <!-- Tab Scoreboard Modal -->
+    <div id="tab-scoreboard" class="tab-scoreboard hidden">
+      <h3>Punktetabelle (Ziel: 10 Eliminierungen)</h3>
+      <div id="tab-scoreboard-rows" class="sb-rows"></div>
+    </div>
+  </div>
+
+  <!-- Victory Overlay -->
+  <div id="victory-overlay" class="overlay hidden">
+    <div class="card victory-card">
+      <div class="badge-pill">MATCH BEENDET</div>
+      <h2 id="victory-title">Sieg!</h2>
+      <p id="victory-subtitle" class="muted">10 Eliminierungen erreicht</p>
+      <div id="victory-scores" class="sb-rows"></div>
+      <div class="row-actions">
+        <button id="btn-rematch" class="btn primary hidden" type="button">Neues Match</button>
+        <button id="btn-back-lobby" class="btn secondary" type="button">Zur Lobby</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Lobby Overlay -->
+  <div id="lobby-overlay" class="overlay">
+    <div class="card lobby-card">
+      <div class="lobby-header">
+        <a class="back-link" href="../index.html">&larr; GreenThumbGames</a>
+        <span class="safe-pill">100% Harmlos &middot; Nur Pixel &amp; Voxel</span>
+      </div>
+
+      <div class="title-block">
+        <h1>Voxel<span>Blade</span></h1>
+        <p>3D-Schwertkampf mit abtrennbaren Roboter-Modulen &middot; Free-For-All oder Teams (2–6 Spieler)</p>
+      </div>
+
+      <!-- Connect View -->
+      <div id="connect-view" class="lobby-section">
+        <label class="field-label" for="input-name">Dein Bot-Name</label>
+        <input id="input-name" class="text-input" type="text" maxlength="14" placeholder="z.B. CyberBlade" />
+
+        <div class="connect-grid">
+          <button id="btn-create-room" class="btn primary" type="button">Neuen Raum erstellen</button>
+
+          <div class="join-box">
+            <input id="input-code" class="text-input code-input" type="text" maxlength="5" placeholder="CODE" />
+            <button id="btn-join-room" class="btn accent" type="button">Beitreten</button>
+          </div>
+        </div>
+        <p id="lobby-error" class="error-text hidden"></p>
+      </div>
+
+      <!-- Room View -->
+      <div id="room-view" class="lobby-section hidden">
+        <div class="room-top">
+          <div class="code-box">
+            <span class="muted">Raumcode:</span>
+            <strong id="room-code-display">-----</strong>
+            <button id="btn-copy-lobby-code" class="mini-btn" type="button">Kopieren</button>
+          </div>
+          <span id="net-status-pill" class="status-pill">Verbinde...</span>
+        </div>
+
+        <div class="config-grid">
+          <div class="config-box">
+            <span class="field-label">Spielmodus</span>
+            <div class="seg-group" id="mode-selector">
+              <button class="seg-btn active" data-mode="ffa" type="button">Free-For-All</button>
+              <button class="seg-btn" data-mode="teams" type="button">Teams (Blau vs. Orange)</button>
+            </div>
+          </div>
+
+          <div class="config-box">
+            <span class="field-label">Arena</span>
+            <div class="seg-group" id="arena-selector">
+              <button class="seg-btn active" data-arena="colosseum" type="button">Kolosseum</button>
+              <button class="seg-btn" data-arena="jumppad" type="button">Sprung-Arena</button>
+              <button class="seg-btn" data-arena="bridges" type="button">Neon-Brücken</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="team-controls" class="team-controls hidden">
+          <button id="btn-join-blue" class="mini-btn blue" type="button">Team Blau wählen</button>
+          <button id="btn-join-orange" class="mini-btn orange" type="button">Team Orange wählen</button>
+          <button id="btn-auto-balance" class="mini-btn hidden" type="button">Auto-Balance</button>
+        </div>
+
+        <div class="roster-box">
+          <div class="roster-head">
+            <span>Spieler im Raum (<span id="roster-count">1</span>/6)</span>
+            <span class="muted">Ziel: 10 Eliminierungen &middot; 3s Respawn</span>
+          </div>
+          <div id="roster-list" class="roster-list"></div>
+        </div>
+
+        <div class="row-actions">
+          <button id="btn-warmup" class="btn secondary" type="button">In Arena aufwärmen</button>
+          <button id="btn-start-match" class="btn primary" type="button">Match starten</button>
+          <button id="btn-leave-room" class="btn danger" type="button">Verlassen</button>
+        </div>
+        <p id="room-hint" class="muted center-text"></p>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js?v=20261207"></script>
+</body>
+</html>
