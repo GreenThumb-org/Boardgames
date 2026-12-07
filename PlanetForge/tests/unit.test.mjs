@@ -1098,6 +1098,15 @@ test("V4: BiB unlock, mountains/TNT, splitter/merger, and multi-planet travel", 
   const travelRes = applyAction(s, "p_bib", { kind: "travel_planet", planetId: "planet_1" });
   assert.equal(travelRes.ok, true);
   assert.equal(bib.planetId, "planet_1");
+
+  // Serialized client payload (where planets is an Array) must not throw in proximity/scanner helpers
+  const clientPayload = buildGameStatePayload("ROOM1", "playing", s, true, "planet_1");
+  assert.equal(Array.isArray(clientPayload.planets), true);
+  const clientPlayer = clientPayload.players.find((p) => p.playerId === "p_bib");
+  assert.equal(typeof isPlayerNearHub(clientPayload, clientPlayer), "boolean");
+  assert.equal(typeof isPlayerNearWorkbench(clientPayload, clientPlayer), "boolean");
+  assert.equal(typeof isPlayerNearRocketPad(clientPayload, clientPlayer), "boolean");
+  assert.equal(typeof scanNearestResource(clientPayload, clientPlayer, "iron_ore").found, "boolean");
 });
 
 // ============================================================================

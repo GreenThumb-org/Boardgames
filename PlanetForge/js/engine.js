@@ -869,10 +869,13 @@ export function ensurePlanetLoaded(state, planetId) {
 }
 
 export function getPlayerPlanet(state, player) {
-    if (state.planets && player && typeof player.planetId === "string" && state.planets.has(player.planetId)) {
-        return ensurePlanetLoaded(state, player.planetId);
+    if (state && state.planets instanceof Map) {
+        if (player && typeof player.planetId === "string" && state.planets.has(player.planetId)) {
+            return ensurePlanetLoaded(state, player.planetId);
+        }
+        return state.planets.get("home") || null;
     }
-    return state.planets ? state.planets.get("home") : null;
+    return null;
 }
 
 export function createGameState(seed, catalogIndex = buildCatalogIndex(), width = 200, height = 200) {
@@ -1326,7 +1329,7 @@ function isMachineUnlocked(state, machineDef) {
 
 export function isPlayerNearWorkbench(state, player) {
     if (!state || !player) return false;
-    const planet = state.planets ? getPlayerPlanet(state, player) : state;
+    const planet = (state.planets instanceof Map ? getPlayerPlanet(state, player) : null) || state;
     const machines = planet && planet.machines instanceof Map
         ? planet.machines.values()
         : (planet && Array.isArray(planet.machines) ? planet.machines : []);
@@ -1345,7 +1348,7 @@ export function isPlayerNearWorkbench(state, player) {
 
 export function isPlayerNearHub(state, player) {
     if (!state || !player) return false;
-    const planet = state.planets ? getPlayerPlanet(state, player) : state;
+    const planet = (state.planets instanceof Map ? getPlayerPlanet(state, player) : null) || state;
     if (!planet || !planet.hubPlaced) return false;
     const world = planet.world || planet;
     if (world.hubX === null || world.hubX === undefined || world.hubY === null || world.hubY === undefined) {
@@ -1358,7 +1361,7 @@ export function isPlayerNearHub(state, player) {
 
 export function isPlayerNearRocketPad(state, player) {
     if (!state || !player) return false;
-    const planet = state.planets ? getPlayerPlanet(state, player) : state;
+    const planet = (state.planets instanceof Map ? getPlayerPlanet(state, player) : null) || state;
     const machines = planet && planet.machines instanceof Map
         ? planet.machines.values()
         : (planet && Array.isArray(planet.machines) ? planet.machines : []);
