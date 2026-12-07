@@ -126,6 +126,89 @@ export function computeGuardSegment(origin, yaw) {
 }
 
 /**
+ * Computes visual local Euler angles (radians) for the robot's torso, arms, and sword
+ * in robot-local space (facing -Z, right +X, up +Y).
+ * Arms use Euler order 'YXZ' so rotation.x raises the hanging (-Y) arm forward toward -Z
+ * and rotation.y sweeps horizontally around vertical +Y.
+ * Sword uses Euler order 'XYZ' relative to the active arm's hand.
+ */
+export function computeSwordPose({
+  swordHand = 'right',
+  swingType = null,
+  swingProgress = 0,
+  guarding = false,
+  staggered = false,
+  dashing = false,
+  walkPhase = 0,
+  legAmp = 0
+} = {}) {
+  const sideSign = swordHand === 'left' ? -1 : 1;
+  const torsoRot = { x: dashing ? -0.22 : 0, y: 0, z: 0 };
+  const offArmRot = {
+    x: Math.sin(walkPhase) * legAmp * 0.6,
+    y: 0,
+    z: -0.14 * sideSign
+  };
+
+  if (staggered) {
+    return {
+      torsoRot: { x: 0.32, y: 0, z: 0 },
+      activeArmRot: { x: 0.35, y: -0.45 * sideSign, z: 0.45 * sideSign },
+      offArmRot,
+      swordRot: { x: -Math.PI * 0.62, y: 0, z: 0 }
+    };
+  }
+
+  if (guarding) {
+    return {
+      torsoRot: { x: -0.08, y: 0.22 * sideSign, z: 0 },
+      activeArmRot: { x: 1.25, y: 0.2 * sideSign, z: -0.1 * sideSign },
+      offArmRot: { x: 0.82, y: -0.35 * sideSign, z: -0.15 * sideSign },
+      swordRot: { x: -1.65, y: 0, z: 0.92 * sideSign }
+    };
+  }
+
+  if (swingType) {
+    const t = Math.max(0, Math.min(1, swingProgress));
+
+    if (swingType === SWING_TYPES.LEFT || swingType === SWING_TYPES.RIGHT) {
+      const angle = swingType === SWING_TYPES.LEFT
+        ? lerp(1.15, -1.15, t)
+        : lerp(-1.15, 1.15, t);
+      return {
+        torsoRot: { x: -0.12, y: -angle * 0.32, z: 0 },
+        activeArmRot: { x: lerp(1.68, 1.42, t), y: -angle, z: 0 },
+        offArmRot: { x: 0.3, y: angle * 0.25, z: -0.22 * sideSign },
+        swordRot: { x: -Math.PI * 0.96, y: 0, z: 0 }
+      };
+    }
+
+    // Overhead vertical chop matching computeBladeSegment's pitch [1.15 -> -0.65]
+    const pitch = lerp(1.15, -0.65, t);
+    const swordPitch = -Math.PI * 0.85;
+    const armPitch = pitch - Math.PI * 0.5 - swordPitch;
+    return {
+      torsoRot: { x: lerp(0.15, -0.22, t), y: 0, z: 0 },
+      activeArmRot: { x: armPitch, y: 0.08 * sideSign, z: 0.04 * sideSign },
+      offArmRot: { x: lerp(0.55, -0.25, t), y: 0, z: -0.2 * sideSign },
+      swordRot: { x: swordPitch, y: 0, z: 0 }
+    };
+  }
+
+  // Combat ready stance: arm forward-down, blade pointed forward and slightly up
+  return {
+    torsoRot,
+    activeArmRot: {
+      x: 0.68 + Math.sin(walkPhase) * 0.08,
+      y: -0.12 * sideSign,
+      z: 0.14 * sideSign
+    },
+    offArmRot,
+    swordRot: { x: -Math.PI * 0.62, y: 0, z: 0 }
+  };
+}
+
+/**
  * Closest distance squared between segment AB and point P, plus closest point on AB.
  */
 export function closestPointOnSegment(a, b, p) {

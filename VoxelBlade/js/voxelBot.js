@@ -1,6 +1,6 @@
 // Articulated 3D Voxel Robot builder, animation controller, and harmless voxel shatter.
 import * as THREE from 'three';
-import { SWING_TYPES } from './combat.js';
+import { computeSwordPose } from './combat.js';
 
 const SHARED_BOX = new THREE.BoxGeometry(1, 1, 1);
 
@@ -168,6 +168,7 @@ export class VoxelBotMesh {
     // LEFT ARM (shoulder at x=-0.42, y=1.38)
     this.leftArmGroup = new THREE.Group();
     this.leftArmGroup.position.set(-0.42, 1.38, 0);
+    this.leftArmGroup.rotation.order = 'YXZ';
     this.bodyPivot.add(this.leftArmGroup);
 
     addVoxel(this.leftArmGroup, 0, -0.02, 0, 0.22, 0.22, 0.24, this._mats.armor);
@@ -177,6 +178,7 @@ export class VoxelBotMesh {
     // RIGHT ARM (shoulder at x=+0.42, y=1.38)
     this.rightArmGroup = new THREE.Group();
     this.rightArmGroup.position.set(0.42, 1.38, 0);
+    this.rightArmGroup.rotation.order = 'YXZ';
     this.bodyPivot.add(this.rightArmGroup);
 
     addVoxel(this.rightArmGroup, 0, -0.02, 0, 0.22, 0.22, 0.24, this._mats.armor);
@@ -204,9 +206,10 @@ export class VoxelBotMesh {
 
   _buildSword() {
     this.swordGroup = new THREE.Group();
-    this.swordGroup.position.set(0, -0.5, -0.08);
-    // Point blade forward (-Z) and slightly up
-    this.swordGroup.rotation.x = -Math.PI * 0.42;
+    this.swordGroup.position.set(0, -0.5, -0.05);
+    this.swordGroup.rotation.order = 'XYZ';
+    // Point blade forward (-Z) and slightly up in ready stance
+    this.swordGroup.rotation.x = -Math.PI * 0.62;
 
     addVoxel(this.swordGroup, 0, 0.02, 0, 0.08, 0.26, 0.08, this._mats.hilt);
     addVoxel(this.swordGroup, 0, 0.16, 0, 0.3, 0.07, 0.1, this._mats.armor);
@@ -342,58 +345,28 @@ export class VoxelBotMesh {
       this.rightLegGroup.rotation.x = -Math.sin(this._walkPhase) * legAmp;
     }
 
-    // Torso & arms base idle
-    this.torsoGroup.rotation.set(dashing ? 0.24 : 0, 0, 0);
+    // Torso, head & sword/arm pose (arms use 'YXZ' so +X raises forward toward -Z and Y sweeps horizontally)
     this.headGroup.rotation.set(0, 0, 0);
 
     const swordHand = limbs?.swordHand || 'right';
     const activeArm = swordHand === 'left' ? this.leftArmGroup : this.rightArmGroup;
     const offArm = swordHand === 'left' ? this.rightArmGroup : this.leftArmGroup;
-    const sideSign = swordHand === 'left' ? -1 : 1;
 
-    // Off-arm swing
-    offArm.rotation.set(Math.sin(this._walkPhase) * legAmp * 0.6, 0, -0.15 * sideSign);
+    const pose = computeSwordPose({
+      swordHand,
+      swingType,
+      swingProgress,
+      guarding,
+      staggered,
+      dashing,
+      walkPhase: this._walkPhase,
+      legAmp
+    });
 
-    if (staggered) {
-      this.torsoGroup.rotation.x = -0.35;
-      activeArm.rotation.set(-0.4, 0, 0.6 * sideSign);
-      this.swordGroup.rotation.set(-Math.PI * 0.42, 0, 0);
-      return;
-    }
-
-    if (guarding) {
-      // Hold sword diagonally across chest
-      this.torsoGroup.rotation.y = -0.22 * sideSign;
-      activeArm.rotation.set(-1.05, 0.55 * sideSign, -0.55 * sideSign);
-      this.swordGroup.rotation.set(-Math.PI * 0.12, 0, 1.1 * sideSign);
-      offArm.rotation.set(-0.7, -0.35 * sideSign, 0.2 * sideSign);
-      return;
-    }
-
-    if (swingType) {
-      const t = Math.max(0, Math.min(1, swingProgress));
-      this.swordGroup.rotation.set(-Math.PI * 0.42, 0, 0);
-
-      if (swingType === SWING_TYPES.LEFT) {
-        const sweep = 1.25 - t * 2.5;
-        this.torsoGroup.rotation.y = sweep * 0.35;
-        activeArm.rotation.set(-1.35, -sweep, -0.35 * sideSign);
-      } else if (swingType === SWING_TYPES.RIGHT) {
-        const sweep = -1.25 + t * 2.5;
-        this.torsoGroup.rotation.y = sweep * 0.35;
-        activeArm.rotation.set(-1.35, -sweep, 0.35 * sideSign);
-      } else {
-        // Overhead chop
-        const pitch = -2.65 + t * 2.2;
-        this.torsoGroup.rotation.x = -0.15 + t * 0.32;
-        activeArm.rotation.set(pitch, 0, 0.08 * sideSign);
-      }
-      return;
-    }
-
-    // Combat ready stance
-    activeArm.rotation.set(-0.55 + Math.sin(this._walkPhase) * 0.1, 0.18 * sideSign, 0.22 * sideSign);
-    this.swordGroup.rotation.set(-Math.PI * 0.42, 0, 0);
+    this.torsoGroup.rotation.set(pose.torsoRot.x, pose.torsoRot.y, pose.torsoRot.z);
+    activeArm.rotation.set(pose.activeArmRot.x, pose.activeArmRot.y, pose.activeArmRot.z);
+    offArm.rotation.set(pose.offArmRot.x, pose.offArmRot.y, pose.offArmRot.z);
+    this.swordGroup.rotation.set(pose.swordRot.x, pose.swordRot.y, pose.swordRot.z);
   }
 
   dispose() {

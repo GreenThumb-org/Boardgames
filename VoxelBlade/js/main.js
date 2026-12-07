@@ -1049,7 +1049,7 @@ function stepLocalPlayer(dt, now) {
 
     // Sword slash pixel trail + strike evaluation
     if (local.swingType && !staggered) {
-      if (now - local.lastTrailAt > 24) {
+      if (now - lastTrailAt > 24) {
         lastTrailAt = now;
         const tip = myMesh.getSwordTipWorldPosition();
         particles.spawnTrailPixel(tip, new THREE.Color(me.color).getHex());

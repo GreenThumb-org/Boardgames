@@ -24,6 +24,7 @@ import {
   PARRY_WINDOW_MS,
   chooseSwingType,
   computeBladeSegment,
+  computeSwordPose,
   evaluateSwordStrike
 } from '../js/combat.js';
 
@@ -248,6 +249,120 @@ test('evaluateSwordStrike detects hit on unguarded opponent and clash/parry on g
   const block = evaluateSwordStrike(attacker, victim, SWING_TYPES.OVERHEAD, 0.5, 2000);
   assert(block && block.type === 'clash', 'Expected clash on held guard');
   assertEqual(block.perfectParry, false, 'normal block');
+});
+
+// Forward-kinematics helpers matching Three.js Euler 'YXZ' (arms) and 'XYZ' (sword)
+function rotX(v, a) {
+  const c = Math.cos(a), s = Math.sin(a);
+  return { x: v.x, y: v.y * c - v.z * s, z: v.y * s + v.z * c };
+}
+function rotY(v, a) {
+  const c = Math.cos(a), s = Math.sin(a);
+  return { x: v.x * c + v.z * s, y: v.y, z: -v.x * s + v.z * c };
+}
+function rotZ(v, a) {
+  const c = Math.cos(a), s = Math.sin(a);
+  return { x: v.x * c - v.y * s, y: v.x * s + v.y * c, z: v.z };
+}
+function applyEulerXYZ(v, r) {
+  return rotX(rotY(rotZ(v, r.z), r.y), r.x);
+}
+function applyEulerYXZ(v, r) {
+  return rotY(rotX(rotZ(v, r.z), r.x), r.y);
+}
+function evalVisualSword(opts) {
+  const pose = computeSwordPose(opts);
+  const sideSign = opts.swordHand === 'left' ? -1 : 1;
+  const shoulder = { x: 0.42 * sideSign, y: 1.38, z: 0 };
+  const swordMountLocal = { x: 0, y: -0.5, z: -0.05 };
+  const tipInSword = { x: 0, y: 1.56, z: 0 };
+
+  const tipInArm = applyEulerXYZ(tipInSword, pose.swordRot);
+  tipInArm.x += swordMountLocal.x;
+  tipInArm.y += swordMountLocal.y;
+  tipInArm.z += swordMountLocal.z;
+
+  const handOffset = applyEulerYXZ(swordMountLocal, pose.activeArmRot);
+  const tipOffset = applyEulerYXZ(tipInArm, pose.activeArmRot);
+
+  return {
+    hand: {
+      x: shoulder.x + handOffset.x,
+      y: shoulder.y + handOffset.y,
+      z: shoulder.z + handOffset.z
+    },
+    tip: {
+      x: shoulder.x + tipOffset.x,
+      y: shoulder.y + tipOffset.y,
+      z: shoulder.z + tipOffset.z
+    }
+  };
+}
+
+test('computeSwordPose keeps sword in front of robot in ready, guard, and stagger stances for both hands', () => {
+  for (const swordHand of ['right', 'left']) {
+    const sideSign = swordHand === 'left' ? -1 : 1;
+
+    // Ready stance: hand and tip in front (-Z), blade extending forward
+    const ready = evalVisualSword({ swordHand });
+    assert(ready.hand.z < -0.2, `${swordHand} ready hand in front (z=${ready.hand.z.toFixed(2)})`);
+    assert(ready.tip.z < -1.4, `${swordHand} ready tip well in front (z=${ready.tip.z.toFixed(2)})`);
+    assert(ready.tip.z < ready.hand.z - 1.0, `${swordHand} ready blade points forward`);
+
+    // Guard stance: blade held diagonally across the front of the chest
+    const guard = evalVisualSword({ swordHand, guarding: true });
+    assert(guard.hand.z < -0.35, `${swordHand} guard hand in front of chest (z=${guard.hand.z.toFixed(2)})`);
+    assert(guard.tip.z < -0.35, `${swordHand} guard tip in front of chest (z=${guard.tip.z.toFixed(2)})`);
+    assert(guard.tip.y > guard.hand.y + 0.3, `${swordHand} guard blade angled upward`);
+    assert(guard.tip.x * sideSign < guard.hand.x * sideSign - 0.5, `${swordHand} guard blade crosses chest`);
+
+    // Staggered stance: arm/sword stay in front, not behind the back
+    const stag = evalVisualSword({ swordHand, staggered: true });
+    assert(stag.hand.z < 0, `${swordHand} staggered hand not behind back`);
+    assert(stag.tip.z < -0.5, `${swordHand} staggered tip in front`);
+  }
+});
+
+test('computeSwordPose swing arcs stay in front and match computeBladeSegment directions for both hands', () => {
+  for (const swordHand of ['right', 'left']) {
+    // LEFT swing: sweeps right (+X) -> center (-Z) -> left (-X) in front of robot
+    const leftStart = evalVisualSword({ swordHand, swingType: SWING_TYPES.LEFT, swingProgress: 0 });
+    const leftMid = evalVisualSword({ swordHand, swingType: SWING_TYPES.LEFT, swingProgress: 0.5 });
+    const leftEnd = evalVisualSword({ swordHand, swingType: SWING_TYPES.LEFT, swingProgress: 1 });
+    assert(leftStart.tip.z < -0.5 && leftMid.tip.z < -1.8 && leftEnd.tip.z < -0.5, `${swordHand} LEFT swing stays in front`);
+    assert(leftStart.tip.x > 1.0, `${swordHand} LEFT swing starts on right (+X)`);
+    assert(leftEnd.tip.x < -1.0, `${swordHand} LEFT swing ends on left (-X)`);
+
+    // RIGHT swing: sweeps left (-X) -> center (-Z) -> right (+X) in front of robot
+    const rightStart = evalVisualSword({ swordHand, swingType: SWING_TYPES.RIGHT, swingProgress: 0 });
+    const rightMid = evalVisualSword({ swordHand, swingType: SWING_TYPES.RIGHT, swingProgress: 0.5 });
+    const rightEnd = evalVisualSword({ swordHand, swingType: SWING_TYPES.RIGHT, swingProgress: 1 });
+    assert(rightStart.tip.z < -0.5 && rightMid.tip.z < -1.8 && rightEnd.tip.z < -0.5, `${swordHand} RIGHT swing stays in front`);
+    assert(rightStart.tip.x < -1.0, `${swordHand} RIGHT swing starts on left (-X)`);
+    assert(rightEnd.tip.x > 1.0, `${swordHand} RIGHT swing ends on right (+X)`);
+
+    // OVERHEAD swing: chops high-front -> mid-front -> low-front
+    const ohStart = evalVisualSword({ swordHand, swingType: SWING_TYPES.OVERHEAD, swingProgress: 0 });
+    const ohMid = evalVisualSword({ swordHand, swingType: SWING_TYPES.OVERHEAD, swingProgress: 0.5 });
+    const ohEnd = evalVisualSword({ swordHand, swingType: SWING_TYPES.OVERHEAD, swingProgress: 1 });
+    assert(ohStart.tip.z < -0.5 && ohMid.tip.z < -1.8 && ohEnd.tip.z < -1.0, `${swordHand} OVERHEAD stays in front`);
+    assert(ohStart.tip.y > 2.4, `${swordHand} OVERHEAD starts high (y=${ohStart.tip.y.toFixed(2)})`);
+    assert(ohEnd.tip.y < 0.7, `${swordHand} OVERHEAD ends low (y=${ohEnd.tip.y.toFixed(2)})`);
+
+    // Dot-product alignment between visual blade direction and combat.js hit-detection blade direction
+    for (const swingType of [SWING_TYPES.LEFT, SWING_TYPES.RIGHT, SWING_TYPES.OVERHEAD]) {
+      for (const p of [0, 0.25, 0.5, 0.75, 1]) {
+        const vis = evalVisualSword({ swordHand, swingType, swingProgress: p });
+        const seg = computeBladeSegment({ x: 0, y: 0, z: 0 }, 0, swordHand, swingType, p);
+        const vx = vis.tip.x - vis.hand.x, vy = vis.tip.y - vis.hand.y, vz = vis.tip.z - vis.hand.z;
+        const vLen = Math.hypot(vx, vy, vz) || 1;
+        const sx = seg.tip.x - seg.base.x, sy = seg.tip.y - seg.base.y, sz = seg.tip.z - seg.base.z;
+        const sLen = Math.hypot(sx, sy, sz) || 1;
+        const dot = (vx * sx + vy * sy + vz * sz) / (vLen * sLen);
+        assert(dot > 0.92, `${swordHand} ${swingType}@${p} visual vs hitbox dot=${dot.toFixed(3)}`);
+      }
+    }
+  }
 });
 
 // ---------------------------------------------------------------------------
