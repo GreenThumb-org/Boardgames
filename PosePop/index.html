@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PosePop – Wii-Style Posen-Party (1–4 Spieler)</title>
+  <link rel="stylesheet" href="style.css?v=20261207" />
+  <script src="https://unpkg.com/mqtt@5/dist/mqtt.min.js"></script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- In-Game Wii-Style HUD -->
+  <div id="hud" class="hidden">
+    <!-- Top Left: Classic Wii Score Pill + 3 Glossy Hearts -->
+    <div class="hud-top-left">
+      <div class="wii-score-pill">
+        <span id="hud-score">0</span>
+      </div>
+      <div id="hud-hearts" class="wii-hearts" aria-label="Leben">
+        <span class="heart full">♥</span>
+        <span class="heart full">♥</span>
+        <span class="heart full">♥</span>
+      </div>
+      <div class="hud-sub-row">
+        <span id="hud-level" class="wii-chip">Level 1</span>
+        <span id="hud-combo" class="wii-chip combo hidden">Combo x2</span>
+        <button id="btn-menu" class="wii-chip btn-chip" type="button">Menü</button>
+        <button id="btn-mute" class="wii-chip btn-chip" type="button" title="Ton an/aus">🔊</button>
+      </div>
+    </div>
+
+    <!-- Top Center: Multiplayer Room & Versus/Co-op Standings -->
+    <div id="hud-mp-bar" class="hud-top-center hidden">
+      <button id="btn-hud-code" class="wii-chip btn-chip" type="button" title="Raumcode kopieren">Code: -----</button>
+      <div id="hud-players-strip" class="players-strip"></div>
+    </div>
+
+    <!-- Top Right: 5-Pose Emote Wheel -->
+    <div class="hud-top-right">
+      <div class="wheel-card" title="Klicke auf eine Pose oder nutze A/D, Q/E, Mausrad, Klicks oder 1–5">
+        <canvas id="pose-wheel-canvas" width="176" height="176"></canvas>
+        <div class="wheel-legend">
+          <span><b>Pose:</b> A/D &middot; Q/E &middot; Rad &middot; Klick &middot; 1–5</span>
+          <span><b>Drehen:</b> &larr;/&rarr; &middot; Shift+Rad &middot; R: 0&deg;</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="spectator-banner" class="spectator-banner hidden">
+      Ausgeschieden! Du schaust deinen Homies im Tunnel zu...
+    </div>
+  </div>
+
+  <!-- Game Over / Results Overlay -->
+  <div id="gameover-overlay" class="overlay hidden">
+    <div class="wii-card result-card">
+      <span class="wii-badge">RUNDE BEENDET</span>
+      <h2 id="result-title">Spiel vorbei!</h2>
+      <div class="result-stats">
+        <div class="stat-box">
+          <span class="stat-label">Punkte</span>
+          <strong id="result-score">0</strong>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Tore</span>
+          <strong id="result-popped">0</strong>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Max Combo</span>
+          <strong id="result-combo">0</strong>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Rekord</span>
+          <strong id="result-best">0</strong>
+        </div>
+      </div>
+      <div id="result-mp-list" class="mp-result-list hidden"></div>
+      <div class="btn-row">
+        <button id="btn-retry" class="wii-btn primary" type="button">Nochmal spielen</button>
+        <button id="btn-to-lobby" class="wii-btn secondary" type="button">Zur Lobby</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Lobby Overlay -->
+  <div id="lobby-overlay" class="overlay">
+    <div class="wii-card lobby-card">
+      <div class="lobby-top">
+        <a class="back-link" href="../index.html">&larr; GreenThumbGames</a>
+        <span class="wii-badge">Wii-Style &middot; 1–4 Spieler</span>
+      </div>
+
+      <div class="lobby-title">
+        <h1>Pose<span>Pop</span></h1>
+        <p>Fliege mit deinen Freunden durch einen langen Tunnel, wähle eine von 5 Posen und drehe dich im richtigen Winkel durch jedes Loch!</p>
+      </div>
+
+      <!-- Main Menu / Connect -->
+      <div id="connect-view" class="lobby-body">
+        <label class="field-label" for="input-name">Dein Name</label>
+        <input id="input-name" class="wii-input" type="text" maxlength="14" placeholder="z.B. MiiStar" />
+
+        <button id="btn-solo" class="wii-btn primary big-btn" type="button">Solo spielen (Endlos-Highscore)</button>
+
+        <div class="divider"><span>oder Online mit 2–4 Spielern</span></div>
+
+        <div class="mp-connect-grid">
+          <button id="btn-create-room" class="wii-btn accent" type="button">Raum erstellen</button>
+          <div class="join-group">
+            <input id="input-code" class="wii-input code-input" type="text" maxlength="5" placeholder="CODE" />
+            <button id="btn-join-room" class="wii-btn secondary" type="button">Beitreten</button>
+          </div>
+        </div>
+        <p id="lobby-error" class="error-msg hidden"></p>
+      </div>
+
+      <!-- Multiplayer Room View -->
+      <div id="room-view" class="lobby-body hidden">
+        <div class="room-bar">
+          <div>
+            <span class="muted">Raumcode:</span>
+            <strong id="room-code-display" class="code-text">-----</strong>
+            <button id="btn-copy-code" class="mini-btn" type="button">Kopieren</button>
+          </div>
+          <span id="net-status" class="status-text">Verbinde...</span>
+        </div>
+
+        <div class="mode-switch">
+          <button class="seg-btn active" data-mode="survival" type="button">Survival (Letzter im Tunnel gewinnt / Remis)</button>
+          <button class="seg-btn" data-mode="coop" type="button">Koop-Flug (Gemeinsam so weit wie möglich)</button>
+        </div>
+
+        <div class="roster-panel">
+          <div class="roster-head">
+            <span>Spieler (<span id="roster-count">1</span>/4)</span>
+            <span class="muted">Gleiche Tunnel-Tore für alle</span>
+          </div>
+          <div id="roster-list" class="roster-list"></div>
+        </div>
+
+        <div class="btn-row">
+          <button id="btn-start-mp" class="wii-btn primary" type="button">Spiel starten</button>
+          <button id="btn-leave-room" class="wii-btn danger" type="button">Raum verlassen</button>
+        </div>
+        <p id="room-hint" class="muted center-text"></p>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js?v=20261207"></script>
+</body>
+</html>

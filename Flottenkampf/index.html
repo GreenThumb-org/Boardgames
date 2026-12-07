@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flottenkampf – 16×16 Schiffe versenken (2–4 Spieler)</title>
+  <link rel="stylesheet" href="style.css?v=20261207" />
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+  <script src="../shared/room.js?v=20261204"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="back-link" href="../index.html">&larr; GreenThumbGames</a>
+    <div class="topbar-title">Flotten<span>kampf</span> <small>16&times;16 Ozean</small></div>
+    <div class="topbar-actions">
+      <button id="btn-mute" class="pill-btn" type="button" title="Ton an/aus">🔊</button>
+      <button id="btn-leave" class="pill-btn danger hidden" type="button">Raum verlassen</button>
+    </div>
+  </header>
+
+  <!-- LOBBY VIEW -->
+  <main id="lobby-view" class="lobby-wrap">
+    <section class="panel lobby-panel">
+      <span class="badge">Online &middot; 2–4 Spieler &middot; Gemeinsames 16&times;16 Meer</span>
+      <h1>Flotten<span>kampf</span></h1>
+      <p class="subtitle">
+        Alle 2–4 Flotten werden zufällig auf einem riesigen 16&times;16-Ozean verteilt.
+        Du siehst nur deine eigenen Schiffe – finde und versenke die gegnerischen Flotten im Nebel des Krieges!
+      </p>
+
+      <!-- Step 1: Connect -->
+      <div id="connect-step" class="stack">
+        <label class="label" for="input-name">Dein Kapitäns-Name</label>
+        <input id="input-name" class="input" type="text" maxlength="14" placeholder="z.B. Admiral Ben" />
+
+        <div class="connect-row">
+          <button id="btn-create" class="btn primary" type="button">Neuen Raum erstellen</button>
+          <div class="join-group">
+            <input id="input-code" class="input code-input" type="text" maxlength="5" placeholder="CODE" />
+            <button id="btn-join" class="btn accent" type="button">Beitreten</button>
+          </div>
+        </div>
+        <p id="lobby-error" class="error-text hidden"></p>
+      </div>
+
+      <!-- Step 2: Room -->
+      <div id="room-step" class="stack hidden">
+        <div class="room-header">
+          <div>
+            <span class="muted">Raumcode:</span>
+            <strong id="room-code" class="room-code">-----</strong>
+            <button id="btn-copy-code" class="mini-btn" type="button">Kopieren</button>
+          </div>
+          <span id="conn-status" class="status-pill">Verbinde...</span>
+        </div>
+
+        <div class="config-grid">
+          <div>
+            <span class="label">Spielmodus</span>
+            <div class="seg-group" id="mode-group">
+              <button class="seg-btn active" data-mode="ffa" type="button">Free-For-All (2–4)</button>
+              <button class="seg-btn" data-mode="teams" type="button">2v2 Teams (4 Spieler)</button>
+            </div>
+          </div>
+          <div>
+            <span class="label">Taktik-Fähigkeiten</span>
+            <div class="seg-group" id="tactical-group">
+              <button class="seg-btn active" data-tactical="1" type="button">An (Sonar &amp; Torpedo)</button>
+              <button class="seg-btn" data-tactical="0" type="button">Aus (Klassisch)</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="roster-box">
+          <div class="roster-head">
+            <span>Flotten im Raum (<span id="roster-count">1</span>/4)</span>
+            <span class="muted">Treffer = Bonus-Schuss (max. 3)</span>
+          </div>
+          <div id="roster-list" class="roster-list"></div>
+        </div>
+
+        <div class="btn-row">
+          <button id="btn-start" class="btn primary" type="button">Schlacht starten</button>
+        </div>
+        <p id="room-hint" class="muted center-text"></p>
+      </div>
+    </section>
+  </main>
+
+  <!-- GAME VIEW -->
+  <main id="game-view" class="game-layout hidden">
+    <!-- Left Sidebar: Turn Banner, Players & Tactical Controls -->
+    <aside class="sidebar">
+      <div id="turn-banner" class="turn-banner">Warte auf Zug...</div>
+
+      <div id="tools-panel" class="panel tools-panel">
+        <span class="label">Waffe wählen</span>
+        <div class="tool-grid">
+          <button id="tool-fire" class="tool-btn active" type="button">🎯 Schuss</button>
+          <button id="tool-sonar" class="tool-btn" type="button">📡 Sonar (1)</button>
+          <button id="tool-torpedo" class="tool-btn" type="button">🚀 Torpedo (1)</button>
+        </div>
+        <button id="btn-rotate-torpedo" class="mini-btn full-w hidden" type="button">Torpedo drehen (R): Horizontal ↔</button>
+      </div>
+
+      <div class="panel">
+        <span class="label">Flotten-Status</span>
+        <div id="players-cards" class="players-cards"></div>
+      </div>
+
+      <div class="panel log-panel">
+        <span class="label">Funk-Log</span>
+        <div id="battle-log" class="battle-log"></div>
+      </div>
+
+      <div id="gameover-bar" class="panel gameover-panel hidden">
+        <h2 id="winner-title">Sieg!</h2>
+        <p class="muted">Alle verbliebenen Schiffe wurden auf dem Ozean aufgedeckt.</p>
+        <div class="btn-row">
+          <button id="btn-rematch" class="btn primary hidden" type="button">Nochmal spielen</button>
+          <button id="btn-back-lobby" class="btn secondary" type="button">Zur Lobby</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Center: Shared 16x16 Fog-of-War Ocean -->
+    <section class="ocean-stage">
+      <div class="ocean-frame">
+        <div id="col-headers" class="col-headers"></div>
+        <div class="ocean-body">
+          <div id="row-headers" class="row-headers"></div>
+          <div id="ocean-grid" class="ocean-grid" role="grid" aria-label="16 mal 16 Ozean"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="js/app.js?v=20261207"></script>
+</body>
+</html>
