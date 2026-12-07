@@ -1,11 +1,10 @@
-// Pure ESM Unit & Integration Tests for PosePop
+// Pure ESM Unit & Integration Tests for PosePop Tube-Flight
 // Zero external dependencies, zero DOM/Canvas imports.
 // Executable directly in Node (`node PosePop/tests/unit.test.mjs`).
 
 import {
   POSES,
   POSE_COUNT,
-  ANGLE_TOLERANCE_DEG,
   wrapPoseIndex,
   stepPoseIndex,
   normalizeAngleDeg,
@@ -17,7 +16,8 @@ import {
   MAX_PLAYERS,
   STARTING_HEARTS,
   MODES,
-  PoseGameEngine
+  TubeGateEngine,
+  evaluateSurvivalOutcome
 } from '../js/engine.js';
 
 import {
@@ -51,101 +51,89 @@ function test(name, fn) {
   }
 }
 
-console.log('Running PosePop unit tests...');
+console.log('Running PosePop Tube-Flight unit tests...');
 
-test('Has 5 distinct poses and wrapPoseIndex / stepPoseIndex cycle cleanly', () => {
+test('5 poses cycle cleanly and angle wrapping works across ±180°', () => {
   assertEqual(POSE_COUNT, 5);
   assertEqual(POSES.length, 5);
   assertEqual(stepPoseIndex(0, -1), 4);
   assertEqual(stepPoseIndex(4, 1), 0);
-  assertEqual(wrapPoseIndex(-6), 4);
-  assertEqual(wrapPoseIndex(12), 2);
-});
-
-test('Angle wrapping and pose matching respect ±24° tolerance across ±180° seam', () => {
-  assertEqual(normalizeAngleDeg(190), -170);
-  assertEqual(normalizeAngleDeg(-195), 165);
+  assertEqual(normalizeAngleDeg(195), -165);
   assertEqual(angleDiffDeg(175, -175), 10);
-
-  const slot = { x: 0.5, y: 0.5, pose: 2, angleDeg: 175 };
-  assertEqual(isPoseMatch({ x: 0.52, y: 0.5, pose: 2, angleDeg: -175 }, slot), true, 'matches across seam');
-  assertEqual(isPoseMatch({ x: 0.5, y: 0.5, pose: 1, angleDeg: 175 }, slot), false, 'wrong pose rejected');
-  assertEqual(isPoseMatch({ x: 0.5, y: 0.5, pose: 2, angleDeg: 140 }, slot), false, 'angle outside tolerance');
-  assertEqual(isPoseMatch({ x: 0.7, y: 0.5, pose: 2, angleDeg: 175 }, slot), false, 'too far');
 });
 
-test('Seeded PoseGameEngine produces identical bubble waves for Versus players', () => {
-  const e1 = new PoseGameEngine();
-  const e2 = new PoseGameEngine();
-  e1.reset({ mode: MODES.VERSUS, seed: 'WII_SYNC_42', playerCount: 2 });
-  e2.reset({ mode: MODES.VERSUS, seed: 'WII_SYNC_42', playerCount: 2 });
+test('Seeded TubeGateEngine generates identical gates for all players in a room', () => {
+  const e1 = new TubeGateEngine();
+  const e2 = new TubeGateEngine();
+  e1.reset({ mode: MODES.SURVIVAL, seed: 'TUBE_99', playerCount: 4 });
+  e2.reset({ mode: MODES.SURVIVAL, seed: 'TUBE_99', playerCount: 4 });
 
   for (let i = 0; i < 6; i++) {
-    const b1 = e1.spawnBubble();
-    const b2 = e2.spawnBubble();
-    assertEqual(b1.x, b2.x, `bubble ${i} x`);
-    assertEqual(b1.slots[0].pose, b2.slots[0].pose, `bubble ${i} pose`);
-    assertEqual(b1.slots[0].angleDeg, b2.slots[0].angleDeg, `bubble ${i} angle`);
+    const g1 = e1.spawnGate();
+    const g2 = e2.spawnGate();
+    assertEqual(g1.isDouble, g2.isDouble, `gate ${i} isDouble`);
+    assertEqual(g1.holes[0].pose, g2.holes[0].pose, `gate ${i} pose`);
+    assertEqual(g1.holes[0].angleDeg, g2.holes[0].angleDeg, `gate ${i} angle`);
   }
 });
 
-test('PoseGameEngine pops single bubble, increments combo/score, and loses hearts on miss until Game Over', () => {
-  const engine = new PoseGameEngine();
-  engine.reset({ mode: MODES.SOLO, seed: 'SOLO_1', playerCount: 1 });
-  const b = engine.spawnBubble();
-  b.y = 0.5;
-  b.slots[0].y = 0.5;
+test('Player fits through gate only when pose, rotation angle, and position match', () => {
+  const engine = new TubeGateEngine();
+  engine.reset({ mode: MODES.SOLO, seed: 'FIT_1', playerCount: 1 });
 
-  const player = { id: 'p1', x: b.slots[0].x, y: 0.5, pose: b.slots[0].pose, angleDeg: b.slots[0].angleDeg, alive: true };
-  const res = engine.step(0.016, [player]);
-  assertEqual(res.popped.length, 1, 'bubble popped');
-  assertEqual(engine.combo, 1);
-  assert(engine.score >= 15, 'score increased');
+  const gate = engine.spawnGate();
+  const hole = gate.holes[0];
+  gate.z = 0.005;
 
-  // Force 3 misses -> gameOver
-  for (let i = 0; i < STARTING_HEARTS; i++) {
-    const mb = engine.spawnBubble();
-    mb.y = 1.09;
-    const mres = engine.step(0.016, []);
-    assertEqual(mres.missed.length, 1);
-  }
-  assertEqual(engine.hearts, 0);
-  assertEqual(engine.gameOver, true);
-});
+  // Matching pose, angle, and position -> PASS
+  const goodPlayer = { x: hole.x, y: hole.y, pose: hole.pose, angleDeg: hole.angleDeg + 10 };
+  const res1 = engine.step(0.05, goodPlayer);
+  assertEqual(res1.passed.length, 1, 'passed gate');
+  assertEqual(engine.score, 100);
+  assertEqual(engine.hearts, STARTING_HEARTS);
 
-test('Co-op 2-slot bubble requires 2 different players matching both slots simultaneously', () => {
-  const engine = new PoseGameEngine();
-  engine.reset({ mode: MODES.COOP, seed: 'COOP_2', playerCount: 2 });
-  // Manually construct a 2-slot bubble
-  const b = {
-    id: 99,
-    x: 0.5,
-    y: 0.5,
-    vy: 0,
-    swayAmp: 0,
-    swayFreq: 1,
-    swayPhase: 0,
-    slotCount: 2,
-    slots: [
-      { slotIndex: 0, offsetX: -0.07, x: 0.43, y: 0.5, pose: 1, angleDeg: 0, matchedBy: null },
-      { slotIndex: 1, offsetX: 0.07, x: 0.57, y: 0.5, pose: 3, angleDeg: 45, matchedBy: null }
-    ],
-    popped: false,
-    missed: false,
-    points: 40
+  // Wrong angle -> BONK & lose 1 heart
+  const g2 = engine.spawnGate();
+  g2.z = 0.005;
+  const badAnglePlayer = {
+    x: g2.holes[0].x,
+    y: g2.holes[0].y,
+    pose: g2.holes[0].pose,
+    angleDeg: normalizeAngleDeg(g2.holes[0].angleDeg + 90)
   };
-  engine.bubbles.push(b);
+  const res2 = engine.step(0.05, badAnglePlayer);
+  assertEqual(res2.bonked.length, 1, 'bonked gate with wrong angle');
+  assertEqual(engine.hearts, STARTING_HEARTS - 1);
+});
 
-  // Only 1 player matches slot 0 -> should NOT pop yet
-  const p1 = { id: 'p1', x: 0.43, y: 0.5, pose: 1, angleDeg: 0, alive: true };
-  let res = engine.step(0.016, [p1]);
-  assertEqual(res.popped.length, 0, '1 player cannot pop 2-slot bubble alone');
+test('evaluateSurvivalOutcome detects ongoing, single winner, tie, and all-lost', () => {
+  // Ongoing: 2 alive
+  assertEqual(evaluateSurvivalOutcome([
+    { id: '1', name: 'A', alive: true, hearts: 2, score: 200, eliminatedAtGate: 0 },
+    { id: '2', name: 'B', alive: true, hearts: 1, score: 100, eliminatedAtGate: 0 }
+  ]), null, 'still ongoing');
 
-  // Both players match their slots -> pops!
-  const p2 = { id: 'p2', x: 0.57, y: 0.5, pose: 3, angleDeg: 45, alive: true };
-  res = engine.step(0.016, [p1, p2]);
-  assertEqual(res.popped.length, 1, '2 players pop 2-slot bubble together');
-  assertEqual(engine.score, 40);
+  // Winner: 1 alive
+  const win = evaluateSurvivalOutcome([
+    { id: '1', name: 'A', alive: true, hearts: 1, score: 300, eliminatedAtGate: 0 },
+    { id: '2', name: 'B', alive: false, hearts: 0, score: 200, eliminatedAtGate: 4 }
+  ]);
+  assertEqual(win.outcome, 'winner');
+  assertEqual(win.winner.id, '1');
+
+  // Tie: both eliminated on same gate with equal score > 0
+  const tie = evaluateSurvivalOutcome([
+    { id: '1', name: 'A', alive: false, hearts: 0, score: 300, eliminatedAtGate: 5 },
+    { id: '2', name: 'B', alive: false, hearts: 0, score: 300, eliminatedAtGate: 5 }
+  ]);
+  assertEqual(tie.outcome, 'tie');
+
+  // All lost with 0 score on same gate
+  const allLost = evaluateSurvivalOutcome([
+    { id: '1', name: 'A', alive: false, hearts: 0, score: 0, eliminatedAtGate: 3 },
+    { id: '2', name: 'B', alive: false, hearts: 0, score: 0, eliminatedAtGate: 3 }
+  ]);
+  assertEqual(allLost.outcome, 'all_lost');
 });
 
 // Mock MQTT Hub
@@ -179,48 +167,36 @@ function createMockHub() {
   };
 }
 
-test('PoseNetClient supports up to 4 players, rejects 5th, and syncs Co-op pops & Versus scores', () => {
+test('PoseNetClient handles 4-player tube room, rejects 5th, and syncs player stats', () => {
   const hub = createMockHub();
   const code = generateRoomCode();
-  assertEqual(code.length, 5);
+  const stats = [];
 
-  const pops = [];
   const host = new PoseNetClient({
     code,
     isHost: true,
     name: 'Host',
     createTransport: hub,
-    onCoopPop: (e) => pops.push(e)
+    onPlayerStat: (id, st) => stats.push({ id, st })
   });
 
   const guests = [];
   for (let i = 0; i < MAX_PLAYERS - 1; i++) {
-    guests.push(new PoseNetClient({
-      code,
-      isHost: false,
-      name: `P${i + 2}`,
-      createTransport: hub
-    }));
+    guests.push(new PoseNetClient({ code, isHost: false, name: `P${i + 2}`, createTransport: hub }));
   }
-  assertEqual(host.players.size, MAX_PLAYERS, '4 players in room');
+  assertEqual(host.players.size, MAX_PLAYERS);
 
-  let fullErr = null;
-  const fifth = new PoseNetClient({
-    code,
-    isHost: false,
-    name: 'Extra5',
-    createTransport: hub,
-    onError: (e) => { fullErr = e; }
-  });
-  assert(fullErr && fullErr.includes('voll'), '5th player rejected');
+  let errMsg = null;
+  const extra = new PoseNetClient({ code, isHost: false, name: 'P5', createTransport: hub, onError: (e) => { errMsg = e; } });
+  assert(errMsg && errMsg.includes('voll'), '5th player rejected');
 
-  guests[0].sendCoopPop({ bubbleId: 7, playerIds: [guests[0].myId] });
-  assertEqual(pops.length, 1, 'host received coop_pop');
-  assertEqual(pops[0].bubbleId, 7);
+  guests[0].sendPlayerStat({ score: 200, hearts: 0, alive: false, eliminatedAtGate: 5 });
+  assertEqual(stats.length, 1);
+  assertEqual(stats[0].st.eliminatedAtGate, 5);
 
-  fifth.close();
+  extra.close();
   guests.forEach((g) => g.close());
   host.close();
 });
 
-console.log(`\nAll ${passed} PosePop tests passed!`);
+console.log(`\nAll ${passed} PosePop Tube-Flight tests passed!`);

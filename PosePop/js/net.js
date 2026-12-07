@@ -1,4 +1,4 @@
-// 4-Player Real-Time Multiplayer over MQTT over Secure WebSockets (WSS) for PosePop.
+// 4-Player Real-Time Multiplayer over MQTT over Secure WebSockets (WSS) for PosePop Tube-Flight.
 // Works on 100% static hosting (GitHub Pages) with no backend server.
 
 import { MAX_PLAYERS, MODES, STARTING_HEARTS } from './engine.js';
@@ -41,7 +41,7 @@ export class PoseNetClient {
     this.isHost = !!opts.isHost;
     this.myId = (this.isHost ? 'H_' : 'G_') + uid(8);
     this.myName = String(opts.name || 'Spieler').slice(0, 14);
-    this.mode = opts.mode === MODES.VERSUS ? MODES.VERSUS : MODES.COOP;
+    this.mode = opts.mode === MODES.COOP ? MODES.COOP : MODES.SURVIVAL;
     this.seed = String(opts.seed || uid(8));
 
     this.onConnected = opts.onConnected || (() => {});
@@ -50,9 +50,7 @@ export class PoseNetClient {
     this.onModeChange = opts.onModeChange || (() => {});
     this.onGameStart = opts.onGameStart || (() => {});
     this.onRemoteState = opts.onRemoteState || (() => {});
-    this.onCoopPop = opts.onCoopPop || (() => {});
-    this.onCoopMiss = opts.onCoopMiss || (() => {});
-    this.onVersusUpdate = opts.onVersusUpdate || (() => {});
+    this.onPlayerStat = opts.onPlayerStat || (() => {});
     this.onPlayerLeave = opts.onPlayerLeave || (() => {});
     this.onError = opts.onError || (() => {});
     this.onStatus = opts.onStatus || (() => {});
@@ -88,6 +86,7 @@ export class PoseNetClient {
         score: 0,
         hearts: STARTING_HEARTS,
         alive: true,
+        eliminatedAtGate: 0,
         lastSeen: Date.now()
       });
     }
@@ -227,7 +226,7 @@ export class PoseNetClient {
     }
   }
 
-  _getBroadcastBrokers(all = false) {
+  _getBroadcastBrokers() {
     if (!this.isHost && this.activeBrokerId) {
       return this.connectedBrokers.has(this.activeBrokerId) ? [this.activeBrokerId] : [];
     }
@@ -244,9 +243,9 @@ export class PoseNetClient {
       if (this.connectedBrokers.has(opts.brokerId)) targets = [opts.brokerId];
     } else if (payload.to && this.peerBrokers.has(payload.to)) {
       const b = this.peerBrokers.get(payload.to);
-      targets = this.connectedBrokers.has(b) ? [b] : this._getBroadcastBrokers(true);
+      targets = this.connectedBrokers.has(b) ? [b] : this._getBroadcastBrokers();
     } else {
-      targets = this._getBroadcastBrokers(!!opts.allBrokers);
+      targets = this._getBroadcastBrokers();
     }
 
     let sent = false;
@@ -318,16 +317,11 @@ export class PoseNetClient {
           score: 0,
           hearts: STARTING_HEARTS,
           alive: true,
+          eliminatedAtGate: 0,
           lastSeen: now
         });
         const list = Array.from(this.players.values());
-        this._send({
-          type: 'welcome',
-          to: msg.from,
-          mode: this.mode,
-          seed: this.seed,
-          players: list
-        }, { brokerId });
+        this._send({ type: 'welcome', to: msg.from, mode: this.mode, seed: this.seed, players: list }, { brokerId });
         this._send({ type: 'roster', players: list });
         this.onRoster(list);
         break;
@@ -399,25 +393,15 @@ export class PoseNetClient {
         break;
       }
 
-      case 'coop_pop': {
-        this.onCoopPop(msg);
-        if (this.isHost) this._relayToOtherBrokers(msg, brokerId);
-        break;
-      }
-
-      case 'coop_miss': {
-        if (!this.isHost) this.onCoopMiss(msg);
-        break;
-      }
-
-      case 'versus_stat': {
+      case 'stat': {
         const p = this.players.get(msg.from);
         if (p) {
           p.score = msg.score;
           p.hearts = msg.hearts;
           p.alive = msg.alive;
+          p.eliminatedAtGate = msg.eliminatedAtGate || 0;
         }
-        this.onVersusUpdate(msg.from, msg);
+        this.onPlayerStat(msg.from, msg);
         if (this.isHost) this._relayToOtherBrokers(msg, brokerId);
         break;
       }
@@ -464,6 +448,7 @@ export class PoseNetClient {
       p.score = 0;
       p.hearts = STARTING_HEARTS;
       p.alive = true;
+      p.eliminatedAtGate = 0;
     }
     const list = Array.from(this.players.values());
     this._send({ type: 'start', mode: this.mode, seed: this.seed, players: list });
@@ -474,26 +459,21 @@ export class PoseNetClient {
     this._send({ type: 'state', st });
   }
 
-  sendCoopPop(evt) {
-    if (this.closed) return;
-    this._send({ type: 'coop_pop', ...evt });
-  }
-
-  sendCoopMiss(evt) {
-    if (!this.isHost || this.closed) return;
-    this._send({ type: 'coop_miss', ...evt });
-  }
-
-  sendVersusStat({ score, hearts, alive }) {
+  sendPlayerStat({ score, hearts, alive, eliminatedAtGate = 0 }) {
     if (this.closed) return;
     const me = this.players.get(this.myId);
-    if (me) { me.score = score; me.hearts = hearts; me.alive = alive; }
-    this._send({ type: 'versus_stat', score, hearts, alive });
+    if (me) {
+      me.score = score;
+      me.hearts = hearts;
+      me.alive = alive;
+      me.eliminatedAtGate = eliminatedAtGate;
+    }
+    this._send({ type: 'stat', score, hearts, alive, eliminatedAtGate });
   }
 
   close() {
     if (this.closed) return;
-    try { this._send({ type: 'leave' }, { allBrokers: true }); } catch {}
+    try { this._send({ type: 'leave' }); } catch {}
     this.closed = true;
     clearInterval(this._cleanupTimer);
     clearInterval(this._heartbeatTimer);

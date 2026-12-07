@@ -188,6 +188,21 @@ html, body {
   box-shadow: 0 3px 8px rgba(120, 48, 0, 0.2);
 }
 
+.spectator-banner {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 22px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 2px solid #ffd166;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 800;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
 /* ---------- Overlays (Wii Glossy Cards) ---------- */
 .overlay {
   position: fixed;

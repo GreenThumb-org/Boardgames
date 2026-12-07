@@ -1,5 +1,5 @@
-import { POSES, POSE_COUNT, stepPoseIndex, wrapPoseIndex, normalizeAngleDeg } from './poses.js';
-import { MODES, PLAYER_COLORS, STARTING_HEARTS, PoseGameEngine } from './engine.js';
+import { POSE_COUNT, stepPoseIndex, wrapPoseIndex, normalizeAngleDeg } from './poses.js';
+import { MODES, PLAYER_COLORS, STARTING_HEARTS, TubeGateEngine, evaluateSurvivalOutcome } from './engine.js';
 import { PoseNetClient, generateRoomCode } from './net.js';
 import { PosePopRenderer } from './renderer.js';
 import { PoseAudio } from './audio.js';
@@ -18,6 +18,7 @@ const hudCombo = document.getElementById('hud-combo');
 const hudMpBar = document.getElementById('hud-mp-bar');
 const btnHudCode = document.getElementById('btn-hud-code');
 const hudPlayersStrip = document.getElementById('hud-players-strip');
+const spectatorBanner = document.getElementById('spectator-banner');
 const btnMenu = document.getElementById('btn-menu');
 const btnMute = document.getElementById('btn-mute');
 
@@ -52,7 +53,7 @@ const btnToLobby = document.getElementById('btn-to-lobby');
 // ---------- Systems ----------
 const renderer = new PosePopRenderer(canvas, wheelCanvas);
 const audio = new PoseAudio();
-const engine = new PoseGameEngine({ mode: MODES.SOLO });
+const engine = new TubeGateEngine({ mode: MODES.SOLO });
 
 renderer.resize();
 window.addEventListener('resize', () => renderer.resize());
@@ -66,13 +67,14 @@ const localPlayer = {
   name: 'Spieler',
   slot: 0,
   x: 0.5,
-  y: 0.72,
+  y: 0.56,
   pose: 0,
   angleDeg: 0,
+  hearts: STARTING_HEARTS,
   alive: true
 };
 
-const remotePlayers = new Map(); // id -> { id, name, slot, x, y, tx, ty, pose, angleDeg, tangle, score, hearts, alive }
+const remotePlayers = new Map();
 const keys = new Set();
 let lastStateSentAt = 0;
 
@@ -111,34 +113,31 @@ function changeLocalPose(delta) {
 }
 
 // ---------- Input Bindings ----------
-// Mouse & Touch move
 canvas.addEventListener('mousemove', (e) => {
-  if (!inGame) return;
+  if (!inGame || !localPlayer.alive) return;
   const rect = canvas.getBoundingClientRect();
-  localPlayer.x = Math.max(0.05, Math.min(0.95, (e.clientX - rect.left) / rect.width));
-  localPlayer.y = Math.max(0.08, Math.min(0.94, (e.clientY - rect.top) / rect.height));
+  localPlayer.x = Math.max(0.1, Math.min(0.9, (e.clientX - rect.left) / rect.width));
+  localPlayer.y = Math.max(0.14, Math.min(0.88, (e.clientY - rect.top) / rect.height));
 });
 
 canvas.addEventListener('touchmove', (e) => {
-  if (!inGame || e.touches.length === 0) return;
+  if (!inGame || !localPlayer.alive || e.touches.length === 0) return;
   e.preventDefault();
   const t = e.touches[0];
   const rect = canvas.getBoundingClientRect();
-  localPlayer.x = Math.max(0.05, Math.min(0.95, (t.clientX - rect.left) / rect.width));
-  localPlayer.y = Math.max(0.08, Math.min(0.94, (t.clientY - rect.top) / rect.height));
+  localPlayer.x = Math.max(0.1, Math.min(0.9, (t.clientX - rect.left) / rect.width));
+  localPlayer.y = Math.max(0.14, Math.min(0.88, (t.clientY - rect.top) / rect.height));
 }, { passive: false });
 
-// Left-click = next pose, Right-click = prev pose
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('mousedown', (e) => {
-  if (!inGame) return;
+  if (!inGame || !localPlayer.alive) return;
   if (e.button === 0) changeLocalPose(1);
   else if (e.button === 2) changeLocalPose(-1);
 });
 
-// Scroll wheel: Shift+Scroll = rotate character, normal Scroll = switch pose
 window.addEventListener('wheel', (e) => {
-  if (!inGame) return;
+  if (!inGame || !localPlayer.alive) return;
   e.preventDefault();
   const dir = e.deltaY > 0 ? 1 : -1;
   if (e.shiftKey) {
@@ -148,61 +147,52 @@ window.addEventListener('wheel', (e) => {
   }
 }, { passive: false });
 
-// Keyboard: A/Q = prev pose, D/E = next pose, 1-5 = direct pose, ArrowLeft/Right = rotate
 window.addEventListener('keydown', (e) => {
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
   keys.add(e.code);
 
   if (!inGame) return;
-
-  if (e.code === 'KeyD' || e.code === 'KeyE') {
-    changeLocalPose(1);
-  } else if (e.code === 'KeyA' || e.code === 'KeyQ') {
-    changeLocalPose(-1);
-  } else if (e.code === 'Digit1' || e.code === 'Numpad1') {
-    setLocalPose(0);
-  } else if (e.code === 'Digit2' || e.code === 'Numpad2') {
-    setLocalPose(1);
-  } else if (e.code === 'Digit3' || e.code === 'Numpad3') {
-    setLocalPose(2);
-  } else if (e.code === 'Digit4' || e.code === 'Numpad4') {
-    setLocalPose(3);
-  } else if (e.code === 'Digit5' || e.code === 'Numpad5') {
-    setLocalPose(4);
-  } else if (e.code === 'Escape') {
+  if (e.code === 'Escape') {
     openLobby();
+    return;
   }
+  if (!localPlayer.alive) return;
+
+  if (e.code === 'KeyD' || e.code === 'KeyE') changeLocalPose(1);
+  else if (e.code === 'KeyA' || e.code === 'KeyQ') changeLocalPose(-1);
+  else if (e.code === 'Digit1' || e.code === 'Numpad1') setLocalPose(0);
+  else if (e.code === 'Digit2' || e.code === 'Numpad2') setLocalPose(1);
+  else if (e.code === 'Digit3' || e.code === 'Numpad3') setLocalPose(2);
+  else if (e.code === 'Digit4' || e.code === 'Numpad4') setLocalPose(3);
+  else if (e.code === 'Digit5' || e.code === 'Numpad5') setLocalPose(4);
+  else if (e.code === 'KeyR' || e.code === 'ArrowUp') localPlayer.angleDeg = 0;
 });
 
 window.addEventListener('keyup', (e) => {
   keys.delete(e.code);
 });
 
-// Direct click on the top-right Emote Pose Wheel wedges
 wheelCanvas.addEventListener('click', (e) => {
-  if (!inGame) return;
+  if (!inGame || !localPlayer.alive) return;
   const rect = wheelCanvas.getBoundingClientRect();
   const cx = rect.width * 0.5;
   const cy = rect.height * 0.5;
   const dx = (e.clientX - rect.left) - cx;
   const dy = (e.clientY - rect.top) - cy;
-  const dist = Math.hypot(dx, dy);
-  if (dist < 18) {
+  if (Math.hypot(dx, dy) < 18) {
     changeLocalPose(1);
     return;
   }
   const step = (Math.PI * 2) / POSE_COUNT;
-  // Angle relative to top (-PI/2) shifted by half wedge
   let angle = Math.atan2(dy, dx) + Math.PI * 0.5 + step * 0.5;
   while (angle < 0) angle += Math.PI * 2;
-  const idx = Math.floor(angle / step) % POSE_COUNT;
-  setLocalPose(idx);
+  setLocalPose(Math.floor(angle / step) % POSE_COUNT);
 });
 
-// ---------- HUD Updates ----------
+// ---------- HUD & Match State ----------
 function updateHUD() {
   hudScore.textContent = String(engine.score);
-  hudLevel.textContent = `Level ${engine.level}`;
+  hudLevel.textContent = `Level ${engine.level} · ${Math.floor(engine.distance)}m`;
 
   const heartEls = hudHearts.querySelectorAll('.heart');
   heartEls.forEach((el, idx) => {
@@ -217,6 +207,8 @@ function updateHUD() {
     hudCombo.classList.add('hidden');
   }
 
+  spectatorBanner.classList.toggle('hidden', localPlayer.alive || !inGame);
+
   if (net) {
     hudMpBar.classList.remove('hidden');
     btnHudCode.textContent = `Code: ${net.code}`;
@@ -226,12 +218,8 @@ function updateHUD() {
       pill.className = 'player-pill';
       const pal = PLAYER_COLORS[(p.slot || 0) % PLAYER_COLORS.length];
       pill.style.borderColor = pal.shirt;
-      if (currentMode === MODES.VERSUS) {
-        const heartsStr = '♥'.repeat(Math.max(0, p.hearts ?? STARTING_HEARTS));
-        pill.textContent = `${p.name}: ${p.score || 0} ${heartsStr || '✖'}`;
-      } else {
-        pill.textContent = p.name;
-      }
+      const heartsStr = '♥'.repeat(Math.max(0, p.hearts ?? STARTING_HEARTS));
+      pill.textContent = `${p.name}: ${p.score || 0} ${heartsStr || '✖'}`;
       hudPlayersStrip.appendChild(pill);
     }
   } else {
@@ -268,10 +256,10 @@ function updateLobbyUI() {
   }
 
   btnStartMp.classList.toggle('hidden', !net.isHost);
-  btnStartMp.disabled = net.mode === MODES.VERSUS && players.length < 2;
+  btnStartMp.disabled = net.mode === MODES.SURVIVAL && players.length < 2;
   roomHint.textContent = net.isHost
-    ? (net.mode === MODES.VERSUS && players.length < 2
-      ? 'Für Versus werden mindestens 2 Spieler benötigt (Code teilen).'
+    ? (net.mode === MODES.SURVIVAL && players.length < 2
+      ? 'Für Survival werden mindestens 2 Spieler benötigt (Code teilen).'
       : 'Bereit! Klicke auf „Spiel starten“.')
     : 'Warte darauf, dass der Host das Spiel startet...';
 }
@@ -281,7 +269,15 @@ function startRun({ mode, seed, playerCount }) {
   inGame = true;
   localPlayer.pose = 0;
   localPlayer.angleDeg = 0;
+  localPlayer.x = 0.5;
+  localPlayer.y = 0.56;
+  localPlayer.hearts = STARTING_HEARTS;
   localPlayer.alive = true;
+
+  for (const rp of remotePlayers.values()) {
+    rp.hearts = STARTING_HEARTS;
+    rp.alive = true;
+  }
 
   engine.reset({ mode, seed, playerCount });
   lobbyOverlay.classList.add('hidden');
@@ -300,29 +296,55 @@ function openLobby() {
   if (net) updateLobbyUI();
 }
 
-function showGameOver() {
+function checkMultiplayerMatchEnd() {
+  if (!net || !inGame) return;
+  const list = Array.from(net.players.values());
+
+  if (currentMode === MODES.SURVIVAL && list.length >= 2) {
+    const res = evaluateSurvivalOutcome(list);
+    if (res) {
+      let title = 'Runde beendet!';
+      if (res.outcome === 'winner' && res.winner) {
+        title = `${res.winner.name} gewinnt!`;
+      } else if (res.outcome === 'tie') {
+        title = 'Unentschieden!';
+      } else {
+        title = 'Alle ausgeschieden!';
+      }
+      showGameOver(title);
+    }
+  } else if (currentMode === MODES.COOP) {
+    // In Co-op, match ends once every player is out of hearts
+    const anyAlive = list.some((p) => p.alive && (p.hearts ?? 0) > 0);
+    if (!anyAlive) {
+      showGameOver('Team-Runde beendet!');
+    }
+  }
+}
+
+function showGameOver(customTitle = null) {
   inGame = false;
+  engine.running = false;
   audio.playGameOver();
   const best = saveBestScore(engine.score);
 
-  resultTitle.textContent = currentMode === MODES.COOP
-    ? 'Koop-Runde beendet!'
-    : currentMode === MODES.VERSUS
-      ? 'Versus-Runde beendet!'
-      : 'Spiel vorbei!';
+  resultTitle.textContent = customTitle || 'Spiel vorbei!';
   resultScore.textContent = String(engine.score);
-  resultPopped.textContent = String(engine.poppedCount);
+  resultPopped.textContent = String(engine.passedCount);
   resultCombo.textContent = String(engine.maxCombo);
   resultBest.textContent = String(best);
 
-  if (net && currentMode === MODES.VERSUS) {
+  if (net) {
     resultMpList.classList.remove('hidden');
     resultMpList.innerHTML = '';
-    const sorted = Array.from(net.players.values()).sort((a, b) => (b.score || 0) - (a.score || 0));
+    const sorted = Array.from(net.players.values()).sort(
+      (a, b) => (Number(b.alive) - Number(a.alive)) || (b.score || 0) - (a.score || 0)
+    );
     sorted.forEach((p, idx) => {
       const row = document.createElement('div');
       row.className = 'roster-row';
-      row.innerHTML = `<span>#${idx + 1} ${p.name}</span><span>${p.score || 0} Pkt</span>`;
+      const status = p.alive ? `${'♥'.repeat(Math.max(1, p.hearts || 1))} Überlebt` : 'Aus';
+      row.innerHTML = `<span>#${idx + 1} ${p.name}</span><span>${p.score || 0} Pkt · ${status}</span>`;
       resultMpList.appendChild(row);
     });
   } else {
@@ -352,7 +374,7 @@ function connectRoom({ isHost, code }) {
     code,
     isHost,
     name: playerName,
-    mode: MODES.COOP,
+    mode: MODES.SURVIVAL,
     onStatus: (s) => { netStatus.textContent = s; },
     onError: (err) => {
       if (net) { net.close(); net = null; }
@@ -387,7 +409,8 @@ function connectRoom({ isHost, code }) {
           pose: st.p || 0,
           angleDeg: st.a || 0,
           tangle: st.a || 0,
-          alive: true
+          hearts: rec?.hearts ?? STARTING_HEARTS,
+          alive: rec?.alive ?? true
         };
         remotePlayers.set(id, rp);
       }
@@ -398,39 +421,28 @@ function connectRoom({ isHost, code }) {
       if (rec) {
         rp.name = rec.name;
         rp.slot = rec.slot;
+        rp.hearts = rec.hearts;
+        rp.alive = rec.alive;
       }
     },
-    onCoopPop: (evt) => {
-      if (currentMode !== MODES.COOP || !inGame) return;
-      const popped = engine.popBubbleById(evt.bubbleId, evt.playerIds || []);
-      if (popped) {
-        audio.playPop(popped.combo);
-        renderer.addPopEffect(popped.x, popped.y, `+${popped.gained}`, '#fef08a');
+    onPlayerStat: (id, stat) => {
+      const rp = remotePlayers.get(id);
+      if (rp) {
+        rp.hearts = stat.hearts;
+        rp.alive = stat.alive;
+      }
+      if (inGame) {
         updateHUD();
+        checkMultiplayerMatchEnd();
       }
-    },
-    onCoopMiss: (evt) => {
-      if (currentMode !== MODES.COOP || !inGame) return;
-      const idx = engine.bubbles.findIndex((b) => b.id === evt.bubbleId);
-      if (idx !== -1) engine.bubbles.splice(idx, 1);
-      engine.hearts = evt.heartsLeft;
-      engine.combo = 0;
-      audio.playMiss();
-      renderer.addMissEffect(evt.x ?? 0.5, 0.96);
-      updateHUD();
-      if (engine.hearts <= 0) {
-        engine.gameOver = true;
-        engine.running = false;
-        showGameOver();
-      }
-    },
-    onVersusUpdate: () => {
-      if (inGame) updateHUD();
     },
     onPlayerLeave: (id) => {
       remotePlayers.delete(id);
       updateLobbyUI();
-      if (inGame) updateHUD();
+      if (inGame) {
+        updateHUD();
+        checkMultiplayerMatchEnd();
+      }
     }
   });
 
@@ -541,14 +553,16 @@ function animate(nowMs) {
   const dt = Math.min(0.05, (nowMs - prevTime) / 1000);
   prevTime = nowMs;
 
-  // Continuous ArrowLeft / ArrowRight rotation
   if (inGame) {
-    const rotDir = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0);
-    if (rotDir !== 0) {
-      localPlayer.angleDeg = normalizeAngleDeg(localPlayer.angleDeg + rotDir * 175 * dt);
+    // Continuous rotation with Left/Right Arrows
+    if (localPlayer.alive) {
+      const rotDir = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0);
+      if (rotDir !== 0) {
+        localPlayer.angleDeg = normalizeAngleDeg(localPlayer.angleDeg + rotDir * 185 * dt);
+      }
     }
 
-    // Smooth remote player interpolation
+    // Interpolate remote homies
     const lerp = Math.min(1, dt * 16);
     for (const rp of remotePlayers.values()) {
       rp.x += (rp.tx - rp.x) * lerp;
@@ -557,40 +571,46 @@ function animate(nowMs) {
       rp.angleDeg = normalizeAngleDeg(rp.angleDeg + diff * lerp);
     }
 
-    // Active players evaluated against bubbles
-    const evalPlayers = currentMode === MODES.COOP
-      ? [localPlayer, ...Array.from(remotePlayers.values())]
-      : [localPlayer];
+    const res = engine.step(dt, localPlayer);
+    localPlayer.hearts = engine.hearts;
+    localPlayer.alive = engine.localAlive;
 
-    const res = engine.step(dt, evalPlayers);
-
-    for (const pop of res.popped) {
-      audio.playPop(pop.combo);
-      const label = pop.combo >= 3 ? `+${pop.gained}  x${pop.combo}!` : `+${pop.gained}`;
-      renderer.addPopEffect(pop.x, pop.y, label, '#fef08a');
-      if (net && currentMode === MODES.COOP) {
-        net.sendCoopPop({ bubbleId: pop.id, playerIds: pop.playerIds });
-      }
-      if (net && currentMode === MODES.VERSUS) {
-        net.sendVersusStat({ score: engine.score, hearts: engine.hearts, alive: !engine.gameOver });
+    for (const pass of res.passed) {
+      audio.playPop(pass.combo);
+      const label = pass.combo >= 2 ? `PASST! +${pass.gained} (x${pass.combo})` : `PASST! +${pass.gained}`;
+      renderer.triggerPassEffect(localPlayer.x, localPlayer.y, label);
+      if (net) {
+        net.sendPlayerStat({
+          score: engine.score,
+          hearts: engine.hearts,
+          alive: engine.localAlive,
+          eliminatedAtGate: engine.eliminatedAtGate
+        });
       }
       updateHUD();
     }
 
-    for (const miss of res.missed) {
+    for (const bonk of res.bonked) {
       audio.playMiss();
-      renderer.addMissEffect(miss.x, miss.y);
-      if (net && currentMode === MODES.COOP && net.isHost) {
-        net.sendCoopMiss({ bubbleId: miss.id, x: miss.x, heartsLeft: miss.heartsLeft });
-      }
-      if (net && currentMode === MODES.VERSUS) {
-        net.sendVersusStat({ score: engine.score, hearts: engine.hearts, alive: !engine.gameOver });
+      renderer.triggerBonkEffect(localPlayer.x, localPlayer.y);
+      if (net) {
+        net.sendPlayerStat({
+          score: engine.score,
+          hearts: engine.hearts,
+          alive: engine.localAlive,
+          eliminatedAtGate: engine.eliminatedAtGate
+        });
       }
       updateHUD();
     }
 
-    if (res.gameOverTriggered) {
-      showGameOver();
+    if (res.localEliminated) {
+      if (currentMode === MODES.SOLO) {
+        showGameOver('Spiel vorbei!');
+      } else {
+        updateHUD();
+        checkMultiplayerMatchEnd();
+      }
     }
 
     // 20 Hz state sync
@@ -607,13 +627,15 @@ function animate(nowMs) {
   }
 
   const visiblePlayers = inGame
-    ? (currentMode === MODES.COOP ? [localPlayer, ...Array.from(remotePlayers.values())] : [localPlayer])
+    ? [localPlayer, ...Array.from(remotePlayers.values())]
     : [];
 
   renderer.renderFrame({
     timeSec: nowMs * 0.001,
     dt,
-    bubbles: inGame ? engine.bubbles : [],
+    distance: inGame ? engine.distance : nowMs * 0.012,
+    gates: inGame ? engine.gates : [],
+    nextGate: inGame ? engine.getNextGate() : null,
     players: visiblePlayers,
     localId: localPlayer.id
   });

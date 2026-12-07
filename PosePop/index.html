@@ -42,9 +42,13 @@
         <canvas id="pose-wheel-canvas" width="176" height="176"></canvas>
         <div class="wheel-legend">
           <span><b>Pose:</b> A/D &middot; Q/E &middot; Rad &middot; Klick &middot; 1–5</span>
-          <span><b>Drehen:</b> &larr;/&rarr; oder Shift+Rad</span>
+          <span><b>Drehen:</b> &larr;/&rarr; &middot; Shift+Rad &middot; R: 0&deg;</span>
         </div>
       </div>
+    </div>
+
+    <div id="spectator-banner" class="spectator-banner hidden">
+      Ausgeschieden! Du schaust deinen Homies im Tunnel zu...
     </div>
   </div>
 
@@ -59,7 +63,7 @@
           <strong id="result-score">0</strong>
         </div>
         <div class="stat-box">
-          <span class="stat-label">Blasen</span>
+          <span class="stat-label">Tore</span>
           <strong id="result-popped">0</strong>
         </div>
         <div class="stat-box">
@@ -89,7 +93,7 @@
 
       <div class="lobby-title">
         <h1>Pose<span>Pop</span></h1>
-        <p>Schlüpfe in die richtige von 5 Posen, drehe deinen Charakter und lass jede Blase platzen!</p>
+        <p>Fliege mit deinen Freunden durch einen langen Tunnel, wähle eine von 5 Posen und drehe dich im richtigen Winkel durch jedes Loch!</p>
       </div>
 
       <!-- Main Menu / Connect -->
@@ -123,14 +127,14 @@
         </div>
 
         <div class="mode-switch">
-          <button class="seg-btn active" data-mode="coop" type="button">Koop (Gemeinsame 3 ♥ &amp; Team-Score)</button>
-          <button class="seg-btn" data-mode="versus" type="button">Versus (Eigene 3 ♥ &amp; Highscore-Duell)</button>
+          <button class="seg-btn active" data-mode="survival" type="button">Survival (Letzter im Tunnel gewinnt / Remis)</button>
+          <button class="seg-btn" data-mode="coop" type="button">Koop-Flug (Gemeinsam so weit wie möglich)</button>
         </div>
 
         <div class="roster-panel">
           <div class="roster-head">
             <span>Spieler (<span id="roster-count">1</span>/4)</span>
-            <span class="muted">Gleiche Blasen-Wellen für alle</span>
+            <span class="muted">Gleiche Tunnel-Tore für alle</span>
           </div>
           <div id="roster-list" class="roster-list"></div>
         </div>
