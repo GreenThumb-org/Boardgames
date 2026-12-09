@@ -13,10 +13,13 @@
       <header class="lobby-header">
         <div class="lobby-topbar">
           <a class="back-link" href="../index.html">&larr; GreenThumbGames</a>
-          <div class="brand-badge">PLANETFORGE // CO-OP AUTOMATION</div>
+          <div class="lobby-topbar-right">
+            <button id="btn-lobby-guide" type="button" class="btn btn-secondary btn-sm">Controls &amp; Guide</button>
+            <div class="brand-badge">PLANETFORGE // V2 AUTOMATION</div>
+          </div>
         </div>
         <h1>PlanetForge</h1>
-        <p class="subtitle">Explore uncharted biomes, extract finite ore veins, build multi-step automated factories, and complete the orbital goal together (up to 6 players).</p>
+        <p class="subtitle">Explore 200&times;200 to 2000&times;2000 uncharted planets, tap infinite purity-graded ore veins, build multi-tile automated factories, and advance through 3 Tiers, the Orbital Goal &amp; Endless Waves (1&ndash;6 players).</p>
       </header>
 
       <div id="lobby-error" class="banner-error hidden" role="alert"></div>
@@ -31,6 +34,12 @@
 
         <div class="card">
           <h2>Host New Expedition</h2>
+          <label class="field-label" for="select-map-size">Planet Map Size</label>
+          <select id="select-map-size">
+            <option value="small">Small &mdash; 200&times;200</option>
+            <option value="medium" selected>Medium &mdash; 500&times;500</option>
+            <option value="large">Large &mdash; 2000&times;2000</option>
+          </select>
           <p class="hint">Generate a fresh planet and invite up to 5 teammates across any network with a 5-character room code.</p>
           <button id="btn-create-lobby" type="button" class="btn btn-primary">Create Lobby</button>
         </div>
@@ -57,6 +66,7 @@
             </div>
           </div>
           <div class="room-meta">
+            <div id="lobby-map-size" class="map-size-badge">Map: 500&times;500</div>
             <div id="net-status-badge" class="net-status-badge">Cross-Network Relay Ready</div>
             <div class="crew-counter">
               <span class="field-label">Crew</span>
@@ -89,6 +99,17 @@
         <div id="saved-games-list" class="saved-games-list"></div>
       </section>
     </div>
+
+    <!-- LOBBY CONTROLS & GUIDE MODAL -->
+    <div id="modal-guide" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-guide-title">
+      <div class="modal-dialog">
+        <div class="modal-header">
+          <h2 id="modal-guide-title">PlanetForge V2 &mdash; Controls, Systems &amp; Codex</h2>
+          <button id="btn-close-guide-modal" type="button" class="btn btn-secondary btn-sm">Close (Esc)</button>
+        </div>
+        <div id="modal-guide-body" class="modal-body"></div>
+      </div>
+    </div>
   </main>
 
   <!-- GAME SCREEN -->
@@ -97,9 +118,10 @@
       <div class="hud-brand">PLANETFORGE</div>
       <div class="hud-pills">
         <div class="hud-pill hud-pill-copy" title="Click to copy room code"><span class="pill-label">Room</span> <strong id="hud-room-code">-----</strong></div>
+        <div class="hud-pill"><span class="pill-label">Planet</span> <strong id="hud-planet-name">Terra Prime</strong></div>
         <div class="hud-pill"><span class="pill-label">Crew</span> <strong id="hud-player-count">0/6</strong></div>
-        <div class="hud-pill"><span class="pill-label">Drill</span> <strong id="hud-drill-tier">Mk1</strong></div>
-        <div class="hud-pill"><span class="pill-label">Grid</span> <strong id="hud-machine-tier">Mk1</strong></div>
+        <div class="hud-pill"><span class="pill-label">Tier</span> <strong id="hud-drill-tier">Tier 1 / 3</strong></div>
+        <div class="hud-pill"><span class="pill-label">Stage</span> <strong id="hud-machine-tier">1.1</strong></div>
         <div class="hud-pill"><span class="pill-label">Explored</span> <strong id="hud-explored-pct">0%</strong></div>
       </div>
       <div class="hud-actions">
@@ -113,56 +135,111 @@
       <div class="canvas-stage">
         <canvas id="game-canvas"></canvas>
         <div id="hud-status-toast" class="status-toast hidden" role="status"></div>
+        <div id="hub-prompt-banner" class="hub-prompt-banner hidden" role="status"></div>
         <div class="controls-legend">
           <span><strong>WASD/Arrows</strong> Move</span>
+          <span><strong>Wheel</strong> Zoom</span>
           <span><strong>Click Mine</strong> Extract</span>
-          <span><strong>Build + Click</strong> Place</span>
+          <span><strong>1-5 / Drag</strong> Place</span>
           <span><strong>R</strong> Rotate</span>
-          <span><strong>Click Machine</strong> Inspect</span>
-          <span><strong>Esc</strong> Clear Tool</span>
+          <span><strong>C</strong> Center</span>
+          <span><strong>H</strong> Guide</span>
+          <span><strong>Esc</strong> Clear</span>
         </div>
       </div>
 
       <aside class="sidebar">
-        <section id="panel-goal" class="side-panel">
-          <h2 class="panel-title">Hub Orbital Goal</h2>
-          <div id="goal-list" class="panel-body"></div>
-        </section>
+        <nav class="sidebar-tabs" role="tablist">
+          <button id="tab-btn-factory" type="button" class="tab-btn active" role="tab" aria-selected="true">Factory</button>
+          <button id="tab-btn-build" type="button" class="tab-btn" role="tab" aria-selected="false">Build</button>
+          <button id="tab-btn-workbench" type="button" class="tab-btn" role="tab" aria-selected="false">Workbench</button>
+          <button id="tab-btn-guide" type="button" class="tab-btn" role="tab" aria-selected="false">Guide (H)</button>
+        </nav>
 
-        <section id="panel-upgrades" class="side-panel">
-          <h2 class="panel-title">Tech Upgrades</h2>
-          <div class="panel-body upgrade-stack">
-            <div class="upgrade-box">
-              <div id="drill-upgrade-info" class="upgrade-info"></div>
-              <button id="btn-upgrade-drill" type="button" class="btn btn-primary btn-sm">Upgrade Drill</button>
+        <div id="tab-panel-factory" class="tab-panel active">
+          <section id="panel-goal" class="side-panel">
+            <h2 class="panel-title">Milestones &amp; Orbital Goal</h2>
+            <div id="goal-list" class="panel-body"></div>
+          </section>
+
+          <section id="panel-scanner" class="side-panel">
+            <h2 class="panel-title">Resource Scanner</h2>
+            <div class="panel-body">
+              <label class="field-label" for="scanner-resource-select">Target Resource</label>
+              <select id="scanner-resource-select"></select>
+              <div id="scanner-readout" class="scanner-readout muted">Select an ore deposit to scan direction and distance.</div>
             </div>
-            <div class="upgrade-box">
-              <div id="machine-upgrade-info" class="upgrade-info"></div>
-              <button id="btn-upgrade-machine" type="button" class="btn btn-primary btn-sm">Upgrade Machinery</button>
+          </section>
+
+          <section id="panel-inspector" class="side-panel">
+            <h2 class="panel-title">Machine Inspector</h2>
+            <div id="inspector-body" class="panel-body">
+              <p class="muted">Click any placed machine on the map to configure recipes, transfer items, or dismantle.</p>
             </div>
-          </div>
-        </section>
+          </section>
 
-        <section id="panel-inspector" class="side-panel">
-          <h2 class="panel-title">Machine Inspector</h2>
-          <div id="inspector-body" class="panel-body">
-            <p class="muted">Click any placed machine on the map to configure recipes, transfer items, or dismantle.</p>
-          </div>
-        </section>
+          <section id="panel-inventory" class="side-panel">
+            <h2 class="panel-title">Personal Inventory</h2>
+            <div id="inventory-list" class="panel-body"></div>
+          </section>
 
-        <section id="panel-inventory" class="side-panel">
-          <h2 class="panel-title">Shared Stockpile</h2>
-          <div id="inventory-list" class="panel-body"></div>
-        </section>
+          <section id="panel-players" class="side-panel">
+            <h2 class="panel-title">Squad Roster</h2>
+            <div id="players-list" class="panel-body"></div>
+          </section>
 
-        <section id="panel-players" class="side-panel">
-          <h2 class="panel-title">Squad Roster</h2>
-          <div id="players-list" class="panel-body"></div>
-        </section>
+          <section id="panel-upgrades" class="side-panel hidden" aria-hidden="true">
+            <h2 class="panel-title">Tech Upgrades</h2>
+            <div class="panel-body upgrade-stack">
+              <div class="upgrade-box">
+                <div id="drill-upgrade-info" class="upgrade-info"></div>
+                <button id="btn-upgrade-drill" type="button" class="btn btn-primary btn-sm">Upgrade Drill</button>
+              </div>
+              <div class="upgrade-box">
+                <div id="machine-upgrade-info" class="upgrade-info"></div>
+                <button id="btn-upgrade-machine" type="button" class="btn btn-primary btn-sm">Upgrade Machinery</button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div id="tab-panel-build" class="tab-panel hidden">
+          <section class="side-panel">
+            <h2 class="panel-title">Build Catalog &amp; Favorites (Max 5)</h2>
+            <div id="build-catalog-list" class="panel-body"></div>
+          </section>
+        </div>
+
+        <div id="tab-panel-workbench" class="tab-panel hidden">
+          <section class="side-panel">
+            <h2 class="panel-title">Manual Crafting</h2>
+            <div id="workbench-proximity-banner" class="proximity-banner out-of-range">Pocket Crafting Only &mdash; Move near the Expedition Hub or a Workbench for more recipes</div>
+            <div id="workbench-recipe-list" class="panel-body"></div>
+          </section>
+        </div>
+
+        <div id="tab-panel-guide" class="tab-panel hidden">
+          <section class="side-panel">
+            <h2 class="panel-title">Controls, Systems &amp; Codex</h2>
+            <div id="guide-content-body" class="panel-body guide-body"></div>
+          </section>
+        </div>
       </aside>
     </div>
 
     <footer id="panel-build-bar" class="build-bar"></footer>
+
+    <div id="modal-planets" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-planets-title">
+      <div class="modal-dialog">
+        <div class="modal-header">
+          <h2 id="modal-planets-title">Star Chart &mdash; Select Destination Planet</h2>
+          <button id="btn-close-planets-modal" type="button" class="btn btn-secondary btn-sm">Close (Esc)</button>
+        </div>
+        <div id="modal-planets-body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <div id="planet-fade-overlay" class="planet-fade-overlay hidden" aria-hidden="true"></div>
   </section>
 
   <script src="https://unpkg.com/mqtt@5/dist/mqtt.min.js"></script>

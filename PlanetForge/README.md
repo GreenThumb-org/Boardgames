@@ -1,6 +1,6 @@
 # PlanetForge
 
-**PlanetForge** is a multiplayer Satisfactory / Robot-Planet-style 2D top-down exploration and factory-automation web game. Up to 6 players share a planet, push back the fog-of-war, extract finite ore veins across 4 biome tiers, build multi-step conveyor and machine production lines, unlock drill and machinery upgrades, and complete the Hub's orbital resource goal together.
+**PlanetForge** is a multiplayer Satisfactory / Robot-Planet-style 2D top-down exploration and factory-automation web game. Up to 6 players share a planet (`200×200`, `500×500`, or `2000×2000`), push back the fog-of-war, extract **infinite scarce ore veins** with **Impure (0.5x) / Normal (1.0x) / Pure (2.0x)** purities across 4 biome tiers, build multi-tile (`2×2`, `3×3`, `4×4`) production lines with `2 / 5 / 10 items/s` conveyor belts, craft at a **Workbench** (`≤ 4.5` tiles), and advance through **3 Tiers (9 Milestones) → Final Orbital Project Goal → Endless Scaling Waves** together.
 
 ## Launching & Hosting
 
@@ -21,7 +21,7 @@ PlanetForge runs 100% client-side in any modern browser—no backend server is r
 
 - **Zero-Setup Transport**: Uses a **Multi-Relay MQTT over WSS** mesh with an automatic **Port-443 HTTPS `ntfy.sh` fallback**, allowing players across different networks, NATs, and restrictive firewalls to connect without port forwarding or a dedicated server.
 - **Invite Links (`?code=`)**: Creating a lobby generates a room code and shareable `?code=<ROOM_CODE>` invite link that auto-fills and joins the session when opened.
-- **Mid-Game Join & Reconnect**: Teammates can join an active expedition mid-game or reconnect after a page reload or network drop—their robot position, explored terrain, machines, and shared stockpile stay synchronized.
+- **Mid-Game Join & Reconnect**: Teammates can join an active expedition mid-game or reconnect after a page reload or network drop—their robot position, explored terrain, machines, and shared stockpile stay synchronized (using deterministic on-demand biomes + varint-RLE fog-of-war bitsets).
 - **Automatic Host Migration**: If the current host disconnects, another connected player automatically takes over simulation authority so the factory keeps running without interruption.
 
 ## Save & Continue Later
@@ -29,33 +29,33 @@ PlanetForge runs 100% client-side in any modern browser—no backend server is r
 - **Auto-Save**: Active worlds are periodically auto-saved in the browser so progress is preserved across sessions.
 - **Browser Save Slots**: Create, overwrite, load, or delete manual save slots stored locally in the browser (`localStorage`).
 - **`.json` Export / Import**: Export any saved world or active game state to a portable `.json` file for backup or sharing, and import `.json` save files back into your save slots.
-- **Resume into New Multiplayer Lobbies**: Load any saved world (auto-save, manual slot, or imported `.json`) when hosting a new lobby to continue exploring and building together with friends, keeping all explored fog-of-war, mine reserves, placed machines, conveyor items, upgrades, and Hub progress intact.
+- **Resume into New Multiplayer Lobbies**: Load any saved world (auto-save, manual slot, or imported `.json`) when hosting a new lobby to continue exploring and building together with friends, keeping all explored fog-of-war, mines, multi-tile machines, conveyor items, milestones, and endless wave progress intact.
 
 ## Playing in the Browser
 
 ### Controls
 - **WASD / Arrow Keys**: Move your robot and reveal uncharted terrain (fog-of-war).
-- **Left-Click Mine** (with *Interact / Drill* selected): Manually extract ore from an adjacent vein.
-- **1–6 or Build Bar + Left-Click Tile**: Place an Extractor, Conveyor Belt, Smelter, Constructor, Assembler, or Quantum Fabricator.
+- **Mouse Wheel**: Smoothly zoom in and out (`14px`–`64px` per tile).
+- **Left-Click Mine** (with *Interact / Drill* selected): Manually extract ore from a nearby vein (`≤ 3.2` tiles).
+- **1–9 or Build Bar + Left-Click Tile**: Place a Conveyor Belt (`Mk1–Mk3`), Drill (`Mk1–Mk3`), Workbench, Smelter (`2×2`), Constructor (`2×2`), Assembler (`3×3`), or Manufacturer (`4×4`).
+- **Click & Drag (with Conveyor Belt selected)**: Rapidly lay a line of conveyor belts.
 - **R**: Rotate machine / conveyor output direction (`N`, `E`, `S`, `W`).
-- **Left-Click Placed Machine**: Open the **Machine Inspector** to select a recipe, deposit inputs from the Shared Stockpile, collect outputs, or dismantle (full resource refund).
-- **Esc**: Clear the active build tool or close the Machine Inspector.
+- **Left-Click Placed Machine**: Open the **Machine Inspector** to select a recipe, feed inputs from the Shared Stockpile, collect outputs, or dismantle.
+- **C / Click Minimap**: Recenter camera on your robot (or jump view on the `160×160` cached minimap).
+- **H**: Toggle the **Controls & Guide** tab (also accessible from the Lobby screen).
+- **Esc**: Clear the active build tool or close the Machine Inspector / Guide modal.
 
 ### Crafting Chain & Progression Overview
-1. **Biomes & Finite Ores**:
-   - **Verdant Landing Flats (T1)**: `Iron Ore`, `Copper Ore` (Hand Drill Mk1 / Grid Mk1)
-   - **Rust & Silica Dunes (T2)**: `Silicon Quartz` (requires Drill Mk2 / Grid Mk2)
-   - **Basalt Crags (T3)**: `Titanium Vein` (requires Drill Mk3 / Grid Mk3)
-   - **Luminescent Crystal Ridge (T4)**: `Quantum Crystal` (requires Drill Mk4 / Grid Mk4)
-2. **Multi-Step Production**:
-   - **Auto-Extractor** (on a mine) → **Conveyor Belt** → **Smelter** (`iron_ingot`, `copper_ingot`, `silicon_wafer`, `titanium_ingot`)
-   - **Constructor**: `iron_plate`, `copper_wire`, `reinforced_frame`
-   - **Assembler** (Grid Mk2+): `circuit_board`, `servo_motor`
-   - **Quantum Fabricator** (Grid Mk3+): `orbital_relay`
-3. **Upgrades & Hub Goal**:
-   - Upgrade **Drills (Mk1–Mk4)** for higher ore tiers, larger yield per swing, and shorter cooldowns.
-   - Upgrade **Machinery Grid (Mk1–Mk4)** to unlock `Assembler`, `Quantum Fabricator`, higher-tier automated extraction, and up to `2.5x` processing/conveyor speed.
-   - Deliver crafted parts from the Shared Stockpile to the **Hub Orbital Goal** (`20 Iron Plate`, `10 Circuit Board`, `6 Servo Motor`, `4 Orbital Relay`) to win together.
+1. **Infinite Scarce Mines & Purity**:
+   - **6 Ores**: Tier 1 (`Iron Ore`, `Copper Ore`, `Limestone`), Tier 2 (`Coal`, `Quartz Ore`), Tier 3 (`Caterium-Titanium`).
+   - **Purity**: `Impure (0.5x)`, `Normal (1.0x)`, `Pure (2.0x)` scales Drill `Mk1–Mk3` extraction speed. Mines never deplete (`∞`).
+2. **Belts & Multi-Tile Machines**:
+   - **Conveyor Belts**: `Mk1` (`2 items/s`), `Mk2` (`5 items/s`), `Mk3` (`10 items/s`)—supports in-place tier upgrades.
+   - **Multi-Tile Processors**: `Smelter` (`2×2`, 1 rear input), `Constructor` (`2×2`, 1 rear input), `Assembler` (`3×3`, 2 rear inputs), `Manufacturer` (`4×4`, 4 parallel rear inputs) with cyan rear input arrows and amber front output arrow.
+   - **Workbench (`1×1`)**: Stand within `4.5` tiles to unlock full manual crafting recipes in the **Workbench** tab.
+3. **3-Tier Milestones → Final Goal → Endless Scaling**:
+   - Complete **Milestones 1.1–3.3** across **3 Tiers** to unlock higher-tier drills, belts, crafters, and recipes.
+   - Deliver the **Final Project Goal** (`Orbital Project Core`, `Computer`, `Heavy Modular Frame`, `Concrete`, `Iron Plate`) to achieve Victory, then continue into **Endless Scaling Waves**.
 
 ## Running Tests
 
@@ -68,7 +68,3 @@ node PlanetForge/tests/unit.test.mjs
 # .NET simulation, protocol, save snapshot & static contract tests (.NET 10 SDK)
 dotnet run --project PlanetForge/tests/PlanetForge.Tests --nologo
 ```
-
-## Extending Content (`GameRegistry`)
-
-All biomes, ores, items, machines, recipes, upgrade tiers, and Hub goal targets are data-driven records defined in `PlanetForge/src/PlanetForge.Core/Content/GameRegistry.cs` (`ContentModels.cs`) and mirrored in `PlanetForge/js/catalog.js`. To add new content, update both registries (and `GET /api/catalog` on the optional .NET server automatically exposes the updated registry).

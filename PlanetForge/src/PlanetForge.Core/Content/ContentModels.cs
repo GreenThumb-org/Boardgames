@@ -7,7 +7,11 @@ public enum MachineCategory
 {
     Extractor,
     Transport,
-    Processor
+    Processor,
+    Workbench,
+    Storage,
+    Hub,
+    Rocket
 }
 
 public sealed record BiomeDef(
@@ -17,7 +21,13 @@ public sealed record BiomeDef(
     string ColorHex,
     double MoveSpeedMul);
 
-public sealed record ReserveRange(int Min, int Max);
+public sealed record MapSizePreset(
+    string Id,
+    string Label,
+    int Width,
+    int Height,
+    int MineCount,
+    int MinSpacing);
 
 public sealed record OreDef(
     string Id,
@@ -26,7 +36,6 @@ public sealed record OreDef(
     int RequiredDrillTier,
     string BiomeId,
     string ColorHex,
-    [property: JsonIgnore] ReserveRange MineReserveRange,
     [property: JsonIgnore] int TargetCount = 2,
     [property: JsonIgnore] IReadOnlyList<string>? SecondaryBiomeIds = null);
 
@@ -41,46 +50,56 @@ public sealed record MachineDef(
     string Id,
     string Name,
     MachineCategory Category,
-    int RequiredMachineTier,
+    int Tier,
+    string? RequiredMilestoneId,
     int BaseCycleMs,
     IReadOnlyDictionary<string, int> BuildCost,
-    string ColorHex);
+    string ColorHex,
+    int FootprintW = 1,
+    int FootprintH = 1,
+    int InputCount = 0,
+    int MaxOreTier = 0,
+    int StorageCapacity = 0);
 
 public sealed record RecipeDef(
     string Id,
     string MachineId,
-    int RequiredMachineTier,
+    int Tier,
+    string? RequiredMilestoneId,
     int DurationMs,
+    IReadOnlyDictionary<string, int> Inputs,
+    IReadOnlyDictionary<string, int> Outputs,
+    string? Name = null);
+
+public sealed record ManualRecipeDef(
+    string Id,
+    string Name,
+    int Tier,
+    string? RequiredMilestoneId,
+    bool RequiresWorkbench,
     IReadOnlyDictionary<string, int> Inputs,
     IReadOnlyDictionary<string, int> Outputs);
 
-public sealed record DrillTierDef(
-    int Tier,
+public sealed record MilestoneDef(
     string Id,
-    string Name,
-    int MaxOreTier,
-    int ExtractYield,
-    int CooldownMs,
-    IReadOnlyDictionary<string, int> Cost);
-
-public sealed record MachineTierDef(
     int Tier,
-    string Id,
+    int Index,
     string Name,
-    double SpeedMultiplier,
-    int MaxExtractorOreTier,
-    IReadOnlyList<string> Unlocks,
-    IReadOnlyDictionary<string, int> Cost);
+    string Description,
+    IReadOnlyDictionary<string, int> Required,
+    IReadOnlyList<string> Unlocks);
 
 public sealed record GoalSpec(IReadOnlyDictionary<string, int> Required);
 
 public sealed record CatalogSnapshot(
     int CatalogVersion,
     IReadOnlyList<BiomeDef> Biomes,
+    IReadOnlyList<MapSizePreset> MapSizes,
     IReadOnlyList<OreDef> Ores,
     IReadOnlyList<ItemDef> Items,
     IReadOnlyList<MachineDef> Machines,
     IReadOnlyList<RecipeDef> Recipes,
-    IReadOnlyList<DrillTierDef> DrillTiers,
-    IReadOnlyList<MachineTierDef> MachineTiers,
-    IReadOnlyDictionary<string, int> GoalRequired);
+    IReadOnlyList<ManualRecipeDef> ManualRecipes,
+    IReadOnlyList<MilestoneDef> Milestones,
+    IReadOnlyDictionary<string, int> FinalGoal,
+    IReadOnlyDictionary<string, int> StarterInventory);

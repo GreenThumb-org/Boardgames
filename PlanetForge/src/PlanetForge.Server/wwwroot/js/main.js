@@ -18,8 +18,11 @@ class PlanetForgeApp {
       inGame: false,
       buildTool: null,
       buildDir: 1,
-      selectedMachinePos: null
+      selectedMachinePos: null,
+      scannerOreId: undefined
     };
+    this._lastServerScannerOreId = undefined;
+    this._pendingScannerSync = false;
 
     this.latestLobbyState = null;
     this.latestGameState = null;
@@ -35,12 +38,31 @@ class PlanetForgeApp {
       onRotateDir: () => this._rotateDir(),
       onSetRecipe: (x, y, recipeId) => this.net.sendAction("set_recipe", { x, y, recipeId }),
       onDepositMachine: (x, y, itemId, amount) => this.net.sendAction("deposit_machine", { x, y, itemId, amount }),
-      onCollectMachine: (x, y) => this.net.sendAction("collect_machine", { x, y }),
+      onCollectMachine: (x, y, itemId = null, amount = null) => {
+        const payload = { x, y };
+        if (itemId) {
+          payload.itemId = itemId;
+        }
+        if (typeof amount === "number" && amount > 0) {
+          payload.amount = amount;
+        }
+        this.net.sendAction("collect_machine", payload);
+      },
       onRemoveMachine: (x, y) => {
         this.net.sendAction("remove_machine", { x, y });
         this._setSelectedMachine(null);
       },
       onDeliverGoal: (itemId, amount) => this.net.sendAction("deliver_goal", { itemId, amount }),
+      onCraftManual: (recipeId, amount) => this.net.sendAction("craft_manual", { recipeId, amount }),
+      onSetScanner: (oreId) => this._setScannerOre(oreId),
+      onDetonateTnt: () => this.net.sendAction("detonate_tnt", {}),
+      onTravelPlanet: (planetId) => this.net.sendAction("travel_planet", { planetId }),
+      onOpenPlanetModal: () => this.hud.setPlanetsModalOpen(true, this.latestGameState),
+      onFavoritesChanged: () => {
+        if (this.latestGameState && this.catalog) {
+          this.hud.renderGameHud(this.latestGameState, this.catalog, this.uiState);
+        }
+      },
       onContinueSave: (slot) => this._continueSavedSlot(slot),
       onExportSaveSlot: (slot) => this._exportSavedSlot(slot),
       onDeleteSaveSlot: (slot) => this._deleteSavedSlot(slot)
@@ -49,19 +71,35 @@ class PlanetForgeApp {
     this.input = new InputController(this.canvas, this.renderer, {
       onMove: (dx, dy) => this.net.sendAction("move", { dx, dy }),
       onMine: (x, y) => this.net.sendAction("mine", { x, y }),
-      onPlaceMachine: (machineId, x, y) => {
+      onPlaceMachine: (machineId, x, y, dirOverride = null) => {
         this.net.sendAction("place_machine", {
           machineId,
           x,
           y,
-          dir: this.uiState.buildDir
+          dir: dirOverride !== null && dirOverride !== undefined ? dirOverride : this.uiState.buildDir
         });
       },
+      onPlaceTnt: (x, y) => this.net.sendAction("place_tnt", { x, y }),
+      onSetBuildDir: (dir) => {
+        this.uiState.buildDir = ((dir % 4) + 4) % 4;
+        this.renderer.setBuildPreview(this.uiState.buildTool, this.uiState.buildDir);
+        if (this.latestGameState && this.catalog) {
+          this.hud.renderGameHud(this.latestGameState, this.catalog, this.uiState);
+        }
+      },
+      getFavoriteMachines: () => this.hud.getFavoriteMachines(),
       onSelectMachine: (pos) => this._setSelectedMachine(pos),
       onRotateDir: () => this._rotateDir(),
       onSelectBuildTool: (machineId) => this._setBuildTool(machineId),
+      onToggleGuide: () => this.hud.toggleGuideTab(),
       onClearSelection: () => {
-        if (this.uiState.buildTool) {
+        if (this.hud.isPlanetsModalOpen()) {
+          this.hud.setPlanetsModalOpen(false);
+        } else if (this.hud.isLobbyGuideOpen()) {
+          this.hud.setLobbyGuideOpen(false);
+        } else if (this.hud.activeTab === "guide") {
+          this.hud.setActiveTab("factory");
+        } else if (this.uiState.buildTool) {
           this._setBuildTool(null);
         } else {
           this._setSelectedMachine(null);
@@ -93,14 +131,51 @@ class PlanetForgeApp {
         if (this.leftRoomGuard) {
           return;
         }
+        const prevPlanetId = this.latestGameState ? (this.latestGameState.planetId || "home") : null;
+        const wasHubPlaced = Boolean(this.latestGameState && this.latestGameState.hubPlaced);
+        const wasInGame = this.uiState.inGame;
         this.latestGameState = state;
+        const nextPlanetId = state.planetId || "home";
+
         if (!this.uiState.inGame && state.phase === "playing") {
           this.uiState.inGame = true;
           this.lastAutoSavedRevision = -1;
           this.renderer.resetCamera();
           this.hud.showGameScreen();
           this.input.setGameActive(true);
+        } else if (wasInGame && prevPlanetId && prevPlanetId !== nextPlanetId) {
+          this.hud.triggerPlanetFade();
+          this.renderer.resetCamera();
+          this._setSelectedMachine(null);
+          this._setBuildTool(null);
+          this.hud.showToast("Arrived at " + (state.planetName || nextPlanetId) + "!", false);
         }
+
+        if (state.hubPlaced && this.uiState.buildTool === "hub") {
+          this.uiState.buildTool = null;
+          this.renderer.setBuildPreview(null, this.uiState.buildDir);
+        }
+        if (wasInGame && !wasHubPlaced && state.hubPlaced) {
+          this.hud.showToast("Expedition Hub deployed! Workbench & Goal delivery unlocked.", false);
+        }
+
+        const players = Array.isArray(state.players) ? state.players : [];
+        const localPlayer = players.find((p) => p.playerId === this.uiState.localPlayerId) || null;
+        const serverOreId = localPlayer && typeof localPlayer.scannerOreId === "string" && localPlayer.scannerOreId.length > 0
+          ? localPlayer.scannerOreId
+          : null;
+        if (serverOreId !== this._lastServerScannerOreId) {
+          this._lastServerScannerOreId = serverOreId;
+          if (this.uiState.scannerOreId === undefined || serverOreId === this.uiState.scannerOreId || !this._pendingScannerSync) {
+            this.uiState.scannerOreId = serverOreId;
+          }
+          if (serverOreId === this.uiState.scannerOreId) {
+            this._pendingScannerSync = false;
+          }
+        } else if (this.uiState.scannerOreId === undefined) {
+          this.uiState.scannerOreId = serverOreId;
+        }
+
         this.input.updateContext(state, this.catalog, this.uiState.buildTool);
         this.hud.renderGameHud(state, this.catalog, this.uiState);
       },
@@ -111,10 +186,8 @@ class PlanetForgeApp {
         if (!res.ok) {
           const text = res.message || res.errorCode || "Action rejected.";
           this.hud.showToast(text, true);
-        } else if (res.kind === "upgrade_drill") {
-          this.hud.showToast("Drill upgraded!", false);
-        } else if (res.kind === "upgrade_machine_tier") {
-          this.hud.showToast("Machinery tier upgraded!", false);
+        } else if (res.kind === "craft_manual") {
+          this.hud.showToast("Crafted!", false);
         } else if (res.kind === "deliver_goal") {
           this.hud.showToast("Delivered parts to Hub.", false);
         }
@@ -186,6 +259,7 @@ class PlanetForgeApp {
 
     try {
       this.catalog = await this.net.fetchCatalog();
+      this.hud.setCatalog(this.catalog);
     } catch (err) {
       this.hud.setLobbyError(err && err.message ? err.message : "Unable to load game catalog.");
     }
@@ -350,7 +424,7 @@ class PlanetForgeApp {
     this.leftRoomGuard = false;
     this.activeResumeSnapshot = snapshot;
     try {
-      await this.net.createLobby(playerName, { snapshot });
+      await this.net.createLobby(playerName, { snapshot, mapSize: this.hud.getSelectedMapSizeId() });
       this.hud.setResumeBanner(formatSaveSummaryText(snapshot));
     } catch (err) {
       this.activeResumeSnapshot = null;
@@ -455,7 +529,7 @@ class PlanetForgeApp {
       this.activeResumeSnapshot = null;
       this.hud.setResumeBanner("");
       try {
-        await this.net.createLobby(playerName);
+        await this.net.createLobby(playerName, { mapSize: this.hud.getSelectedMapSizeId() });
       } catch (err) {
         this.hud.setLobbyError(err && err.message ? err.message : "Failed to connect to relay.");
       }
@@ -548,13 +622,65 @@ class PlanetForgeApp {
       this.net.startGame();
     });
 
-    dom.btnUpgradeDrill.addEventListener("click", () => {
-      this.net.sendAction("upgrade_drill", {});
+    if (dom.selectMapSize && dom.lobbyMapSize) {
+      dom.selectMapSize.addEventListener("change", () => {
+        dom.lobbyMapSize.textContent = "Map: " + this.hud.getSelectedMapLabel();
+      });
+    }
+
+    if (dom.btnLobbyGuide) {
+      dom.btnLobbyGuide.addEventListener("click", () => this.hud.setLobbyGuideOpen(true));
+    }
+    if (dom.btnCloseGuideModal) {
+      dom.btnCloseGuideModal.addEventListener("click", () => this.hud.setLobbyGuideOpen(false));
+    }
+    if (dom.modalGuide) {
+      dom.modalGuide.addEventListener("click", (e) => {
+        if (e.target === dom.modalGuide) {
+          this.hud.setLobbyGuideOpen(false);
+        }
+      });
+    }
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && this.hud.isLobbyGuideOpen()) {
+        this.hud.setLobbyGuideOpen(false);
+      }
     });
 
-    dom.btnUpgradeMachine.addEventListener("click", () => {
-      this.net.sendAction("upgrade_machine_tier", {});
-    });
+    if (dom.tabBtnFactory) {
+      dom.tabBtnFactory.addEventListener("click", () => this.hud.setActiveTab("factory"));
+    }
+    if (dom.tabBtnBuild) {
+      dom.tabBtnBuild.addEventListener("click", () => {
+        this.hud.setActiveTab("build");
+        this.hud.lastBuildCatalogSig = null;
+        if (this.latestGameState && this.catalog) {
+          this.hud.renderGameHud(this.latestGameState, this.catalog, this.uiState);
+        }
+      });
+    }
+    if (dom.btnClosePlanetsModal) {
+      dom.btnClosePlanetsModal.addEventListener("click", () => this.hud.setPlanetsModalOpen(false));
+    }
+    if (dom.modalPlanets) {
+      dom.modalPlanets.addEventListener("click", (e) => {
+        if (e.target === dom.modalPlanets) {
+          this.hud.setPlanetsModalOpen(false);
+        }
+      });
+    }
+    if (dom.tabBtnWorkbench) {
+      dom.tabBtnWorkbench.addEventListener("click", () => {
+        this.hud.setActiveTab("workbench");
+        this.hud.lastWorkbenchKey = null;
+        if (this.latestGameState && this.catalog) {
+          this.hud.renderGameHud(this.latestGameState, this.catalog, this.uiState);
+        }
+      });
+    }
+    if (dom.tabBtnGuide) {
+      dom.tabBtnGuide.addEventListener("click", () => this.hud.setActiveTab("guide"));
+    }
 
     if (dom.btnSaveGame) {
       dom.btnSaveGame.addEventListener("click", () => {
@@ -575,11 +701,15 @@ class PlanetForgeApp {
       this.uiState.inGame = false;
       this.uiState.buildTool = null;
       this.uiState.selectedMachinePos = null;
+      this.uiState.scannerOreId = undefined;
+      this._lastServerScannerOreId = undefined;
+      this._pendingScannerSync = false;
       this.latestGameState = null;
       this.latestLobbyState = null;
       this.activeResumeSnapshot = null;
       this.lastAutoSavedRevision = -1;
       this.input.setGameActive(false);
+      this.hud.setActiveTab("factory");
       this.input.updateContext(null, this.catalog, null);
       this.renderer.setBuildPreview(null, this.uiState.buildDir);
       this.renderer.setSelectedMachine(null);
@@ -610,6 +740,16 @@ class PlanetForgeApp {
     }
   }
 
+  _setScannerOre(oreId) {
+    const normalized = typeof oreId === "string" && oreId.trim().length > 0 ? oreId.trim() : null;
+    this.uiState.scannerOreId = normalized;
+    this._pendingScannerSync = true;
+    this.net.sendAction("set_scanner", { oreId: normalized });
+    if (this.latestGameState && this.catalog) {
+      this.hud.renderGameHud(this.latestGameState, this.catalog, this.uiState);
+    }
+  }
+
   _setSelectedMachine(pos) {
     this.uiState.selectedMachinePos = pos;
     this.renderer.setSelectedMachine(pos);
@@ -621,7 +761,12 @@ class PlanetForgeApp {
   _startRenderLoop() {
     const frame = () => {
       if (this.uiState.inGame) {
-        this.renderer.render(this.latestGameState, this.catalog, this.uiState.localPlayerId);
+        this.renderer.render(
+          this.latestGameState,
+          this.catalog,
+          this.uiState.localPlayerId,
+          this.uiState.scannerOreId
+        );
       }
       this.rafId = window.requestAnimationFrame(frame);
     };

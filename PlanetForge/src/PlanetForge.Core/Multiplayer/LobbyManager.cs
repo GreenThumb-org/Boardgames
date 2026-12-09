@@ -186,9 +186,19 @@ public sealed class LobbyManager : IAsyncDisposable
                 {
                     if (!TryReadOptionalString(root, "playerName", out string? playerName) ||
                         !TryReadOptionalString(root, "playerId", out string? requestedPlayerId) ||
-                        !TryReadOptionalInt32(root, "seed", out int? requestedSeed))
+                        !TryReadOptionalInt32(root, "seed", out int? requestedSeed) ||
+                        !TryReadOptionalString(root, "mapSize", out string? requestedMapSize))
                     {
                         conn.Enqueue(ProtocolSnapshot.SerializeError(ProtocolErrors.InvalidMessage, "Invalid 'create_lobby' payload."));
+                        return (currentSession, currentPlayerId);
+                    }
+
+                    string mapSizeId = string.IsNullOrWhiteSpace(requestedMapSize)
+                        ? World.WorldGenerator.DefaultMapSizeId
+                        : requestedMapSize.Trim().ToLowerInvariant();
+                    if (!Registry.TryGetMapSize(mapSizeId, out _))
+                    {
+                        conn.Enqueue(ProtocolSnapshot.SerializeError(ProtocolErrors.InvalidMessage, $"Unknown mapSize '{requestedMapSize}'."));
                         return (currentSession, currentPlayerId);
                     }
 
@@ -201,7 +211,7 @@ public sealed class LobbyManager : IAsyncDisposable
 
                     string playerId = NormalizeOrGeneratePlayerId(requestedPlayerId);
                     int seed = requestedSeed ?? Random.Shared.Next();
-                    LobbySession newSession = CreateRoom(seed);
+                    LobbySession newSession = CreateRoom(seed, mapSizeId);
 
                     var joinResult = await newSession.JoinAsync(playerId, playerName, conn).ConfigureAwait(false);
                     if (joinResult.Status != JoinStatus.Joined)
@@ -318,7 +328,7 @@ public sealed class LobbyManager : IAsyncDisposable
         }
     }
 
-    private LobbySession CreateRoom(int seed)
+    private LobbySession CreateRoom(int seed, string mapSizeId = World.WorldGenerator.DefaultMapSizeId)
     {
         lock (_createLock)
         {
@@ -327,7 +337,7 @@ public sealed class LobbyManager : IAsyncDisposable
                 string code = GenerateRoomCode();
                 if (!_rooms.ContainsKey(code))
                 {
-                    var session = new LobbySession(code, seed, Registry, RemoveRoomAsync);
+                    var session = new LobbySession(code, seed, mapSizeId, Registry, RemoveRoomAsync);
                     if (_rooms.TryAdd(code, session))
                         return session;
                 }
