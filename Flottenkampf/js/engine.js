@@ -118,21 +118,26 @@ export const TEAM_THEMES = [
   { name: 'Team Orange', color: '#fb923c', dark: '#7c2d12' }
 ];
 
-export function getTeamForSeat(seat, mode) {
+export function getTeamForSeat(seat, mode, ctx = null) {
   if (mode !== MODES.TEAMS) return seat;
-  return seat % 2; // 0 & 2 -> Team 0 (Blau), 1 & 3 -> Team 1 (Orange)
+  const list = Array.isArray(ctx) ? ctx : (ctx && Array.isArray(ctx.players) ? ctx.players : null);
+  if (list) {
+    const p = list.find((x, i) => (typeof x?.seat === 'number' ? x.seat : i) === seat);
+    if (p && (p.team === 0 || p.team === 1)) return p.team;
+  }
+  return seat % 2; // Fallback: 0 & 2 -> Team 0 (Blau), 1 & 3 -> Team 1 (Orange)
 }
 
-export function getDisplayTheme(seat, mode) {
+export function getDisplayTheme(seat, mode, ctx = null) {
   if (mode === MODES.TEAMS) {
-    return TEAM_THEMES[getTeamForSeat(seat, mode) % 2];
+    return TEAM_THEMES[getTeamForSeat(seat, mode, ctx) % 2];
   }
   return SEAT_THEMES[seat % SEAT_THEMES.length];
 }
 
-export function areAllies(seatA, seatB, mode) {
+export function areAllies(seatA, seatB, mode, ctx = null) {
   if (seatA === seatB) return true;
-  if (mode === MODES.TEAMS) return getTeamForSeat(seatA, mode) === getTeamForSeat(seatB, mode);
+  if (mode === MODES.TEAMS) return getTeamForSeat(seatA, mode, ctx) === getTeamForSeat(seatB, mode, ctx);
   return false;
 }
 
@@ -286,20 +291,20 @@ function createBoardObj(size, ships) {
 export function getTargetBoardIndex(state, shooterSeat) {
   if (state.mode === MODES.TEAMS) {
     // Team 0 (Blau) shoots at Board 1 (Orange); Team 1 (Orange) shoots at Board 0 (Blau)
-    return 1 - getTeamForSeat(shooterSeat, MODES.TEAMS);
+    return 1 - getTeamForSeat(shooterSeat, MODES.TEAMS, state);
   }
   return 0;
 }
 
 export function getOwnBoardIndex(state, seat) {
   if (state.mode === MODES.TEAMS) {
-    return getTeamForSeat(seat, MODES.TEAMS);
+    return getTeamForSeat(seat, MODES.TEAMS, state);
   }
   return 0;
 }
 
 export function createMatch({
-  players, // [{ name, seat }]
+  players, // [{ name, seat, team? }]
   mode = MODES.FFA,
   tactical = true,
   abilities = null,
@@ -311,11 +316,31 @@ export function createMatch({
   const abilitiesConfig = normalizeAbilityConfig(abilities, !!tactical);
   const anyAbilityEnabled = Object.values(abilitiesConfig).some((n) => n > 0);
 
+  // Resolve 2v2 team assignments (respect leader's choices when balanced 2 vs 2)
+  let teamBySeat = null;
+  if (actualMode === MODES.TEAMS) {
+    const t0 = [];
+    const t1 = [];
+    for (let seat = 0; seat < count; seat++) {
+      const chosen = players[seat]?.team;
+      if (chosen === 0) t0.push(seat);
+      else if (chosen === 1) t1.push(seat);
+    }
+    if (t0.length === 2 && t1.length === 2) {
+      teamBySeat = [0, 0, 0, 0];
+      for (const s of t0) teamBySeat[s] = 0;
+      for (const s of t1) teamBySeat[s] = 1;
+    } else {
+      teamBySeat = [0, 1, 0, 1];
+    }
+  }
+
   const boards = [];
   if (actualMode === MODES.TEAMS) {
-    // Board 0 = Team Blau (seats 0 & 2), Board 1 = Team Orange (seats 1 & 3)
-    boards.push(createBoardObj(boardSize, generateBoardFleets([0, 2], boardSize, rng)));
-    boards.push(createBoardObj(boardSize, generateBoardFleets([1, 3], boardSize, rng)));
+    const team0Seats = [0, 1, 2, 3].filter((s) => teamBySeat[s] === 0);
+    const team1Seats = [0, 1, 2, 3].filter((s) => teamBySeat[s] === 1);
+    boards.push(createBoardObj(boardSize, generateBoardFleets(team0Seats, boardSize, rng)));
+    boards.push(createBoardObj(boardSize, generateBoardFleets(team1Seats, boardSize, rng)));
   } else {
     const seats = Array.from({ length: count }, (_, i) => i);
     boards.push(createBoardObj(boardSize, generateBoardFleets(seats, boardSize, rng)));
@@ -326,7 +351,7 @@ export function createMatch({
     playerRecords.push({
       seat,
       name: String(players[seat]?.name || `Kapitän ${seat + 1}`).slice(0, 14),
-      team: getTeamForSeat(seat, actualMode),
+      team: actualMode === MODES.TEAMS ? teamBySeat[seat] : seat,
       alive: true,
       sunkShips: 0,
       hitsScored: 0,
@@ -634,14 +659,14 @@ export function applyAction(state, seat, action, rng = Math.random) {
       advanceTurn(state);
     } else if (res.type === 'hit') {
       const targetLabel = state.mode === MODES.TEAMS
-        ? TEAM_THEMES[getTeamForSeat(res.owner, MODES.TEAMS)].name
+        ? TEAM_THEMES[getTeamForSeat(res.owner, MODES.TEAMS, state)].name
         : state.players[res.owner].name;
       pushLog(state, `${autoTag}${actor.name} trifft ${targetLabel} auf ${coord}!`, 'hit');
       state.streak += 1;
       state.turnSeq += 1;
     } else if (res.type === 'sunk') {
       const targetLabel = state.mode === MODES.TEAMS
-        ? TEAM_THEMES[getTeamForSeat(res.owner, MODES.TEAMS)].name
+        ? TEAM_THEMES[getTeamForSeat(res.owner, MODES.TEAMS, state)].name
         : state.players[res.owner].name;
       pushLog(state, `💥 ${autoTag}${actor.name} versenkt ${targetLabel}s ${res.shipName} auf ${coord}!`, 'sunk');
       if (res.eliminatedOwner) {
@@ -784,7 +809,7 @@ export function applyAction(state, seat, action, rng = Math.random) {
  * Produces a privacy-safe view for `viewerSeat`.
  */
 export function toPublicView(state, viewerSeat) {
-  const viewerTeam = getTeamForSeat(viewerSeat, state.mode);
+  const viewerTeam = getTeamForSeat(viewerSeat, state.mode, state);
 
   const boards = state.boards.map((board, bIdx) => {
     const isOwnTeamBoard = state.mode === MODES.TEAMS && bIdx === viewerTeam;

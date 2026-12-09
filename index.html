@@ -7,15 +7,17 @@
   <title>GreenThumbGames</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,700;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <link rel="stylesheet" href="shared/menu.css?v=20261209">
+  <link rel="stylesheet" href="shared/menu.css?v=20261209g">
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+  <script src="shared/menu-helpers.js?v=20261209b"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
       font-family: var(--gt-font-ui);
-      background: radial-gradient(circle at 50% -12%, var(--gt-bg-glow) 0%, var(--gt-bg) 58%) var(--gt-bg);
+      background-color: var(--gt-bg);
       color: var(--gt-text);
       min-height: 100vh;
       display: flex;
@@ -24,16 +26,16 @@
 
     .wrap {
       width: 100%;
-      max-width: 1260px;
+      max-width: 1220px;
       margin: 0 auto;
-      padding-left: clamp(16px, 3.2vw, 36px);
-      padding-right: clamp(16px, 3.2vw, 36px);
+      padding-left: clamp(18px, 3.5vw, 40px);
+      padding-right: clamp(18px, 3.5vw, 40px);
     }
 
-    /* ---------- Editorial Botanical Header ---------- */
+    /* ---------- Minimalist Matte Header ---------- */
     .hub-header {
       border-bottom: 1px solid var(--gt-line);
-      background: linear-gradient(120deg, rgba(18, 42, 32, 0.72), rgba(11, 22, 17, 0.35));
+      background: #132820;
     }
 
     .hub-header .wrap {
@@ -42,8 +44,8 @@
       align-items: center;
       justify-content: space-between;
       gap: 20px;
-      padding-top: clamp(28px, 4.5vw, 46px);
-      padding-bottom: clamp(28px, 4.5vw, 46px);
+      padding-top: clamp(24px, 4vw, 40px);
+      padding-bottom: clamp(24px, 4vw, 40px);
     }
 
     .brand-lockup {
@@ -52,6 +54,7 @@
       gap: 18px;
     }
 
+    /* Original uniform rounded logo box */
     .logo {
       width: 58px;
       height: 58px;
@@ -59,51 +62,121 @@
       display: grid;
       place-items: center;
       border-radius: 16px;
-      background: rgba(94, 230, 176, 0.12);
-      border: 1px solid rgba(94, 230, 176, 0.28);
+      background: #1c4436;
+      border: 1px solid rgba(110, 231, 183, 0.3);
       color: var(--gt-emerald);
       font-size: 26px;
     }
 
     .hub-header h1 {
       font-family: var(--gt-font-display);
-      font-size: clamp(30px, 5vw, 48px);
-      font-weight: 700;
-      letter-spacing: -0.025em;
-      line-height: 1.05;
+      font-size: clamp(30px, 5.2vw, 50px);
+      font-weight: 800;
+      letter-spacing: -0.035em;
+      line-height: 1.04;
       color: var(--gt-text);
     }
 
     .hub-header h1 span {
       color: var(--gt-gold);
-      font-style: italic;
-      font-weight: 500;
+      font-style: normal;
+      font-weight: 800;
     }
 
     .hub-header p {
-      margin-top: 6px;
+      margin-top: 8px;
       color: var(--gt-muted);
       font-size: 15px;
-      max-width: 54ch;
+      max-width: 52ch;
+      line-height: 1.55;
     }
 
     .hub-count {
       font-variant-numeric: tabular-nums;
-      padding: 7px 14px;
+      padding: 7px 16px;
       border-radius: 999px;
       font-size: 13px;
-      font-weight: 600;
-      color: var(--gt-emerald);
-      background: rgba(94, 230, 176, 0.1);
-      border: 1px solid rgba(94, 230, 176, 0.24);
+      font-weight: 700;
+      color: var(--gt-gold);
+      background: rgba(126, 159, 53, 0.16);
+      border: 1px solid rgba(205, 227, 141, 0.24);
       white-space: nowrap;
     }
 
-    /* ---------- Main & Toolbar ---------- */
+    .hub-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+
+    .hub-right-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    @media (max-width: 720px) {
+      .hub-right {
+        width: 100%;
+        align-items: stretch;
+      }
+      .hub-right-row {
+        justify-content: space-between;
+      }
+    }
+
+    .quick-join {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 5px 5px 14px;
+      border-radius: 999px;
+      background: var(--gt-surface-inset);
+      border: 1px solid var(--gt-line-strong);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .quick-join:focus-within {
+      border-color: var(--gt-gold);
+      box-shadow: 0 0 0 3px rgba(205, 226, 145, 0.2);
+    }
+
+    .quick-join-input {
+      width: 195px;
+      background: transparent;
+      border: none;
+      color: var(--gt-text);
+      font: 700 13.5px/1.2 var(--gt-font-ui);
+      letter-spacing: 0.06em;
+      outline: none;
+    }
+
+    .quick-join-input::placeholder {
+      color: rgba(189, 208, 156, 0.56);
+      font-weight: 500;
+      letter-spacing: 0;
+    }
+
+    @media (max-width: 720px) {
+      .quick-join-input { flex: 1; width: auto; }
+    }
+
+    .quick-join-status {
+      font-size: 12.5px;
+      color: var(--gt-muted);
+      min-height: 1.2em;
+    }
+
+    .quick-join-status.error { color: #f8c2b3; }
+
+    /* ---------- Main & Minimalist Toolbar ---------- */
     main {
       flex: 1;
       padding-top: clamp(28px, 4vw, 44px);
-      padding-bottom: clamp(40px, 6vw, 68px);
+      padding-bottom: clamp(48px, 7vw, 80px);
     }
 
     .toolbar {
@@ -112,8 +185,8 @@
       align-items: center;
       justify-content: space-between;
       gap: 14px 20px;
-      padding-bottom: 20px;
-      margin-bottom: 24px;
+      padding-bottom: 22px;
+      margin-bottom: 28px;
       border-bottom: 1px solid var(--gt-line);
     }
 
@@ -124,12 +197,12 @@
     }
 
     .filter-pill {
-      padding: 8px 15px;
+      padding: 8px 16px;
       border-radius: 999px;
       border: 1px solid var(--gt-line);
       background: var(--gt-surface);
       color: var(--gt-muted);
-      font: 600 13.5px/1.2 var(--gt-font-ui);
+      font: 700 13px/1.2 var(--gt-font-ui);
       cursor: pointer;
       transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
     }
@@ -153,41 +226,41 @@
 
     .search-wrap {
       position: relative;
-      width: min(100%, 280px);
+      width: min(100%, 270px);
     }
 
     .search-wrap i {
       position: absolute;
-      left: 13px;
+      left: 14px;
       top: 50%;
       transform: translateY(-50%);
       color: var(--gt-muted);
-      font-size: 13.5px;
+      font-size: 13px;
       pointer-events: none;
     }
 
     .search-input {
       width: 100%;
-      padding: 9px 14px 9px 36px;
+      padding: 9px 14px 9px 38px;
       border-radius: 999px;
       border: 1px solid var(--gt-line-strong);
       background: var(--gt-surface-inset);
       color: var(--gt-text);
-      font: 500 14px/1.3 var(--gt-font-ui);
+      font: 500 13.5px/1.3 var(--gt-font-ui);
       transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
 
-    .search-input::placeholder { color: rgba(152, 180, 164, 0.55); }
+    .search-input::placeholder { color: rgba(158, 176, 140, 0.52); }
     .search-input:focus {
       outline: none;
       border-color: var(--gt-gold);
-      box-shadow: 0 0 0 3px rgba(232, 190, 83, 0.16);
+      box-shadow: 0 0 0 3px rgba(205, 227, 141, 0.18);
     }
 
-    /* ---------- Game Grid & Cards ---------- */
+    /* ---------- Airy Minimalist Game Grid & Cards ---------- */
     .grid {
       display: grid;
-      gap: clamp(18px, 2.5vw, 26px);
+      gap: clamp(20px, 2.6vw, 28px);
       grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
     }
 
@@ -203,17 +276,18 @@
       overflow: hidden;
       text-decoration: none;
       color: inherit;
-      border-radius: 16px;
-      background: color-mix(in srgb, var(--c2) 34%, var(--gt-surface));
-      border: 1px solid color-mix(in srgb, var(--accent) 20%, rgba(152, 180, 164, 0.16));
-      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.24s ease, box-shadow 0.24s ease;
+      border-radius: 18px;
+      background: var(--c2);
+      background: color-mix(in srgb, var(--c2) 84%, #0b0e0a);
+      border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s ease, box-shadow 0.22s ease;
     }
 
     .card:hover,
     .card:focus-visible {
       transform: translateY(-4px);
       border-color: var(--accent);
-      box-shadow: 0 18px 36px rgba(3, 9, 6, 0.48);
+      box-shadow: 0 18px 34px rgba(7, 12, 5, 0.44);
     }
 
     .card:focus-visible {
@@ -223,7 +297,7 @@
 
     .cover {
       position: relative;
-      height: 172px;
+      height: 168px;
       padding: 20px;
       overflow: hidden;
       display: flex;
@@ -245,24 +319,12 @@
       content: '';
       position: absolute;
       inset: 0;
-      background: linear-gradient(82deg, var(--c2) 10%, transparent 70%);
-      opacity: 0.86;
+      background: linear-gradient(82deg, var(--c2) 10%, transparent 72%);
+      opacity: 0.84;
     }
 
-    .bubble {
-      position: absolute;
-      right: -30px;
-      bottom: -30px;
-      width: 120px;
-      height: 120px;
-      border-radius: 50%;
-      background: rgba(255, 255, 255, 0.06);
-      z-index: 1;
-      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-    }
+    .bubble { display: none; }
 
-    .card:hover .bubble,
-    .card:focus-visible .bubble { transform: scale(1.22); }
     .card:hover .art,
     .card:focus-visible .art { transform: scale(1.06); }
 
@@ -278,13 +340,14 @@
     .badge {
       padding: 4px 11px;
       border-radius: 999px;
-      font-size: 12px;
-      font-weight: 600;
-      background: rgba(8, 16, 12, 0.52);
+      font-size: 11.5px;
+      font-weight: 700;
+      background: rgba(16, 24, 13, 0.56);
       border: 1px solid rgba(255, 255, 255, 0.14);
-      color: #edf4ee;
+      color: #eef3e1;
     }
 
+    /* Uniform rounded icon chip on every game card */
     .icon {
       width: 34px;
       height: 34px;
@@ -292,27 +355,27 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background: rgba(8, 16, 12, 0.42);
-      color: #edf4ee;
-      transition: background 0.22s ease, color 0.22s ease;
+      background: rgba(10, 20, 15, 0.56);
+      color: #eaf3ec;
+      transition: background 0.2s ease, color 0.2s ease;
     }
 
     .card:hover .icon,
     .card:focus-visible .icon {
       background: var(--accent);
-      color: #0b1611;
+      color: #151f11;
     }
 
     .cover h3 {
       position: relative;
       z-index: 2;
       font-family: var(--gt-font-display);
-      font-size: 24px;
-      font-weight: 700;
-      letter-spacing: -0.02em;
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
       color: #fff;
-      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
-      transition: color 0.22s ease;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+      transition: color 0.2s ease;
     }
 
     .card:hover h3,
@@ -320,16 +383,16 @@
 
     .card p {
       padding: 18px 20px 20px;
-      font-size: 14px;
+      font-size: 13.5px;
       line-height: 1.6;
-      color: #c2d4c9;
+      color: color-mix(in srgb, var(--accent) 22%, #e6ede2);
       flex: 1;
     }
 
     /* ---------- Footer ---------- */
     footer {
       border-top: 1px solid var(--gt-line);
-      background: #08100c;
+      background: #102119;
     }
 
     footer .wrap {
@@ -348,11 +411,12 @@
     footer .foot-brand {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      font-weight: 600;
+      gap: 9px;
+      font-weight: 700;
+      color: var(--gt-text);
     }
 
-    footer i { color: var(--gt-emerald); }
+    footer i { color: var(--gt-gold); }
 
     @media (prefers-reduced-motion: reduce) {
       .card, .art, .bubble { transition: none; }
@@ -367,10 +431,15 @@
         <div class="logo" aria-hidden="true"><i class="fa-solid fa-seedling"></i></div>
         <div>
           <h1>GreenThumb<span>Games</span></h1>
-          <p>Brettspiele, 3D-Arenen &amp; Party-Spiele zum direkten Online-Spielen über Raumcode.</p>
         </div>
       </div>
-      <span id="hub-count" class="hub-count">Spiele werden geladen…</span>
+      <div class="hub-right">
+        <form id="hub-join-form" class="quick-join" autocomplete="off">
+          <input id="hub-join-code" class="quick-join-input" type="text" maxlength="140" placeholder="Code (ABCDE) oder Link…" aria-label="Raumcode oder Einladungslink" spellcheck="false">
+          <button id="hub-join-btn" class="gt-btn primary sm" type="submit">Beitreten</button>
+        </form>
+        <span id="hub-join-status" class="quick-join-status" role="status"></span>
+      </div>
     </div>
   </header>
 
@@ -436,9 +505,70 @@
 
       const grid = document.getElementById('games-grid');
       const statusEl = document.getElementById('grid-status');
-      const countEl = document.getElementById('hub-count');
       const searchEl = document.getElementById('hub-search');
       const filterPills = Array.from(document.querySelectorAll('#filter-pills .filter-pill'));
+      const joinForm = document.getElementById('hub-join-form');
+      const joinInput = document.getElementById('hub-join-code');
+      const joinBtn = document.getElementById('hub-join-btn');
+      const joinStatus = document.getElementById('hub-join-status');
+
+      async function handleQuickJoin(rawInput) {
+        const val = String(rawInput || '').trim();
+        if (!val) {
+          joinStatus.textContent = 'Bitte 5-stelligen Code oder Link eingeben.';
+          joinStatus.className = 'quick-join-status error';
+          return;
+        }
+
+        // 1. Pasted full or relative invite link (e.g. .../ChessVSCheckers/index.html?code=ABCDE)
+        const linkMatch = val.match(/([A-Za-z0-9_-]+\/index\.html\?code=[A-Za-z0-9]{5})/i);
+        if (linkMatch) {
+          joinStatus.textContent = 'Öffne Spiel…';
+          joinStatus.className = 'quick-join-status';
+          window.location.href = linkMatch[1];
+          return;
+        }
+
+        // 2. 5-character room code -> MQTT directory lookup
+        const code = val.toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (code.length !== 5) {
+          joinStatus.textContent = 'Der Raumcode hat genau 5 Zeichen.';
+          joinStatus.className = 'quick-join-status error';
+          return;
+        }
+
+        if (!window.GTMenu || !GTMenu.lookupRoom) {
+          joinStatus.textContent = 'Verbindungsdienst nicht geladen.';
+          joinStatus.className = 'quick-join-status error';
+          return;
+        }
+
+        joinBtn.disabled = true;
+        joinStatus.textContent = 'Suche Raum ' + code + '…';
+        joinStatus.className = 'quick-join-status';
+
+        const found = await GTMenu.lookupRoom(code, 4000);
+        joinBtn.disabled = false;
+
+        if (found && found.href) {
+          joinStatus.textContent = 'Raum gefunden – weiter zu ' + found.folder + '…';
+          window.location.href = found.href + '?code=' + encodeURIComponent(code);
+        } else {
+          joinStatus.textContent = 'Kein aktiver Raum mit Code „' + code + '“ gefunden.';
+          joinStatus.className = 'quick-join-status error';
+        }
+      }
+
+      joinForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        handleQuickJoin(joinInput.value);
+      });
+
+      const urlCode = new URLSearchParams(window.location.search).get('code');
+      if (urlCode) {
+        joinInput.value = urlCode.trim().toUpperCase().slice(0, 5);
+        handleQuickJoin(joinInput.value);
+      }
 
       const cardsByFolder = new Map();
       let allCards = [];
@@ -602,10 +732,6 @@
           return true;
         });
 
-        countEl.textContent = visible.length === allCards.length
-          ? (allCards.length + ' Spiele')
-          : (visible.length + ' von ' + allCards.length + ' Spielen');
-
         grid.replaceChildren();
         if (visible.length === 0) {
           statusEl.style.display = '';
@@ -645,7 +771,6 @@
       discoverGameFolders().then(async (folders) => {
         if (folders.length === 0) {
           statusEl.textContent = 'Keine Spieleordner gefunden.';
-          countEl.textContent = '0 Spiele';
           return;
         }
 

@@ -1,54 +1,78 @@
 /* ============================================================================
- * GreenThumbGames – Unified Menu & Lobby Design System ("Elevated Botanical Tabletop")
- * Shared by index.html, shared/lobby.js, and all 17 game menus/lobbies.
- * Strictly scoped to topbar, menus, and lobbies — never alters in-game canvases/boards.
+ * GreenThumbGames – Minimalist Botanical Design System (PowerPoint Palette)
+ * Exact colors & 4-corner botanical illustrations from the GreenThumb slides:
+ *   Deep Moss Green (#354d17), Canopy Panel (#283b11), Olive (#6e8c23),
+ *   Pistachio Lime (#cde291), Warm Clay Sand (#cfa982), Cream Ink (#eef3df).
+ * Strictly scoped to topbar, menus, and lobbies.
  * ============================================================================ */
 
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
+
 :root {
-  --gt-bg: #0b1611;
-  --gt-bg-glow: #173125;
-  --gt-surface: #12231b;
-  --gt-surface-raised: #182e24;
-  --gt-surface-inset: #0d1a14;
-  --gt-line: rgba(152, 180, 164, 0.18);
-  --gt-line-strong: rgba(152, 180, 164, 0.34);
-  --gt-text: #edf4ee;
-  --gt-muted: #98b4a4;
-  --gt-gold: #e8be53;
-  --gt-gold-hover: #f3ce6b;
-  --gt-gold-ink: #1e1604;
-  --gt-emerald: #5ee6b0;
-  --gt-danger: #e36459;
-  --gt-danger-soft: rgba(227, 100, 89, 0.14);
-  --gt-radius: 14px;
-  --gt-radius-sm: 10px;
-  --gt-shadow: 0 14px 36px rgba(3, 9, 6, 0.42);
-  --gt-font-display: 'Fraunces', Georgia, serif;
-  --gt-font-ui: 'Inter', system-ui, -apple-system, sans-serif;
+  --gt-bg: #152a20;            /* Original deep emerald-forest background */
+  --gt-bg-deep: #0e1e17;
+  --gt-bg-glow: #13352c;       /* Original top teal-emerald glow */
+  --gt-surface: #183024;       /* Matte dark botanical panel */
+  --gt-surface-raised: #203d2e;
+  --gt-surface-inset: #102119;
+  --gt-line: rgba(173, 214, 189, 0.18);
+  --gt-line-strong: rgba(173, 214, 189, 0.34);
+  --gt-text: #eaf3ec;
+  --gt-muted: #9eb9a8;
+  --gt-gold: #cde291;
+  --gt-gold-hover: #dbf0a2;
+  --gt-gold-ink: #13241a;
+  --gt-olive: #6e8c23;
+  --gt-emerald: #6ee7b7;
+  --gt-clay: #cfa982;
+  --gt-danger: #e2866f;
+  --gt-danger-soft: rgba(226, 134, 111, 0.16);
+  --gt-radius: 16px;
+  --gt-radius-sm: 12px;
+  --gt-shadow: 0 10px 24px rgba(5, 12, 8, 0.36);
+  --gt-font-display: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+  --gt-font-ui: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+
+  /* Subtle flowing topographic contour-hill wave lines (low opacity so UI stays primary) */
+  --gt-art-waves: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 900' preserveAspectRatio='none' fill='none'%3E%3Cg stroke='%239fe0c2' stroke-linecap='round' opacity='0.09'%3E%3Cpath stroke-width='2.2' d='M-40 240 C160 110 340 310 580 260 C820 210 1040 120 1480 280'/%3E%3Cpath stroke-width='1.3' d='M-40 272 C165 148 345 338 585 288 C825 238 1045 152 1480 308'/%3E%3Cpath stroke-width='1.2' d='M-40 304 C170 186 350 366 590 316 C830 266 1050 184 1480 336'/%3E%3Cpath stroke-width='1.1' d='M-40 336 C175 224 355 394 595 344 C835 294 1055 216 1480 364'/%3E%3Cpath stroke-width='1.0' d='M-40 368 C180 262 360 422 600 372 C840 322 1060 248 1480 392'/%3E%3Cpath stroke-width='2.2' d='M-40 520 C220 430 460 610 760 470 C1020 350 1220 420 1480 320'/%3E%3Cpath stroke-width='1.3' d='M-40 554 C225 466 465 642 765 504 C1025 384 1225 454 1480 356'/%3E%3Cpath stroke-width='1.2' d='M-40 588 C230 502 470 674 770 538 C1030 418 1230 488 1480 392'/%3E%3Cpath stroke-width='1.1' d='M-40 622 C235 538 475 706 775 572 C1035 452 1235 522 1480 428'/%3E%3Cpath stroke-width='1.0' d='M-40 656 C240 574 480 738 780 606 C1040 486 1240 556 1480 464'/%3E%3Cpath stroke-width='2.2' d='M-40 740 C240 660 480 820 790 710 C1080 608 1260 560 1480 630'/%3E%3Cpath stroke-width='1.3' d='M-40 774 C245 696 485 852 795 744 C1085 642 1265 596 1480 666'/%3E%3Cpath stroke-width='1.2' d='M-40 808 C250 732 490 884 800 778 C1090 676 1270 632 1480 702'/%3E%3Cpath stroke-width='1.1' d='M-40 842 C255 768 495 916 805 812 C1095 710 1275 668 1480 738'/%3E%3C/g%3E%3C/svg%3E");
+
+  /* 4-Corner Botanical Illustrations harmonized with #13352c / #152a20 */
+  --gt-art-tl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 320' fill='none'%3E%3Cpath d='M-10 -10 H245 C235 62 176 76 142 124 C108 172 68 206 -10 218 Z' fill='%230f241c'/%3E%3Cg stroke='%23cde291' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' opacity='0.36'%3E%3Cpath d='M12 10 C62 46 108 92 140 144'/%3E%3Cpath d='M24 18 C72 2 132 24 150 68 C124 66 108 74 106 84 C128 84 150 96 156 122 C126 148 78 158 40 132 C16 114 10 72 24 18 Z'/%3E%3Cellipse cx='86' cy='48' rx='7' ry='12' transform='rotate(-22 86 48)'/%3E%3Cellipse cx='62' cy='94' rx='6' ry='10' transform='rotate(-32 62 94)'/%3E%3Cellipse cx='118' cy='106' rx='5' ry='8' transform='rotate(-15 118 106)'/%3E%3C/g%3E%3Cellipse cx='56' cy='268' rx='22' ry='24' transform='rotate(-12 56 268)' fill='%23cfa982' opacity='0.34'/%3E%3Cellipse cx='96' cy='234' rx='11' ry='10' transform='rotate(18 96 234)' fill='%23cfa982' opacity='0.3'/%3E%3Cellipse cx='34' cy='228' rx='8' ry='9' fill='%23cfa982' opacity='0.28'/%3E%3C/svg%3E");
+  --gt-art-tr: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 300' fill='none'%3E%3Cpath d='M165 -10 H370 V140 C340 205 250 225 198 182 C158 148 152 68 165 -10 Z' fill='%236ee7b7' opacity='0.09'/%3E%3Cpath d='M225 -10 H370 V92 C320 112 254 78 225 -10 Z' fill='%231b4739' opacity='0.65'/%3E%3Cg stroke='%23cde291' stroke-width='1.45' stroke-linecap='round' stroke-linejoin='round' opacity='0.38'%3E%3Cpath d='M352 24 C290 36 226 68 162 114'/%3E%3Cpath d='M324 32 C314 14 298 6 284 4'/%3E%3Cpath d='M298 42 C288 22 270 12 252 10'/%3E%3Cpath d='M270 54 C258 34 240 24 220 22'/%3E%3Cpath d='M242 68 C230 48 212 38 192 38'/%3E%3Cpath d='M214 84 C202 66 186 58 170 60'/%3E%3Cpath d='M316 36 C308 62 296 86 280 104'/%3E%3Cpath d='M286 48 C278 76 264 102 246 122'/%3E%3Cpath d='M256 62 C248 92 232 118 212 138'/%3E%3Cpath d='M226 78 C218 106 202 128 184 144'/%3E%3C/g%3E%3C/svg%3E");
+  --gt-art-bl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 280' fill='none'%3E%3Cpath d='M-10 92 H126 C188 92 224 136 218 194 C212 246 168 290 102 290 H-10 Z' fill='%236ee7b7' opacity='0.08'/%3E%3Cpath d='M-10 175 C42 162 84 186 112 228 C134 260 156 276 188 290 H-10 Z' fill='%231b4739' opacity='0.6'/%3E%3Cg stroke='%23cde291' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' opacity='0.36'%3E%3Cpath d='M12 268 C58 214 114 166 184 132'/%3E%3Cpath d='M56 222 C44 182 54 142 78 118 C92 146 88 184 56 222 Z'/%3E%3Cpath d='M104 180 C98 148 110 120 138 106 C144 132 132 160 104 180 Z'/%3E%3Cpath d='M78 202 C112 198 144 210 162 232 C132 242 98 232 78 202 Z'/%3E%3Cpath d='M38 242 C72 242 100 254 114 274 C86 280 56 268 38 242 Z'/%3E%3C/g%3E%3C/svg%3E");
+  --gt-art-br: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 260' fill='none'%3E%3Cpath d='M410 270 H64 C90 198 140 182 184 204 C228 226 276 146 336 138 C368 134 392 118 410 102 Z' fill='%230f241c'/%3E%3Cpath d='M410 270 H170 C205 218 258 208 296 226 C334 244 374 184 410 168 Z' fill='%231b4739' opacity='0.58'/%3E%3Cellipse cx='278' cy='156' rx='12' ry='16' transform='rotate(14 278 156)' fill='%23cfa982' opacity='0.36'/%3E%3Cellipse cx='242' cy='132' rx='10' ry='11' fill='%23cfa982' opacity='0.3'/%3E%3Cellipse cx='316' cy='144' rx='11' ry='14' transform='rotate(-12 316 144)' fill='%23cfa982' opacity='0.34'/%3E%3Cellipse cx='298' cy='192' rx='14' ry='11' transform='rotate(-18 298 192)' fill='%23cfa982' opacity='0.36'/%3E%3Cellipse cx='336' cy='210' rx='10' ry='11' fill='%23cfa982' opacity='0.32'/%3E%3C/svg%3E");
 }
 
 /* Browser surfaces */
-::selection { background: rgba(94, 230, 176, 0.28); color: #edf4ee; }
-html { scrollbar-color: #274436 #0b1611; scrollbar-width: thin; }
+::selection { background: rgba(110, 231, 183, 0.28); color: #eaf3ec; }
+html { scrollbar-color: #275242 #152a20; scrollbar-width: thin; }
+
+/* Original #13352c -> #152a20 background + 4-Corner Botanical Art + Subtle Contour Waves */
+body {
+  background-color: var(--gt-bg);
+  background-image: var(--gt-art-tl), var(--gt-art-tr), var(--gt-art-bl), var(--gt-art-br), var(--gt-art-waves), radial-gradient(circle at 50% -10%, #13352c 0%, #152a20 65%);
+  background-position: top left, top right, bottom left, bottom right, center center, center center;
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
+  background-size: min(360px, 42vw) auto, min(360px, 42vw) auto, min(350px, 40vw) auto, min(400px, 46vw) auto, cover, cover;
+  background-attachment: fixed;
+}
 
 /* ============================================================================
  * 1. Canonical Topbar (all 17 games)
- *    Left: Back to Hub (../index.html)   Right: GreenThumbGames brand
+ *    Left: Back to Hub (../index.html)   Right: GreenThumbGames leaf mark
  * ============================================================================ */
 .gt-topbar,
 .topbar {
   position: sticky;
   top: 0;
   z-index: 60;
-  height: 56px;
+  height: 58px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding: 0 clamp(14px, 3vw, 28px);
-  background: rgba(11, 22, 17, 0.88);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  padding: 0 clamp(16px, 3vw, 32px);
+  background: #13251d;
   border-bottom: 1px solid var(--gt-line);
   font-family: var(--gt-font-ui);
 }
@@ -59,8 +83,8 @@ html { scrollbar-color: #274436 #0b1611; scrollbar-width: thin; }
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 12px;
-  margin-left: -8px;
+  padding: 7px 14px;
+  margin-left: -10px;
   border-radius: 999px;
   color: var(--gt-muted);
   text-decoration: none;
@@ -74,7 +98,7 @@ html { scrollbar-color: #274436 #0b1611; scrollbar-width: thin; }
 .topbar > a:first-child:hover,
 .topbar .back-link:hover {
   color: var(--gt-text);
-  background: rgba(152, 180, 164, 0.1);
+  background: rgba(205, 226, 145, 0.14);
 }
 
 .gt-topbar .gt-brand,
@@ -82,19 +106,31 @@ html { scrollbar-color: #274436 #0b1611; scrollbar-width: thin; }
 .topbar .topbar-brand {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   font-family: var(--gt-font-display);
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-size: 16.5px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
   color: var(--gt-text);
   text-decoration: none;
   white-space: nowrap;
 }
 
+/* Brand pip (standard rounded square) */
+.gt-topbar .gt-brand::before,
+.topbar .brand::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--gt-olive);
+  border: 1.5px solid var(--gt-gold);
+  flex: none;
+}
+
 .gt-topbar .gt-brand span,
 .topbar .brand span {
-  color: var(--gt-emerald);
+  color: var(--gt-gold);
 }
 
 .gt-topbar-right {
@@ -116,9 +152,11 @@ html { scrollbar-color: #274436 #0b1611; scrollbar-width: thin; }
   align-items: stretch;
   justify-content: flex-start;
   padding: 0;
-  background: radial-gradient(circle at 50% -10%, rgba(23, 49, 37, 0.84) 0%, rgba(11, 22, 17, 0.9) 62%);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background-color: rgba(21, 42, 32, 0.96);
+  background-image: var(--gt-art-tl), var(--gt-art-tr), var(--gt-art-bl), var(--gt-art-br), var(--gt-art-waves);
+  background-position: top left, top right, bottom left, bottom right, center center;
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
+  background-size: min(340px, 40vw) auto, min(340px, 40vw) auto, min(330px, 38vw) auto, min(380px, 44vw) auto, cover;
   overflow-y: auto;
   color: var(--gt-text);
   font-family: var(--gt-font-ui);
@@ -148,23 +186,23 @@ html { scrollbar-color: #274436 #0b1611; scrollbar-width: thin; }
  * ============================================================================ */
 .gt-shell {
   width: 100%;
-  max-width: 980px;
+  max-width: 960px;
   margin: 0 auto;
-  padding: clamp(22px, 4vw, 44px) clamp(16px, 3vw, 28px) clamp(36px, 6vw, 64px);
+  padding: clamp(28px, 4.5vw, 52px) clamp(18px, 3vw, 32px) clamp(40px, 6vw, 72px);
 }
 
 .gt-shell--narrow {
-  max-width: 640px;
+  max-width: 620px;
 }
 
 .gt-hero {
-  margin-bottom: 24px;
+  margin-bottom: 28px;
 }
 
 .gt-hero-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 10px 16px;
 }
@@ -172,10 +210,10 @@ html { scrollbar-color: #274436 #0b1611; scrollbar-width: thin; }
 .gt-title,
 .gt-shell h1.title {
   font-family: var(--gt-font-display);
-  font-size: clamp(32px, 5.5vw, 50px);
-  font-weight: 700;
+  font-size: clamp(32px, 5vw, 48px);
+  font-weight: 800;
   line-height: 1.06;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.03em;
   color: var(--gt-text);
   margin: 0;
 }
@@ -184,38 +222,38 @@ html { scrollbar-color: #274436 #0b1611; scrollbar-width: thin; }
 .gt-title span,
 .gt-shell h1.title .vs {
   color: var(--gt-gold);
-  font-style: italic;
-  font-weight: 500;
+  font-style: normal;
+  font-weight: 800;
 }
 
 .gt-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 12px;
+  padding: 6px 14px;
   border-radius: 999px;
   font-size: 12.5px;
-  font-weight: 600;
-  color: var(--gt-emerald);
-  background: rgba(94, 230, 176, 0.1);
-  border: 1px solid rgba(94, 230, 176, 0.24);
+  font-weight: 700;
+  color: var(--gt-gold);
+  background: rgba(40, 59, 17, 0.8);
+  border: 1px solid rgba(205, 226, 145, 0.34);
   white-space: nowrap;
 }
 
 .gt-lead,
 .gt-shell p.lead {
-  margin: 10px 0 0;
-  max-width: 64ch;
+  margin: 12px 0 0;
+  max-width: 62ch;
   color: var(--gt-muted);
   font-size: 15.5px;
-  line-height: 1.55;
+  line-height: 1.6;
 }
 
 /* 2-Column Desktop / Stacked Mobile Grid */
 .gt-menu-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-  gap: 20px;
+  grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr);
+  gap: 22px;
   align-items: start;
 }
 
@@ -225,35 +263,35 @@ html { scrollbar-color: #274436 #0b1611; scrollbar-width: thin; }
   }
 }
 
-/* Panels */
+/* Clean Matte Panels */
 .gt-panel {
   background: var(--gt-surface);
   border: 1px solid var(--gt-line);
   border-radius: var(--gt-radius);
-  padding: clamp(18px, 2.6vw, 24px);
+  padding: clamp(20px, 2.8vw, 28px);
   box-shadow: var(--gt-shadow);
 }
 
 .gt-panel h2 {
   font-family: var(--gt-font-display);
-  font-size: 20px;
+  font-size: 19px;
   font-weight: 700;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
   color: var(--gt-text);
   margin: 0 0 8px;
 }
 
 .gt-panel p.gt-sub {
-  margin: 0 0 16px;
+  margin: 0 0 18px;
   color: var(--gt-muted);
   font-size: 14px;
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
 /* Form Controls */
 .gt-field {
   display: block;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .gt-field > span,
@@ -269,7 +307,7 @@ html { scrollbar-color: #274436 #0b1611; scrollbar-width: thin; }
 .gt-select {
   width: 100%;
   font: inherit;
-  font-size: 15px;
+  font-size: 14.5px;
   padding: 11px 14px;
   border-radius: var(--gt-radius-sm);
   background: var(--gt-surface-inset);
@@ -282,21 +320,21 @@ html { scrollbar-color: #274436 #0b1611; scrollbar-width: thin; }
 .gt-select:focus {
   outline: none;
   border-color: var(--gt-gold);
-  box-shadow: 0 0 0 3px rgba(232, 190, 83, 0.18);
+  box-shadow: 0 0 0 3px rgba(205, 226, 145, 0.22);
 }
 
 .gt-input::placeholder {
-  color: rgba(152, 180, 164, 0.52);
+  color: rgba(196, 213, 166, 0.52);
 }
 
 .gt-code-input {
   width: 100%;
   font-family: var(--gt-font-display);
-  font-size: 30px;
-  font-weight: 700;
+  font-size: 28px;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
   text-align: center;
-  letter-spacing: 0.22em;
+  letter-spacing: 0.24em;
   text-transform: uppercase;
   padding: 12px 14px;
   border-radius: var(--gt-radius-sm);
@@ -308,7 +346,7 @@ html { scrollbar-color: #274436 #0b1611; scrollbar-width: thin; }
 .gt-code-input:focus {
   outline: none;
   border-color: var(--gt-gold);
-  box-shadow: 0 0 0 3px rgba(232, 190, 83, 0.18);
+  box-shadow: 0 0 0 3px rgba(205, 226, 145, 0.22);
 }
 
 /* Canonical Buttons */
@@ -317,20 +355,21 @@ html { scrollbar-color: #274436 #0b1611; scrollbar-width: thin; }
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 11px 18px;
-  border-radius: var(--gt-radius-sm);
+  padding: 11px 19px;
+  border-radius: 999px;
   border: 1px solid var(--gt-line-strong);
   background: var(--gt-surface-raised);
   color: var(--gt-text);
-  font: 600 14.5px/1.2 var(--gt-font-ui);
+  font: 700 14px/1.2 var(--gt-font-ui);
+  letter-spacing: -0.01em;
   cursor: pointer;
   text-decoration: none;
   transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
 }
 
 .gt-btn:hover:not(:disabled) {
-  background: #223e30;
-  border-color: rgba(152, 180, 164, 0.5);
+  background: #3d591b;
+  border-color: rgba(205, 226, 145, 0.58);
 }
 
 .gt-btn:active:not(:disabled) {
@@ -343,7 +382,7 @@ html { scrollbar-color: #274436 #0b1611; scrollbar-width: thin; }
 }
 
 .gt-btn:disabled {
-  opacity: 0.45;
+  opacity: 0.42;
   cursor: not-allowed;
 }
 
@@ -366,23 +405,23 @@ html { scrollbar-color: #274436 #0b1611; scrollbar-width: thin; }
 
 .gt-btn.ghost:hover:not(:disabled) {
   color: var(--gt-text);
-  background: rgba(152, 180, 164, 0.08);
+  background: rgba(205, 226, 145, 0.12);
   border-color: var(--gt-line-strong);
 }
 
 .gt-btn.danger {
   background: var(--gt-danger-soft);
-  border-color: rgba(227, 100, 89, 0.36);
-  color: #ffb1a9;
+  border-color: rgba(226, 134, 111, 0.42);
+  color: #f8c2b3;
 }
 
 .gt-btn.danger:hover:not(:disabled) {
-  background: rgba(227, 100, 89, 0.24);
+  background: rgba(226, 134, 111, 0.28);
   border-color: var(--gt-danger);
 }
 
 .gt-btn.sm {
-  padding: 8px 13px;
+  padding: 8px 14px;
   font-size: 13px;
 }
 
@@ -399,7 +438,7 @@ html { scrollbar-color: #274436 #0b1611; scrollbar-width: thin; }
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-top: 18px;
+  margin-top: 20px;
   padding-top: 16px;
   border-top: 1px solid var(--gt-line);
 }
@@ -407,33 +446,33 @@ html { scrollbar-color: #274436 #0b1611; scrollbar-width: thin; }
 /* Canonical Code Hero Card: Code + [Code kopieren] & [Link kopieren] right underneath */
 .gt-code-hero {
   text-align: center;
-  padding: 18px 16px;
-  border-radius: var(--gt-radius-sm);
+  padding: 20px 16px;
+  border-radius: 14px;
   background: var(--gt-surface-inset);
   border: 1px solid var(--gt-line);
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 .gt-code-hero-label {
   display: block;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--gt-muted);
+  color: var(--gt-clay);
   margin-bottom: 4px;
 }
 
 .gt-code-value {
   font-family: var(--gt-font-display);
-  font-size: clamp(36px, 8vw, 56px);
-  font-weight: 700;
+  font-size: clamp(34px, 7.5vw, 52px);
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.22em;
   color: var(--gt-gold);
   user-select: all;
-  line-height: 1.1;
-  margin: 4px 0 14px;
+  line-height: 1.15;
+  margin: 4px 0 16px;
 }
 
 .gt-copy-row {
@@ -449,7 +488,7 @@ html { scrollbar-color: #274436 #0b1611; scrollbar-width: thin; }
   padding-left: 18px;
   color: var(--gt-muted);
   font-size: 14px;
-  line-height: 1.6;
+  line-height: 1.65;
 }
 
 .gt-rules li {
@@ -468,7 +507,7 @@ html { scrollbar-color: #274436 #0b1611; scrollbar-width: thin; }
 
 /* Error / Status line */
 .gt-error {
-  color: #ffa8a0;
+  color: #f8c2b3;
   font-size: 13.5px;
   margin: 10px 0 0;
   min-height: 1.3em;

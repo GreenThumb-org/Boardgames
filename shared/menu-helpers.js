@@ -1,9 +1,33 @@
-/* GreenThumbGames – Shared Menu & Invite-Link Helpers
- * Used by games with custom lobbies so [Code kopieren], [Link kopieren],
- * and ?code=XXXXX URL auto-fill behave identically across all 17 games.
+/* GreenThumbGames – Shared Menu, Invite-Link & Universal Room Directory Helpers
+ * Used by index.html and all 17 games so:
+ *  - [Code kopieren] & [Link kopieren] (?code=XXXXX) work consistently
+ *  - Hosts automatically announce active rooms on `greenthumb-dir-v1-<CODE>`
+ *  - The Main Menu can look up any 5-char room code and jump straight to the right game!
  */
 (function (global) {
   'use strict';
+
+  const DIR_PREFIX = 'greenthumb-dir-v1-';
+  const DIR_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
+  const MQTT_URLS = [
+    'wss://broker.emqx.io:8084/mqtt',
+    'wss://broker.hivemq.com:8884/mqtt',
+    'wss://test.mosquitto.org:8081'
+  ];
+
+  function uid(n) {
+    const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+    let s = '';
+    for (let i = 0; i < n; i++) s += chars[Math.floor(Math.random() * chars.length)];
+    return s;
+  }
+
+  function detectGameFolder() {
+    const parts = (location.pathname || '').split('/').filter(Boolean);
+    if (parts.length < 2) return '';
+    const last = parts[parts.length - 1];
+    return /\.html?$/i.test(last) ? parts[parts.length - 2] : last;
+  }
 
   function copyText(text, btn, doneLabel) {
     if (!text) return;
@@ -57,5 +81,138 @@
     return code;
   }
 
-  global.GTMenu = { copyText, inviteUrl, bindCopyLink, readUrlCode, prefillCodeFromUrl };
+  /* ---------- Universal MQTT Room Directory (Zero-Backend) ---------- */
+  let activeAnnounce = null;
+
+  function clearRoomAnnouncement() {
+    if (!activeAnnounce) return;
+    const { topic, clients } = activeAnnounce;
+    activeAnnounce = null;
+    clients.forEach((c) => {
+      try {
+        if (c.connected) c.publish(topic, '', { qos: 0, retain: true });
+        setTimeout(() => { try { c.end(true); } catch (e) {} }, 150);
+      } catch (e) {}
+    });
+  }
+
+  function announceRoom(code, folderOverride) {
+    const clean = String(code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (clean.length !== 5) return;
+    const folder = folderOverride || detectGameFolder();
+    if (!folder || folder === 'Boardgames') return;
+    if (typeof global.mqtt === 'undefined' || !global.mqtt.connect) return;
+
+    if (activeAnnounce && activeAnnounce.code === clean && activeAnnounce.folder === folder) return;
+    clearRoomAnnouncement();
+
+    const topic = DIR_PREFIX + clean;
+    const payload = JSON.stringify({ folder, href: folder + '/index.html', ts: Date.now() });
+    const clients = [];
+    activeAnnounce = { code: clean, folder, topic, clients };
+
+    MQTT_URLS.forEach((url) => {
+      try {
+        const c = global.mqtt.connect(url, {
+          clientId: 'gtdir-h-' + uid(10),
+          clean: true,
+          keepalive: 30,
+          reconnectPeriod: 0,
+          connectTimeout: 5000
+        });
+        c.on('connect', () => {
+          try { c.publish(topic, payload, { qos: 0, retain: true }); } catch (e) {}
+        });
+        c.on('error', () => {});
+        clients.push(c);
+      } catch (e) {}
+    });
+  }
+
+  function lookupRoom(code, timeoutMs) {
+    const clean = String(code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (clean.length !== 5) return Promise.resolve(null);
+    if (typeof global.mqtt === 'undefined' || !global.mqtt.connect) return Promise.resolve(null);
+
+    const topic = DIR_PREFIX + clean;
+    const wait = timeoutMs || 3800;
+
+    return new Promise((resolve) => {
+      let done = false;
+      const clients = [];
+      const finish = (res) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        clients.forEach((c) => { try { c.end(true); } catch (e) {} });
+        resolve(res);
+      };
+
+      const timer = setTimeout(() => finish(null), wait);
+
+      MQTT_URLS.forEach((url) => {
+        try {
+          const c = global.mqtt.connect(url, {
+            clientId: 'gtdir-l-' + uid(10),
+            clean: true,
+            keepalive: 20,
+            reconnectPeriod: 0,
+            connectTimeout: 4500
+          });
+          c.on('connect', () => {
+            c.subscribe(topic, { qos: 0 });
+          });
+          c.on('message', (_t, buf) => {
+            try {
+              const str = buf.toString();
+              if (!str) return;
+              const d = JSON.parse(str);
+              if (d && d.folder && (!d.ts || Date.now() - d.ts < DIR_TTL_MS)) {
+                finish({ folder: d.folder, href: d.href || (d.folder + '/index.html'), code: clean });
+              }
+            } catch (e) {}
+          });
+          c.on('error', () => {});
+          clients.push(c);
+        } catch (e) {}
+      });
+    });
+  }
+
+  // Automatically observe standard room-code elements in any game page and announce to the directory
+  const CODE_IDS = ['host-code', 'room-code', 'room-code-text', 'room-code-display', 'lobby-code-display', 'hud-room-code'];
+  function startDomCodeObserver() {
+    const folder = detectGameFolder();
+    if (!folder || !document.body) return;
+
+    const scan = () => {
+      for (const id of CODE_IDS) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        const txt = (el.textContent || '').trim().toUpperCase().replace(/^CODE:\s*/i, '');
+        if (/^[A-Z0-9]{5}$/.test(txt)) {
+          announceRoom(txt, folder);
+          return;
+        }
+      }
+    };
+
+    const obs = new MutationObserver(scan);
+    obs.observe(document.body, { subtree: true, childList: true, characterData: true });
+    scan();
+  }
+
+  window.addEventListener('DOMContentLoaded', startDomCodeObserver);
+  window.addEventListener('pagehide', clearRoomAnnouncement);
+
+  global.GTMenu = {
+    copyText,
+    inviteUrl,
+    bindCopyLink,
+    readUrlCode,
+    prefillCodeFromUrl,
+    announceRoom,
+    clearRoomAnnouncement,
+    lookupRoom
+  };
 })(window);

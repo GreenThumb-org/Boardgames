@@ -23,7 +23,7 @@ import {
 } from './engine.js';
 import { resolveGuestHello, resolveGuestLeave } from './rejoin.js';
 import { NavalAudio } from './audio.js';
-import { routeChatMessage } from './chat.js';
+import { routeChatMessage, getWhisperAutofill } from './chat.js';
 
 // ---------- DOM ----------
 const topbarModeLabel = document.getElementById('topbar-mode-label');
@@ -302,7 +302,7 @@ function ensureBoardsDOM(view) {
   oceanBoardsEl.innerHTML = '';
   oceanBoardsEl.classList.toggle('dual-boards', isTeams);
 
-  const myTeam = getTeamForSeat(mySeat, view.mode);
+  const myTeam = getTeamForSeat(mySeat, view.mode, view);
   const targetBoardIdx = getTargetBoardIndex(view, mySeat);
 
   const order = isTeams ? [myTeam, targetBoardIdx] : [0];
@@ -389,7 +389,24 @@ function ensureBoardsDOM(view) {
 }
 
 // ---------- Lobby UI ----------
+function ensureRosterTeams() {
+  for (let i = 0; i < roster.length; i++) {
+    if (roster[i].team !== 0 && roster[i].team !== 1) {
+      const b0 = roster.filter((r, k) => k < i && r.team === 0).length;
+      const b1 = roster.filter((r, k) => k < i && r.team === 1).length;
+      roster[i].team = b0 <= b1 ? 0 : 1;
+    }
+  }
+}
+
+function setPlayerTeam(seatIdx, teamIdx) {
+  if (!isHost || !roster[seatIdx]) return;
+  roster[seatIdx].team = teamIdx === 1 ? 1 : 0;
+  hostBroadcastLobby();
+}
+
 function renderLobby() {
+  ensureRosterTeams();
   roomCodeEl.textContent = roomCode;
   rosterCount.textContent = String(roster.length);
 
@@ -400,16 +417,20 @@ function renderLobby() {
   lobbyPresetsEl.classList.toggle('hidden', !isHost);
   renderAbilityConfigGrid(lobbyAbilityConfigEl, isHost);
 
+  const isTeams = lobbyMode === MODES.TEAMS;
+  const blueCount = roster.filter((r) => r.team === 0).length;
+  const orangeCount = roster.filter((r) => r.team === 1).length;
+
   rosterList.innerHTML = '';
   roster.forEach((p, idx) => {
     const row = document.createElement('div');
     row.className = 'roster-row';
-    const theme = getDisplayTheme(idx, lobbyMode);
+    const theme = getDisplayTheme(idx, lobbyMode, roster);
     const left = document.createElement('span');
     const dot = document.createElement('span');
     dot.className = 'dot';
     dot.style.background = theme.color;
-    left.append(dot, document.createTextNode(p.name + (idx === mySeat ? ' (Du)' : '')));
+    left.append(dot, document.createTextNode(p.name + (idx === mySeat ? ' (Du)' : '') + (idx === 0 ? ' · Leader' : '')));
     if (p.connected === false) {
       const off = document.createElement('span');
       off.className = 'disconnected-tag';
@@ -418,33 +439,64 @@ function renderLobby() {
     }
 
     const right = document.createElement('span');
-    right.className = 'muted';
-    right.textContent = `${theme.name}${idx === 0 ? ' · Leader' : ''}`;
+    right.className = 'roster-right';
+    if (isTeams && isHost) {
+      const wrap = document.createElement('span');
+      wrap.className = 'team-picker';
+      const btnBlue = document.createElement('button');
+      btnBlue.type = 'button';
+      btnBlue.className = 'team-pill blue' + (p.team === 0 ? ' active' : '');
+      btnBlue.textContent = 'Blau';
+      btnBlue.addEventListener('click', () => setPlayerTeam(idx, 0));
+
+      const btnOrange = document.createElement('button');
+      btnOrange.type = 'button';
+      btnOrange.className = 'team-pill orange' + (p.team === 1 ? ' active' : '');
+      btnOrange.textContent = 'Orange';
+      btnOrange.addEventListener('click', () => setPlayerTeam(idx, 1));
+
+      wrap.append(btnBlue, btnOrange);
+      right.appendChild(wrap);
+    } else {
+      right.className = 'muted';
+      right.textContent = theme.name;
+    }
     row.append(left, right);
     rosterList.appendChild(row);
   });
 
   btnStart.classList.toggle('hidden', !isHost);
-  const canStart = lobbyMode === MODES.TEAMS ? roster.length === 4 : roster.length >= 2;
+  const teamsBalanced = !isTeams || (roster.length === 4 && blueCount === 2 && orangeCount === 2);
+  const canStart = isTeams ? teamsBalanced : roster.length >= 2;
   btnStart.disabled = !canStart;
 
   if (isHost) {
-    roomHint.textContent = lobbyMode === MODES.TEAMS && roster.length !== 4
-      ? 'Für 2v2 Teams werden genau 4 Spieler benötigt (oder wechsle auf Free-For-All).'
-      : roster.length < 2
-        ? 'Teile den Raumcode – ab 2 Spielern kannst du die Schlacht starten!'
+    if (isTeams && roster.length !== 4) {
+      roomHint.textContent = `Für 2v2 Teams werden genau 4 Spieler benötigt (aktuell Blau ${blueCount}/2 · Orange ${orangeCount}/2).`;
+    } else if (isTeams && !teamsBalanced) {
+      roomHint.textContent = `Bitte teile die Teams 2 gegen 2 auf (aktuell Blau ${blueCount}/2 · Orange ${orangeCount}/2).`;
+    } else if (roster.length < 2) {
+      roomHint.textContent = 'Teile den Raumcode – ab 2 Spielern kannst du die Schlacht starten!';
+    } else {
+      roomHint.textContent = isTeams
+        ? 'Teams bereit (2 vs. 2)! Passe oben deine Fähigkeiten an und starte die Schlacht.'
         : 'Alle bereit! Passe oben deine Fähigkeiten an und starte die Schlacht.';
+    }
   } else {
-    roomHint.textContent = 'Warte darauf, dass der Leader die Schlacht startet...';
+    roomHint.textContent = isTeams
+      ? `Warte auf den Leader… (Team Blau ${blueCount}/2 · Team Orange ${orangeCount}/2)`
+      : 'Warte darauf, dass der Leader die Schlacht startet...';
   }
 }
 
 // ---------- Host Networking ----------
 function hostBroadcastLobby() {
   if (!isHost || !room) return;
+  ensureRosterTeams();
   const cleanRoster = roster.map((r, i) => ({
     name: r.name,
     seat: i,
+    team: r.team === 1 ? 1 : 0,
     connected: r.connected !== false
   }));
   for (const r of roster) {
@@ -529,7 +581,7 @@ function connectRoom(hostFlag, code) {
   turnDeadlineAt = 0;
   builtBoardSignature = '';
   chatMessagesEl.innerHTML = '';
-  roster = isHost ? [{ peerId: null, token: playerToken, name, seat: 0, connected: true }] : [];
+  roster = isHost ? [{ peerId: null, token: playerToken, name, seat: 0, team: 0, connected: true }] : [];
 
   saveActiveSession(roomCode, name, isHost);
   rejoinBanner.classList.add('hidden');
@@ -917,7 +969,7 @@ function renderGame() {
   // Players cards (in 2v2: strictly 2 team colors!)
   playersCards.innerHTML = '';
   v.players.forEach((p) => {
-    const theme = getDisplayTheme(p.seat, v.mode);
+    const theme = getDisplayTheme(p.seat, v.mode, v);
     const card = document.createElement('div');
     card.className = 'p-card';
     if (v.phase === 'play' && v.turn === p.seat) card.classList.add('active-turn');
@@ -985,10 +1037,24 @@ function renderGame() {
       bv.headerSub.textContent = 'Alle Flotten im Nebel des Krieges';
     }
 
-    const visibleShipOwner = new Array(cellCount).fill(-1);
+    const visibleShipInfo = new Array(cellCount).fill(null);
     for (const ship of board.ships) {
-      if (ship.cells) {
-        for (const c of ship.cells) visibleShipOwner[c] = ship.owner;
+      if (ship.cells && ship.cells.length > 0) {
+        const cellSet = new Set(ship.cells);
+        for (const c of ship.cells) {
+          const r = Math.floor(c / board.size);
+          const col = c % board.size;
+          visibleShipInfo[c] = {
+            owner: ship.owner,
+            name: ship.name,
+            len: ship.len,
+            sunk: ship.sunk,
+            connT: r > 0 && cellSet.has(c - board.size),
+            connB: r < board.size - 1 && cellSet.has(c + board.size),
+            connL: col > 0 && cellSet.has(c - 1),
+            connR: col < board.size - 1 && cellSet.has(c + 1)
+          };
+        }
       }
     }
 
@@ -1008,15 +1074,22 @@ function renderGame() {
       el.className = 'cell' + (bv.isTarget ? '' : ' readonly');
       el.style.removeProperty('--ship-color');
       el.style.removeProperty('--hit-color');
+      el.title = '';
       el.innerHTML = '';
 
       const shot = board.shots[i];
-      const owner = visibleShipOwner[i];
+      const shipInfo = visibleShipInfo[i];
 
-      if (owner !== -1) {
-        const theme = getDisplayTheme(owner, v.mode);
+      if (shipInfo) {
+        const theme = getDisplayTheme(shipInfo.owner, v.mode, v);
         el.style.setProperty('--ship-color', theme.color);
-        if (areAllies(mySeat, owner, v.mode)) {
+        el.classList.add('ship-part');
+        if (shipInfo.connT) el.classList.add('conn-t');
+        if (shipInfo.connB) el.classList.add('conn-b');
+        if (shipInfo.connL) el.classList.add('conn-l');
+        if (shipInfo.connR) el.classList.add('conn-r');
+        el.title = `${shipInfo.name} (${shipInfo.len})`;
+        if (areAllies(mySeat, shipInfo.owner, v.mode, v)) {
           el.classList.add('ally-ship');
         } else if (!shot) {
           el.classList.add('revealed-ship');
@@ -1027,7 +1100,7 @@ function renderGame() {
         if (shot.type === 'miss') {
           el.classList.add('miss', 'disabled');
         } else if (shot.type === 'hit') {
-          const theme = getDisplayTheme(shot.owner, v.mode);
+          const theme = getDisplayTheme(shot.owner, v.mode, v);
           el.style.setProperty('--hit-color', theme.color);
           el.classList.add('hit', 'disabled');
           if (shot.sunk) el.classList.add('sunk');
@@ -1121,7 +1194,12 @@ for (const presetBtn of document.querySelectorAll('#lobby-presets [data-preset],
 
 btnStart.addEventListener('click', () => {
   if (!isHost) return;
-  if (lobbyMode === MODES.TEAMS && roster.length !== 4) return;
+  if (lobbyMode === MODES.TEAMS) {
+    ensureRosterTeams();
+    const b0 = roster.filter((r) => r.team === 0).length;
+    const b1 = roster.filter((r) => r.team === 1).length;
+    if (roster.length !== 4 || b0 !== 2 || b1 !== 2) return;
+  }
   if (roster.length < 2) return;
   hostStartNewRound();
 });
@@ -1183,7 +1261,7 @@ function appendChatEntry(entry) {
   tag.className = 'chat-tag';
 
   if (entry.channel === 'team') {
-    const theme = getDisplayTheme(entry.fromSeat, MODES.TEAMS);
+    const theme = getDisplayTheme(entry.fromSeat, MODES.TEAMS, publicView || roster);
     div.style.setProperty('--team-color', theme.color);
     tag.textContent = `[Team] ${entry.fromName}:`;
   } else if (entry.channel === 'whisper') {
@@ -1206,7 +1284,7 @@ function hostHandleChat(senderSeat, raw) {
   const activeMode = hostState ? hostState.mode : lobbyMode;
   const activePlayers = hostState
     ? hostState.players
-    : roster.map((r, i) => ({ seat: i, name: r.name }));
+    : roster.map((r, i) => ({ seat: i, name: r.name, team: r.team }));
 
   const routed = routeChatMessage(raw, senderSeat, activePlayers, activeMode);
   if (!routed.ok) {
@@ -1232,11 +1310,107 @@ function hostHandleChat(senderSeat, raw) {
   }
 }
 
+// ---------- Chat Autofill (/msg) & Up/Down History ----------
+const chatHistory = [];
+let chatHistoryIdx = -1;
+let chatDraft = '';
+
+const chatAutofillEl = document.createElement('div');
+chatAutofillEl.className = 'chat-autofill hidden';
+chatForm.parentElement?.insertBefore(chatAutofillEl, chatForm);
+
+function getChatPlayers() {
+  if (publicView && Array.isArray(publicView.players)) return publicView.players;
+  return roster.map((r, i) => ({ seat: i, name: r.name, team: r.team }));
+}
+
+function updateChatAutofill() {
+  const res = getWhisperAutofill(chatInput.value, getChatPlayers(), mySeat);
+  if (!res || res.matches.length === 0) {
+    chatAutofillEl.classList.add('hidden');
+    chatAutofillEl.innerHTML = '';
+    return null;
+  }
+  chatAutofillEl.innerHTML = '';
+  res.matches.forEach((m, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'chat-suggest-btn' + (idx === 0 ? ' primary-match' : '');
+    btn.textContent = idx === 0 ? `${m.name} (Tab)` : m.name;
+    btn.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      chatInput.value = m.insertText;
+      chatAutofillEl.classList.add('hidden');
+      chatInput.focus();
+    });
+    chatAutofillEl.appendChild(btn);
+  });
+  chatAutofillEl.classList.remove('hidden');
+  return res;
+}
+
+chatInput.addEventListener('input', () => {
+  chatHistoryIdx = -1;
+  updateChatAutofill();
+});
+
+chatInput.addEventListener('blur', () => {
+  setTimeout(() => chatAutofillEl.classList.add('hidden'), 120);
+});
+
+chatInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Tab') {
+    const res = getWhisperAutofill(chatInput.value, getChatPlayers(), mySeat);
+    if (res && res.matches.length > 0) {
+      e.preventDefault();
+      chatInput.value = res.matches[0].insertText;
+      chatAutofillEl.classList.add('hidden');
+    }
+    return;
+  }
+  if (e.key === 'Escape') {
+    chatAutofillEl.classList.add('hidden');
+    return;
+  }
+  if (e.key === 'ArrowUp') {
+    if (chatHistory.length === 0) return;
+    e.preventDefault();
+    if (chatHistoryIdx === -1) {
+      chatDraft = chatInput.value;
+      chatHistoryIdx = chatHistory.length - 1;
+    } else if (chatHistoryIdx > 0) {
+      chatHistoryIdx -= 1;
+    }
+    chatInput.value = chatHistory[chatHistoryIdx];
+    updateChatAutofill();
+    return;
+  }
+  if (e.key === 'ArrowDown') {
+    if (chatHistoryIdx === -1) return;
+    e.preventDefault();
+    if (chatHistoryIdx < chatHistory.length - 1) {
+      chatHistoryIdx += 1;
+      chatInput.value = chatHistory[chatHistoryIdx];
+    } else {
+      chatHistoryIdx = -1;
+      chatInput.value = chatDraft;
+    }
+    updateChatAutofill();
+  }
+});
+
 chatForm.addEventListener('submit', (e) => {
   e.preventDefault();
   const raw = chatInput.value.trim();
   if (!raw) return;
+  if (chatHistory[chatHistory.length - 1] !== raw) {
+    chatHistory.push(raw);
+    if (chatHistory.length > 30) chatHistory.shift();
+  }
+  chatHistoryIdx = -1;
+  chatDraft = '';
   chatInput.value = '';
+  chatAutofillEl.classList.add('hidden');
   if (isHost) {
     hostHandleChat(0, raw);
   } else if (room) {
@@ -1247,11 +1421,13 @@ chatForm.addEventListener('submit', (e) => {
 chatPrefixTeam.addEventListener('click', () => {
   chatInput.value = '/team ';
   chatInput.focus();
+  updateChatAutofill();
 });
 
 chatPrefixMsg.addEventListener('click', () => {
   chatInput.value = '/msg ';
   chatInput.focus();
+  updateChatAutofill();
 });
 
 window.addEventListener('keydown', (e) => {

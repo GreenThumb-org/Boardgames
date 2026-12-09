@@ -16,6 +16,7 @@ import {
   getAirstrikeCells,
   getDisplayTheme,
   getTargetBoardIndex,
+  areAllies,
   generateSharedFleets,
   createMatch,
   applyAction,
@@ -30,7 +31,8 @@ import {
 
 import {
   parseChatInput,
-  routeChatMessage
+  routeChatMessage,
+  getWhisperAutofill
 } from '../js/chat.js';
 
 function assert(cond, msg = 'Assertion failed') {
@@ -342,6 +344,52 @@ test('Rejoin keeps disconnected guest seat mid-match and restores by token or na
   assertEqual(rej2.action, 'rejoin');
   assertEqual(rej2.entry.seat, 1);
   assertEqual(rej2.entry.connected, true);
+});
+
+test('Leader custom 2v2 team assignment places chosen teammates on same board and team chat', () => {
+  const customPlayers = [
+    { name: 'Leader Ben', seat: 0, team: 0 },
+    { name: 'Buddy Tom', seat: 1, team: 0 },
+    { name: 'Rival Anna', seat: 2, team: 1 },
+    { name: 'Rival Max', seat: 3, team: 1 }
+  ];
+  let seed = 42;
+  const rng = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const st = createMatch({ players: customPlayers, mode: MODES.TEAMS, rng });
+  assert(st.players[0].team === 0 && st.players[1].team === 0, 'Seats 0 & 1 should be Team Blau');
+  assert(st.players[2].team === 1 && st.players[3].team === 1, 'Seats 2 & 3 should be Team Orange');
+  assert(areAllies(0, 1, MODES.TEAMS, st) === true, 'Seats 0 & 1 should be allies');
+  assert(areAllies(0, 2, MODES.TEAMS, st) === false, 'Seats 0 & 2 should be opponents');
+  assert(st.boards[0].ships.every((s) => s.owner === 0 || s.owner === 1), 'Board 0 ships must belong to seats 0 & 1');
+  assert(st.boards[1].ships.every((s) => s.owner === 2 || s.owner === 3), 'Board 1 ships must belong to seats 2 & 3');
+
+  const teamChat = routeChatMessage('/team Greif B4 an!', 0, st.players, MODES.TEAMS);
+  assert(teamChat.ok === true, 'Team chat should succeed');
+  assert(JSON.stringify(teamChat.recipients) === JSON.stringify([0, 1]), 'Team chat must route to chosen teammate (seat 1)');
+});
+
+test('/msg supports quoted names with spaces and autofill wraps spaced names in quotes', () => {
+  const players = [
+    { seat: 0, name: 'Kapitän Leo', team: 0 },
+    { seat: 1, name: 'Admiral Ben', team: 1 },
+    { seat: 2, name: 'Clara', team: 0 }
+  ];
+
+  const parsed = parseChatInput('/msg "Admiral Ben" Vorsicht bei C5!');
+  assert(parsed.kind === 'whisper', 'Quoted /msg should parse as whisper');
+  assert(parsed.targetQuery === 'Admiral Ben', 'targetQuery should include space');
+  assert(parsed.text === 'Vorsicht bei C5!', 'Message body should remain intact');
+
+  const routed = routeChatMessage('/msg "Admiral Ben" Vorsicht bei C5!', 0, players, MODES.TEAMS);
+  assert(routed.ok === true, 'Quoted whisper should route cleanly');
+  assert(routed.entry.toSeat === 1 && routed.entry.toName === 'Admiral Ben', 'Should target Admiral Ben');
+
+  const auto = getWhisperAutofill('/msg ad', players, 0);
+  assert(auto && auto.matches.length === 1, 'Should suggest Admiral Ben');
+  assert(auto.matches[0].insertText === '/msg "Admiral Ben" ', 'Spaced name autofill must wrap in quotes');
+
+  const autoSimple = getWhisperAutofill('/msg cl', players, 0);
+  assert(autoSimple && autoSimple.matches[0].insertText === '/msg Clara ', 'Single-word name autofill needs no quotes');
 });
 
 console.log(`\nAll ${passed} Flottenkampf tests passed!`);
