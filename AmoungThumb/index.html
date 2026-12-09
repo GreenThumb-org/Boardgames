@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Amoung Thumb – Social Deduction (4–10 Spieler)</title>
+  <link rel="stylesheet" href="style.css?v=20261209" />
+  <script src="https://unpkg.com/mqtt@5/dist/mqtt.min.js"></script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- IN-GAME HUD -->
+  <div id="hud" class="hidden">
+    <!-- Top Left: Shared Task Bar + Personal Task List -->
+    <div class="hud-top-left">
+      <div class="task-bar-box">
+        <div class="task-bar-label">
+          <span>GESAMT-AUFGABEN</span>
+          <span id="hud-task-pct">0%</span>
+        </div>
+        <div class="task-bar-track">
+          <div id="hud-task-fill" class="task-bar-fill" style="width:0%"></div>
+        </div>
+      </div>
+
+      <div class="task-list-box">
+        <div class="task-list-head">
+          <span id="hud-role-badge" class="role-badge crew">CREWMATE</span>
+          <button id="btn-freeplay-role" class="mini-btn hidden" type="button" title="Rolle zum Testen wechseln">Als Impostor testen</button>
+        </div>
+        <ul id="hud-task-list" class="task-list"></ul>
+      </div>
+    </div>
+
+    <!-- Top Center: Sabotage Alarm Banner + Room Name -->
+    <div class="hud-top-center">
+      <div id="sabotage-banner" class="sabotage-banner hidden">⚠️ SABOTAGE AKTIV!</div>
+      <div id="hud-room-name" class="room-pill">Cafeteria</div>
+    </div>
+
+    <!-- Top Right: Controls / Mute / Code / Leave -->
+    <div class="hud-top-right">
+      <button id="btn-hud-code" class="hud-pill hidden" type="button">Code: -----</button>
+      <button id="btn-mute" class="hud-pill" type="button" title="Ton an/aus">🔊</button>
+      <button id="btn-back-lobby" class="hud-pill" type="button">Lobby</button>
+    </div>
+
+    <!-- Security Cam Switcher Bar -->
+    <div id="cam-bar" class="cam-bar hidden">
+      <button id="btn-cam-prev" class="mini-btn" type="button">&larr; Vorherige Cam</button>
+      <span id="cam-label">Kamera 1</span>
+      <button id="btn-cam-next" class="mini-btn" type="button">Nächste Cam &rarr;</button>
+      <button id="btn-cam-exit" class="mini-btn danger" type="button">Schließen (Esc)</button>
+    </div>
+
+    <!-- Vent Jump Bar (when Impostor is inside a vent) -->
+    <div id="vent-bar" class="cam-bar hidden">
+      <span class="vent-title">Schacht-Netzwerk:</span>
+      <div id="vent-links" class="vent-links"></div>
+      <button id="btn-vent-exit" class="mini-btn danger" type="button">Aussteigen (V)</button>
+    </div>
+
+    <!-- Bottom Right: Classic Among Us Action Buttons -->
+    <div class="hud-actions">
+      <button id="act-sabotage" class="action-btn sabotage hidden" type="button">
+        <span>🚨</span><small>Sabotage (S)</small>
+      </button>
+      <button id="act-vent" class="action-btn vent hidden" type="button" disabled>
+        <span>🕳️</span><small>Vent (V)</small>
+      </button>
+      <button id="act-kill" class="action-btn kill hidden" type="button" disabled>
+        <span>🔪</span><small id="kill-label">Kill (Q)</small>
+      </button>
+      <button id="act-report" class="action-btn report" type="button" disabled>
+        <span>📢</span><small>Melden (R)</small>
+      </button>
+      <button id="act-use" class="action-btn use" type="button" disabled>
+        <span>🔧</span><small id="use-label">Nutzen (E)</small>
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL OVERLAY (Tasks / Lights / Admin Map / Sabotage) -->
+  <div id="task-modal-overlay" class="overlay hidden">
+    <div id="task-modal-card" class="modal-card"></div>
+  </div>
+
+  <!-- MEETING TABLET OVERLAY -->
+  <div id="meeting-overlay" class="overlay hidden">
+    <div class="meeting-tablet">
+      <div class="meeting-head">
+        <div>
+          <h2 id="meeting-title">NOTFALL-MEETING</h2>
+          <p id="meeting-sub" class="muted">Diskussion läuft...</p>
+        </div>
+        <div id="meeting-timer" class="meeting-timer">00:15</div>
+      </div>
+
+      <div class="meeting-body">
+        <div class="meeting-left">
+          <div id="meeting-players" class="meeting-players"></div>
+          <div class="meeting-vote-bar">
+            <button id="btn-vote-skip" class="btn secondary" type="button">Überspringen (Skip)</button>
+            <span id="meeting-vote-status" class="muted">Warte auf Abstimmung...</span>
+          </div>
+        </div>
+
+        <div class="meeting-chat-col">
+          <div class="chat-head">
+            <span id="meeting-chat-label" class="field-label">Meeting-Chat</span>
+          </div>
+          <div id="meeting-chat-log" class="meeting-chat-log"></div>
+          <form id="meeting-chat-form" class="chat-form" autocomplete="off">
+            <input id="meeting-chat-input" class="input" type="text" maxlength="200" placeholder="Nachricht schreiben..." />
+            <button class="btn primary" type="submit">&crarr;</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- GAME OVER OVERLAY -->
+  <div id="gameover-overlay" class="overlay hidden">
+    <div class="modal-card gameover-card">
+      <span id="go-badge" class="badge">SPIEL BEENDET</span>
+      <h1 id="go-title">CREWMATES GEWINNEN!</h1>
+      <p id="go-reason" class="muted"></p>
+      <div id="go-roles" class="go-roles"></div>
+      <div class="btn-row">
+        <button id="btn-go-rematch" class="btn primary hidden" type="button">Nochmal spielen</button>
+        <button id="btn-go-lobby" class="btn secondary" type="button">Zur Lobby</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LOBBY & WARDROBE OVERLAY -->
+  <div id="lobby-overlay" class="overlay">
+    <div class="lobby-shell">
+      <div class="lobby-top">
+        <a class="back-link" href="../index.html">&larr; GreenThumbGames</a>
+        <span class="badge">4–10 Spieler &middot; 10 Farben &middot; 15 Wearables</span>
+      </div>
+
+      <div class="lobby-title">
+        <h1>Amoung <span>Thumb</span></h1>
+        <p>Enttarne die Impostors, erledige Aufgaben im Raumschiff und style deinen Crewmate im Kleiderschrank.</p>
+      </div>
+
+      <!-- Connect View -->
+      <div id="connect-view" class="stack">
+        <label class="field-label" for="input-name">Dein Name</label>
+        <input id="input-name" class="input" type="text" maxlength="14" placeholder="z.B. GreenThumb" />
+
+        <div class="connect-grid">
+          <button id="btn-create-room" class="btn primary" type="button">Raum erstellen (4–10)</button>
+          <div class="join-group">
+            <input id="input-code" class="input code-input" type="text" maxlength="5" placeholder="CODE" />
+            <button id="btn-join-room" class="btn accent" type="button">Beitreten</button>
+          </div>
+        </div>
+
+        <button id="btn-freeplay" class="btn secondary" type="button">Freeplay (Solo-Schiff, Aufgaben &amp; Outfits testen)</button>
+        <p id="lobby-error" class="error-text hidden"></p>
+      </div>
+
+      <!-- Dropship Room + Wardrobe View -->
+      <div id="room-view" class="room-grid hidden">
+        <!-- Left: Wardrobe (Exclusive Colors + 15 Wearables) -->
+        <div class="wardrobe-col">
+          <div class="wardrobe-preview-row">
+            <canvas id="wardrobe-canvas" width="128" height="140"></canvas>
+            <div class="wardrobe-info">
+              <h3>Kleiderschrank</h3>
+              <p class="muted">Jede Farbe ist exklusiv – nur 1 Spieler pro Farbe!</p>
+              <div id="color-swatches" class="color-swatches"></div>
+            </div>
+          </div>
+
+          <div class="wearable-section">
+            <span class="field-label">Hut (5)</span>
+            <div id="hat-options" class="wearable-chips"></div>
+          </div>
+          <div class="wearable-section">
+            <span class="field-label">Brille / Visier (5)</span>
+            <div id="glasses-options" class="wearable-chips"></div>
+          </div>
+          <div class="wearable-section">
+            <span class="field-label">Hose / Outfit (5)</span>
+            <div id="pants-options" class="wearable-chips"></div>
+          </div>
+        </div>
+
+        <!-- Right: Room Code, Roster & Host Settings -->
+        <div class="roster-col">
+          <div class="room-bar">
+            <div>
+              <span class="muted">Code:</span>
+              <strong id="room-code-display" class="code-text">-----</strong>
+              <button id="btn-copy-code" class="mini-btn" type="button">Kopieren</button>
+            </div>
+            <span id="net-status" class="status-text">Verbinde...</span>
+          </div>
+
+          <div class="settings-box" id="host-settings-box">
+            <span class="field-label">Spielregeln (Host)</span>
+            <div class="settings-grid">
+              <label>Impostors
+                <select id="set-impostors" class="mini-select">
+                  <option value="1">1</option>
+                  <option value="2">2 (ab 7 Sp.)</option>
+                </select>
+              </label>
+              <label>Kill-Cooldown
+                <select id="set-killcd" class="mini-select">
+                  <option value="15">15s</option>
+                  <option value="25" selected>25s</option>
+                  <option value="35">35s</option>
+                </select>
+              </label>
+              <label>Aufgaben
+                <select id="set-tasks" class="mini-select">
+                  <option value="4">4</option>
+                  <option value="5" selected>5</option>
+                  <option value="7">7</option>
+                </select>
+              </label>
+              <label>Confirm Ejects
+                <select id="set-confirm" class="mini-select">
+                  <option value="1" selected>An</option>
+                  <option value="0">Aus</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="roster-panel">
+            <div class="roster-head">
+              <span>Crew im Dropship (<span id="roster-count">1</span>/10)</span>
+              <span class="muted">Min. 4 Spieler</span>
+            </div>
+            <div id="roster-list" class="roster-list"></div>
+          </div>
+
+          <div class="btn-row">
+            <button id="btn-start-match" class="btn primary" type="button">Spiel starten</button>
+            <button id="btn-leave-room" class="btn danger" type="button">Verlassen</button>
+          </div>
+          <p id="room-hint" class="muted center-text"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js?v=20261209"></script>
+</body>
+</html>
