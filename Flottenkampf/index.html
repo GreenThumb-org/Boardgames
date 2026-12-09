@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Flottenkampf – 16×16 Schiffe versenken (2–4 Spieler)</title>
-  <link rel="stylesheet" href="style.css?v=20261207" />
+  <title>Flottenkampf – Schiffe versenken (2–4 Spieler)</title>
+  <link rel="stylesheet" href="style.css?v=20261209" />
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
   <script src="../shared/room.js?v=20261204"></script>
 </head>
 <body>
   <header class="topbar">
     <a class="back-link" href="../index.html">&larr; GreenThumbGames</a>
-    <div class="topbar-title">Flotten<span>kampf</span> <small>16&times;16 Ozean</small></div>
+    <div class="topbar-title">Flotten<span>kampf</span> <small id="topbar-mode-label">2–4 Spieler</small></div>
     <div class="topbar-actions">
       <button id="btn-mute" class="pill-btn" type="button" title="Ton an/aus">🔊</button>
       <button id="btn-leave" class="pill-btn danger hidden" type="button">Raum verlassen</button>
@@ -21,11 +21,11 @@
   <!-- LOBBY VIEW -->
   <main id="lobby-view" class="lobby-wrap">
     <section class="panel lobby-panel">
-      <span class="badge">Online &middot; 2–4 Spieler &middot; Gemeinsames 16&times;16 Meer</span>
+      <span class="badge">Online &middot; 2–4 Spieler &middot; FFA 16&times;16 &amp; 2v2 Team-Meere</span>
       <h1>Flotten<span>kampf</span></h1>
       <p class="subtitle">
-        Alle 2–4 Flotten werden zufällig auf einem riesigen 16&times;16-Ozean verteilt.
-        Du siehst nur deine eigenen Schiffe – finde und versenke die gegnerischen Flotten im Nebel des Krieges!
+        Im <b>Free-For-All</b> verstecken sich alle Flotten auf einem riesigen 16&times;16-Ozean.
+        Im <b>2v2 Team-Kampf</b> spielt ihr wie im 1v1 auf zwei 12&times;12-Meeren – jedes Team hat sein eigenes Meer!
       </p>
 
       <!-- Step 1: Connect -->
@@ -58,8 +58,8 @@
           <div>
             <span class="label">Spielmodus</span>
             <div class="seg-group" id="mode-group">
-              <button class="seg-btn active" data-mode="ffa" type="button">Free-For-All (2–4)</button>
-              <button class="seg-btn" data-mode="teams" type="button">2v2 Teams (4 Spieler)</button>
+              <button class="seg-btn active" data-mode="ffa" type="button">Free-For-All (16&times;16)</button>
+              <button class="seg-btn" data-mode="teams" type="button">2v2 Teams (2 Felder)</button>
             </div>
           </div>
           <div>
@@ -74,7 +74,7 @@
         <div class="roster-box">
           <div class="roster-head">
             <span>Flotten im Raum (<span id="roster-count">1</span>/4)</span>
-            <span class="muted">Treffer = Bonus-Schuss (max. 3)</span>
+            <span class="muted">Treffer / Versenkt = Nochmal schießen!</span>
           </div>
           <div id="roster-list" class="roster-list"></div>
         </div>
@@ -89,7 +89,7 @@
 
   <!-- GAME VIEW -->
   <main id="game-view" class="game-layout hidden">
-    <!-- Left Sidebar: Turn Banner, Players & Tactical Controls -->
+    <!-- Left Sidebar -->
     <aside class="sidebar">
       <div id="turn-banner" class="turn-banner">Warte auf Zug...</div>
 
@@ -115,7 +115,7 @@
 
       <div id="gameover-bar" class="panel gameover-panel hidden">
         <h2 id="winner-title">Sieg!</h2>
-        <p class="muted">Alle verbliebenen Schiffe wurden auf dem Ozean aufgedeckt.</p>
+        <p class="muted">Alle verbliebenen Schiffe wurden aufgedeckt.</p>
         <div class="btn-row">
           <button id="btn-rematch" class="btn primary hidden" type="button">Nochmal spielen</button>
           <button id="btn-back-lobby" class="btn secondary" type="button">Zur Lobby</button>
@@ -123,18 +123,13 @@
       </div>
     </aside>
 
-    <!-- Center: Shared 16x16 Fog-of-War Ocean -->
-    <section class="ocean-stage">
-      <div class="ocean-frame">
-        <div id="col-headers" class="col-headers"></div>
-        <div class="ocean-body">
-          <div id="row-headers" class="row-headers"></div>
-          <div id="ocean-grid" class="ocean-grid" role="grid" aria-label="16 mal 16 Ozean"></div>
-        </div>
-      </div>
+    <!-- Ocean Area: 1 board (16x16) in FFA OR 2 boards (12x12) side-by-side in 2v2 -->
+    <section class="ocean-stage-wrap">
+      <div id="sink-toast" class="sink-toast hidden" role="status" aria-live="polite"></div>
+      <div id="ocean-boards" class="ocean-boards"></div>
     </section>
   </main>
 
-  <script type="module" src="js/app.js?v=20261207"></script>
+  <script type="module" src="js/app.js?v=20261209"></script>
 </body>
 </html>

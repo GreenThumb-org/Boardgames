@@ -1,11 +1,12 @@
 import {
-  BOARD_SIZE,
-  CELL_COUNT,
   MAX_PLAYERS,
   MODES,
   SHIPS,
-  SEAT_THEMES,
+  TEAM_THEMES,
+  getTeamForSeat,
+  getDisplayTheme,
   areAllies,
+  getTargetBoardIndex,
   getTorpedoCells,
   getSonarCells,
   createMatch,
@@ -15,6 +16,7 @@ import {
 import { NavalAudio } from './audio.js';
 
 // ---------- DOM ----------
+const topbarModeLabel = document.getElementById('topbar-mode-label');
 const lobbyView = document.getElementById('lobby-view');
 const gameView = document.getElementById('game-view');
 const connectStep = document.getElementById('connect-step');
@@ -52,9 +54,8 @@ const winnerTitle = document.getElementById('winner-title');
 const btnRematch = document.getElementById('btn-rematch');
 const btnBackLobby = document.getElementById('btn-back-lobby');
 
-const colHeaders = document.getElementById('col-headers');
-const rowHeaders = document.getElementById('row-headers');
-const oceanGrid = document.getElementById('ocean-grid');
+const sinkToast = document.getElementById('sink-toast');
+const oceanBoardsEl = document.getElementById('ocean-boards');
 
 // ---------- State ----------
 const audio = new NavalAudio();
@@ -63,21 +64,22 @@ let isHost = false;
 let roomCode = '';
 let mySeat = 0;
 
-// Lobby state (Host authoritative)
 let lobbyMode = MODES.FFA;
 let lobbyTactical = true;
-// Host tracks peers: [{ peerId, name, seat }] (index 0 is host with peerId=null)
 let roster = [];
 
-// Host holds full secret matchState; both Host & Guests render from `publicView`
 let hostState = null;
 let publicView = null;
 
-// UI Tool state
 let selectedTool = 'fire'; // 'fire' | 'sonar' | 'torpedo'
 let torpedoVertical = false;
 let hoveredCell = -1;
-const cellEls = [];
+let lastAnimatedSunkId = null;
+let sinkToastTimer = null;
+
+// Rendered board DOM cache: boardIdx -> { frame, headerTitle, headerSub, cellEls }
+let builtBoardSignature = '';
+const boardViews = new Map();
 
 inputName.value = localStorage.getItem('flottenkampf_name') || '';
 
@@ -98,43 +100,109 @@ function clearError() {
   lobbyError.classList.add('hidden');
 }
 
-// ---------- Build 16x16 Grid DOM Once ----------
-function initGridDOM() {
-  colHeaders.innerHTML = '<span></span>';
-  for (let c = 0; c < BOARD_SIZE; c++) {
-    const sp = document.createElement('span');
-    sp.textContent = String.fromCharCode(65 + c);
-    colHeaders.appendChild(sp);
-  }
-  rowHeaders.innerHTML = '';
-  for (let r = 0; r < BOARD_SIZE; r++) {
-    const sp = document.createElement('span');
-    sp.textContent = String(r + 1);
-    rowHeaders.appendChild(sp);
-  }
-
-  oceanGrid.innerHTML = '';
-  cellEls.length = 0;
-  for (let i = 0; i < CELL_COUNT; i++) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'cell';
-    btn.dataset.idx = String(i);
-    btn.addEventListener('mouseenter', () => {
-      hoveredCell = i;
-      updateHoverPreview();
-    });
-    btn.addEventListener('mouseleave', () => {
-      if (hoveredCell === i) hoveredCell = -1;
-      updateHoverPreview();
-    });
-    btn.addEventListener('click', () => handleCellClick(i));
-    oceanGrid.appendChild(btn);
-    cellEls.push(btn);
-  }
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
 }
 
-initGridDOM();
+// ---------- Dynamic Board DOM Builder (1x 16x16 for FFA OR 2x 12x12 for 2v2) ----------
+function ensureBoardsDOM(view) {
+  const isTeams = view.mode === MODES.TEAMS;
+  const sig = `${view.mode}_${view.boardSize}_${mySeat}`;
+  if (builtBoardSignature === sig) return;
+
+  builtBoardSignature = sig;
+  boardViews.clear();
+  oceanBoardsEl.innerHTML = '';
+  oceanBoardsEl.classList.toggle('dual-boards', isTeams);
+
+  const myTeam = getTeamForSeat(mySeat, view.mode);
+  const targetBoardIdx = getTargetBoardIndex(view, mySeat);
+
+  // In 2v2: Left = own team board (readonly), Right = enemy team board (clickable target)
+  const order = isTeams ? [myTeam, targetBoardIdx] : [0];
+
+  for (const bIdx of order) {
+    const isTarget = bIdx === targetBoardIdx;
+    const size = view.boards[bIdx].size;
+    const cellCount = size * size;
+
+    const frame = document.createElement('div');
+    frame.className = 'ocean-frame' + (isTarget ? ' target-board' : '');
+    frame.style.setProperty('--grid-n', String(size));
+
+    if (isTeams) {
+      const theme = TEAM_THEMES[bIdx];
+      frame.style.setProperty('--board-accent', theme.color);
+    }
+
+    const header = document.createElement('div');
+    header.className = 'board-header';
+    const titleSpan = document.createElement('span');
+    const subSpan = document.createElement('small');
+    header.append(titleSpan, subSpan);
+    frame.appendChild(header);
+
+    const colHeaders = document.createElement('div');
+    colHeaders.className = 'col-headers';
+    colHeaders.innerHTML = '<span></span>';
+    for (let c = 0; c < size; c++) {
+      const sp = document.createElement('span');
+      sp.textContent = String.fromCharCode(65 + c);
+      colHeaders.appendChild(sp);
+    }
+    frame.appendChild(colHeaders);
+
+    const body = document.createElement('div');
+    body.className = 'ocean-body';
+
+    const rowHeaders = document.createElement('div');
+    rowHeaders.className = 'row-headers';
+    for (let r = 0; r < size; r++) {
+      const sp = document.createElement('span');
+      sp.textContent = String(r + 1);
+      rowHeaders.appendChild(sp);
+    }
+
+    const grid = document.createElement('div');
+    grid.className = 'ocean-grid';
+
+    const cellEls = [];
+    for (let i = 0; i < cellCount; i++) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cell' + (isTarget ? '' : ' readonly');
+      if (isTarget) {
+        btn.addEventListener('mouseenter', () => {
+          hoveredCell = i;
+          updateHoverPreview();
+        });
+        btn.addEventListener('mouseleave', () => {
+          if (hoveredCell === i) hoveredCell = -1;
+          updateHoverPreview();
+        });
+        btn.addEventListener('click', () => handleCellClick(i));
+      }
+      grid.appendChild(btn);
+      cellEls.push(btn);
+    }
+
+    body.append(rowHeaders, grid);
+    frame.appendChild(body);
+    oceanBoardsEl.appendChild(frame);
+
+    boardViews.set(bIdx, {
+      boardIdx: bIdx,
+      isTarget,
+      size,
+      frame,
+      headerTitle: titleSpan,
+      headerSub: subSpan,
+      cellEls
+    });
+  }
+}
 
 // ---------- Lobby UI ----------
 function renderLobby() {
@@ -154,7 +222,7 @@ function renderLobby() {
   roster.forEach((p, idx) => {
     const row = document.createElement('div');
     row.className = 'roster-row';
-    const theme = SEAT_THEMES[idx % SEAT_THEMES.length];
+    const theme = getDisplayTheme(idx, lobbyMode);
     const left = document.createElement('span');
     const dot = document.createElement('span');
     dot.className = 'dot';
@@ -163,10 +231,7 @@ function renderLobby() {
 
     const right = document.createElement('span');
     right.className = 'muted';
-    const teamTag = lobbyMode === MODES.TEAMS
-      ? (idx % 2 === 0 ? 'Team Blau' : 'Team Orange')
-      : theme.name;
-    right.textContent = `${teamTag}${idx === 0 ? ' · Host' : ''}`;
+    right.textContent = `${theme.name}${idx === 0 ? ' · Host' : ''}`;
     row.append(left, right);
     rosterList.appendChild(row);
   });
@@ -186,7 +251,7 @@ function renderLobby() {
   }
 }
 
-// ---------- Host Networking Helpers ----------
+// ---------- Host Networking ----------
 function hostBroadcastLobby() {
   if (!isHost || !room) return;
   const cleanRoster = roster.map((r, i) => ({ name: r.name, seat: i }));
@@ -250,6 +315,8 @@ function connectRoom(hostFlag, code) {
   mySeat = 0;
   hostState = null;
   publicView = null;
+  lastAnimatedSunkId = null;
+  builtBoardSignature = '';
   roster = isHost ? [{ peerId: null, name, seat: 0 }] : [];
 
   connectStep.classList.add('hidden');
@@ -369,6 +436,7 @@ function leaveRoom() {
   hostState = null;
   publicView = null;
   roster = [];
+  builtBoardSignature = '';
   gameView.classList.add('hidden');
   lobbyView.classList.remove('hidden');
   roomStep.classList.add('hidden');
@@ -376,7 +444,7 @@ function leaveRoom() {
   btnLeave.classList.add('hidden');
 }
 
-// ---------- Game Rendering & Interaction ----------
+// ---------- Tools & Hover ----------
 function selectTool(tool) {
   selectedTool = tool;
   toolFire.classList.toggle('active', tool === 'fire');
@@ -387,21 +455,27 @@ function selectTool(tool) {
 }
 
 function updateHoverPreview() {
-  for (const el of cellEls) {
-    el.classList.remove('preview', 'preview-sonar', 'preview-torpedo');
+  for (const bv of boardViews.values()) {
+    for (const el of bv.cellEls) {
+      el.classList.remove('preview', 'preview-sonar', 'preview-torpedo');
+    }
   }
   if (!publicView || publicView.phase !== 'play' || publicView.turn !== mySeat || hoveredCell < 0) return;
 
+  const targetIdx = getTargetBoardIndex(publicView, mySeat);
+  const bv = boardViews.get(targetIdx);
+  if (!bv) return;
+
   if (selectedTool === 'sonar') {
-    for (const idx of getSonarCells(hoveredCell)) {
-      cellEls[idx]?.classList.add('preview-sonar');
+    for (const idx of getSonarCells(hoveredCell, bv.size)) {
+      bv.cellEls[idx]?.classList.add('preview-sonar');
     }
   } else if (selectedTool === 'torpedo') {
-    for (const idx of getTorpedoCells(hoveredCell, torpedoVertical)) {
-      cellEls[idx]?.classList.add('preview-torpedo');
+    for (const idx of getTorpedoCells(hoveredCell, torpedoVertical, bv.size)) {
+      bv.cellEls[idx]?.classList.add('preview-torpedo');
     }
   } else {
-    cellEls[hoveredCell]?.classList.add('preview');
+    bv.cellEls[hoveredCell]?.classList.add('preview');
   }
 }
 
@@ -425,25 +499,45 @@ function handleCellClick(cellIdx) {
   }
 }
 
+function showSinkToast(sunkInfo, view) {
+  const shooter = view.players[sunkInfo.by]?.name || 'Kapitän';
+  const targetName = view.mode === MODES.TEAMS
+    ? TEAM_THEMES[getTeamForSeat(sunkInfo.owner, MODES.TEAMS)].name
+    : (view.players[sunkInfo.owner]?.name || 'Gegner');
+
+  sinkToast.textContent = `💥 ${shooter} versenkt ${targetName}s ${sunkInfo.shipName}!`;
+  sinkToast.classList.remove('hidden');
+  clearTimeout(sinkToastTimer);
+  sinkToastTimer = setTimeout(() => {
+    sinkToast.classList.add('hidden');
+  }, 2400);
+}
+
+// ---------- Render Game ----------
 function renderGame() {
   if (!publicView) return;
   const v = publicView;
+  ensureBoardsDOM(v);
+
   const me = v.players[mySeat];
   const isMyTurn = v.phase === 'play' && v.turn === mySeat;
+  const isTeams = v.mode === MODES.TEAMS;
+
+  topbarModeLabel.textContent = isTeams ? '2v2 Team-Meere (12×12)' : 'Free-For-All (16×16)';
 
   // Turn banner
   turnBanner.classList.toggle('my-turn', isMyTurn);
   if (v.phase === 'over') {
     turnBanner.textContent = v.winner ? `🏆 ${v.winner.label} gewinnt!` : 'Schlacht beendet!';
   } else if (isMyTurn) {
-    const streakNote = v.streak > 0 ? ` (Bonus-Schuss ${v.streak}/3)` : '';
+    const streakNote = v.streak > 0 ? ` (Treffer-Serie: ${v.streak}!)` : '';
     turnBanner.textContent = `Du bist am Zug!${streakNote}`;
   } else {
     const cur = v.players[v.turn];
     turnBanner.textContent = `${cur ? cur.name : 'Gegner'} ist am Zug...`;
   }
 
-  // Tools panel
+  // Tools
   toolsPanel.classList.toggle('hidden', v.phase === 'over');
   if (me) {
     toolSonar.classList.toggle('hidden', !v.tactical);
@@ -458,24 +552,23 @@ function renderGame() {
     }
   }
 
-  // Player status cards
+  // Players cards (in 2v2: strictly 2 team colors!)
   playersCards.innerHTML = '';
   v.players.forEach((p) => {
-    const theme = SEAT_THEMES[p.seat % SEAT_THEMES.length];
+    const theme = getDisplayTheme(p.seat, v.mode);
     const card = document.createElement('div');
     card.className = 'p-card';
     if (v.phase === 'play' && v.turn === p.seat) card.classList.add('active-turn');
     if (!p.alive) card.classList.add('eliminated');
 
-    const teamLabel = v.mode === MODES.TEAMS ? (p.team === 0 ? ' · Blau' : ' · Orange') : '';
     const shipsLeft = SHIPS.length - p.sunkShips;
     card.innerHTML = `
       <div class="p-card-top">
-        <span><span class="dot" style="background:${theme.color}"></span>${escapeHtml(p.name)}${p.seat === mySeat ? ' (Du)' : ''}${teamLabel}</span>
+        <span><span class="dot" style="background:${theme.color}"></span>${escapeHtml(p.name)}${p.seat === mySeat ? ' (Du)' : ''}</span>
         <span>${p.alive ? `${shipsLeft}/${SHIPS.length} 🚢` : '☠️'}</span>
       </div>
       <div class="p-card-meta">
-        <span>Treffer: ${p.hitsScored}</span>
+        <span>${isTeams ? theme.name : theme.name} · Treffer: ${p.hitsScored}</span>
         <span>${v.tactical ? `📡${p.sonarLeft} 🚀${p.torpedoLeft}` : 'Klassisch'}</span>
       </div>
     `;
@@ -491,78 +584,103 @@ function renderGame() {
     battleLog.appendChild(div);
   }
 
-  // Game Over bar
+  // Game Over
   gameoverBar.classList.toggle('hidden', v.phase !== 'over');
   if (v.phase === 'over') {
     winnerTitle.textContent = v.winner ? `🏆 ${v.winner.label} gewinnt!` : 'Schlacht beendet!';
     btnRematch.classList.toggle('hidden', !isHost);
   }
 
-  // Build visible ship lookup map for rendering
-  const visibleShipOwner = new Array(CELL_COUNT).fill(-1);
-  v.fleets.forEach((ships, ownerSeat) => {
-    for (const ship of ships) {
-      if (ship.cells) {
-        for (const c of ship.cells) visibleShipOwner[c] = ownerSeat;
-      }
-    }
-  });
-
-  // Sonar ping center map (most recent ping on each center cell)
-  const sonarByCenter = new Map();
-  for (const ping of v.sonarPings || []) {
-    sonarByCenter.set(ping.center, ping);
+  // Detect newly sunk ship for animation
+  const triggerSunkAnim = !!(v.lastSunk && v.lastSunk.id !== lastAnimatedSunkId);
+  if (triggerSunkAnim) {
+    lastAnimatedSunkId = v.lastSunk.id;
+    showSinkToast(v.lastSunk, v);
   }
 
-  // Update 256 cells
-  for (let i = 0; i < CELL_COUNT; i++) {
-    const el = cellEls[i];
-    el.className = 'cell';
-    el.style.removeProperty('--ship-color');
-    el.style.removeProperty('--hit-color');
-    el.innerHTML = '';
+  // Render each board
+  for (const [bIdx, bv] of boardViews.entries()) {
+    const board = v.boards[bIdx];
+    const cellCount = board.size * board.size;
 
-    const shot = v.shots[i];
-    const owner = visibleShipOwner[i];
+    // Header text
+    if (isTeams) {
+      const tTheme = TEAM_THEMES[bIdx];
+      const remaining = board.ships.filter((s) => !s.sunk).length;
+      bv.headerTitle.textContent = bv.isTarget
+        ? `Gegner-Meer (${tTheme.name})`
+        : `Euer Team-Meer (${tTheme.name})`;
+      bv.headerSub.textContent = `${remaining}/${board.ships.length} Schiffe aktiv${bv.isTarget ? ' · Hier feuern!' : ''}`;
+    } else {
+      bv.headerTitle.textContent = 'Gemeinsamer 16×16 Ozean';
+      bv.headerSub.textContent = 'Alle Flotten im Nebel des Krieges';
+    }
 
-    if (owner !== -1) {
-      const theme = SEAT_THEMES[owner % SEAT_THEMES.length];
-      el.style.setProperty('--ship-color', theme.color);
-      if (areAllies(mySeat, owner, v.mode)) {
-        el.classList.add('ally-ship');
-      } else if (!shot) {
-        el.classList.add('revealed-ship');
+    const visibleShipOwner = new Array(cellCount).fill(-1);
+    for (const ship of board.ships) {
+      if (ship.cells) {
+        for (const c of ship.cells) visibleShipOwner[c] = ship.owner;
       }
     }
 
-    if (shot) {
-      if (shot.type === 'miss') {
-        el.classList.add('miss', 'disabled');
-      } else if (shot.type === 'hit') {
-        const theme = SEAT_THEMES[shot.owner % SEAT_THEMES.length];
-        el.style.setProperty('--hit-color', theme.color);
-        el.classList.add('hit', 'disabled');
-        if (shot.sunk) el.classList.add('sunk');
-      }
+    const sonarByCenter = new Map();
+    for (const ping of board.sonarPings || []) {
+      sonarByCenter.set(ping.center, ping);
     }
 
-    const ping = sonarByCenter.get(i);
-    if (ping && !shot) {
-      const badge = document.createElement('span');
-      badge.className = 'sonar-badge';
-      badge.textContent = String(ping.count);
-      badge.title = `Sonar 3×3: ${ping.count} unentdeckte Gegner-Felder`;
-      el.appendChild(badge);
+    const justSunkSet = (triggerSunkAnim && v.lastSunk.boardIdx === bIdx)
+      ? new Set(v.lastSunk.cells)
+      : null;
+
+    for (let i = 0; i < cellCount; i++) {
+      const el = bv.cellEls[i];
+      el.className = 'cell' + (bv.isTarget ? '' : ' readonly');
+      el.style.removeProperty('--ship-color');
+      el.style.removeProperty('--hit-color');
+      el.innerHTML = '';
+
+      const shot = board.shots[i];
+      const owner = visibleShipOwner[i];
+
+      if (owner !== -1) {
+        const theme = getDisplayTheme(owner, v.mode);
+        el.style.setProperty('--ship-color', theme.color);
+        if (areAllies(mySeat, owner, v.mode)) {
+          el.classList.add('ally-ship');
+        } else if (!shot) {
+          el.classList.add('revealed-ship');
+        }
+      }
+
+      if (shot) {
+        if (shot.type === 'miss') {
+          el.classList.add('miss', 'disabled');
+        } else if (shot.type === 'hit') {
+          const theme = getDisplayTheme(shot.owner, v.mode);
+          el.style.setProperty('--hit-color', theme.color);
+          el.classList.add('hit', 'disabled');
+          if (shot.sunk) el.classList.add('sunk');
+        }
+      }
+
+      if (justSunkSet && justSunkSet.has(i)) {
+        // Force animation replay cleanly
+        void el.offsetWidth;
+        el.classList.add('just-sunk');
+      }
+
+      const ping = sonarByCenter.get(i);
+      if (ping && !shot) {
+        const badge = document.createElement('span');
+        badge.className = 'sonar-badge';
+        badge.textContent = String(ping.count);
+        badge.title = `Sonar 3×3: ${ping.count} unentdeckte Gegner-Felder`;
+        el.appendChild(badge);
+      }
     }
   }
 
   updateHoverPreview();
-}
-
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  }[c]));
 }
 
 // ---------- Event Listeners ----------
@@ -602,6 +720,8 @@ btnStart.addEventListener('click', () => {
   if (lobbyMode === MODES.TEAMS && roster.length !== 4) return;
   if (roster.length < 2) return;
 
+  lastAnimatedSunkId = null;
+  builtBoardSignature = '';
   hostState = createMatch({
     players: roster,
     mode: lobbyMode,
@@ -615,6 +735,8 @@ btnStart.addEventListener('click', () => {
 
 btnRematch.addEventListener('click', () => {
   if (!isHost) return;
+  lastAnimatedSunkId = null;
+  builtBoardSignature = '';
   hostState = createMatch({
     players: roster,
     mode: lobbyMode,
