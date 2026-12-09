@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>StickBrawl – Physik-Stickman-Arena (1–4 Spieler)</title>
+  <link rel="stylesheet" href="style.css?v=20261209" />
+  <script src="https://unpkg.com/mqtt@5/dist/mqtt.min.js"></script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- IN-GAME HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div class="hud-left">
+        <button id="btn-menu" class="hud-pill" type="button">Menü</button>
+        <button id="btn-mute" class="hud-pill" type="button" title="Ton an/aus">🔊</button>
+        <span id="hud-arena" class="hud-pill arena-pill">Arena</span>
+      </div>
+
+      <div id="hud-scores" class="hud-scores"></div>
+
+      <div class="hud-right">
+        <button id="btn-hud-code" class="hud-pill hidden" type="button">Code: -----</button>
+        <span id="hud-target" class="hud-pill">Ziel: 5 Siege</span>
+      </div>
+    </div>
+
+    <div id="round-banner" class="round-banner hidden"></div>
+
+    <div class="hud-bottom">
+      <div id="hud-weapon" class="weapon-pill">Fäuste &middot; &infin;</div>
+      <div class="controls-pill">
+        WASD: Laufen &middot; W/Leertaste: Sprung/Wandsprung &middot; Maus + Klick: Schießen &middot; Rechtsklick/Shift: Block/Parry &middot; Q: Waffe werfen
+      </div>
+    </div>
+  </div>
+
+  <!-- MATCH OVER OVERLAY -->
+  <div id="matchover-overlay" class="overlay hidden">
+    <div class="card victory-card">
+      <span class="badge">MATCH BEENDET</span>
+      <h1 id="mo-title">👑 Sieger!</h1>
+      <div id="mo-stats" class="stats-list"></div>
+      <div class="btn-row">
+        <button id="btn-rematch" class="btn primary" type="button">Nochmal spielen</button>
+        <button id="btn-mo-lobby" class="btn secondary" type="button">Zur Lobby</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LOBBY OVERLAY -->
+  <div id="lobby-overlay" class="overlay">
+    <div class="card lobby-card">
+      <div class="lobby-top">
+        <a class="back-link" href="../index.html">&larr; GreenThumbGames</a>
+        <span class="badge">10 Waffen &middot; 8 zerstörbare Arenen &middot; Bullet-Parry</span>
+      </div>
+
+      <div class="title-block">
+        <h1>Stick<span>Brawl</span></h1>
+        <p>Chaos-Physik-Brawler im Stick-Fight-Stil mit Rückstoß, zerstörbaren Blöcken, Schlangen-Kanone, Railgun &amp; Kugeln-Parieren!</p>
+      </div>
+
+      <!-- Main Mode Menu -->
+      <div id="connect-view" class="stack">
+        <label class="field-label" for="input-name">Dein Name</label>
+        <input id="input-name" class="input" type="text" maxlength="14" placeholder="z.B. StickMaster" />
+
+        <div class="config-row">
+          <div>
+            <span class="field-label">Siege bis Match-Gewinn</span>
+            <div class="seg-group" id="wins-group">
+              <button class="seg-btn active" data-wins="5" type="button">5 Siege</button>
+              <button class="seg-btn" data-wins="10" type="button">10 Siege</button>
+              <button class="seg-btn" data-wins="99" type="button">Endlos</button>
+            </div>
+          </div>
+          <div>
+            <span class="field-label">Bot-Gegner (Solo)</span>
+            <div class="seg-group" id="bots-group">
+              <button class="seg-btn" data-bots="1" type="button">1 Bot</button>
+              <button class="seg-btn" data-bots="2" type="button">2 Bots</button>
+              <button class="seg-btn active" data-bots="3" type="button">3 Bots</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="mode-grid">
+          <button id="btn-solo" class="btn primary" type="button">Sofort spielen (Solo vs. Bots)</button>
+          <button id="btn-local2p" class="btn accent" type="button">Lokal 2P (1 Tastatur)</button>
+        </div>
+
+        <div class="divider"><span>oder Online mit 2–4 Freunden</span></div>
+
+        <div class="mode-grid">
+          <button id="btn-create-room" class="btn secondary" type="button">Online-Raum erstellen</button>
+          <div class="join-group">
+            <input id="input-code" class="input code-input" type="text" maxlength="5" placeholder="CODE" />
+            <button id="btn-join-room" class="btn secondary" type="button">Beitreten</button>
+          </div>
+        </div>
+        <p id="lobby-error" class="error-text hidden"></p>
+      </div>
+
+      <!-- Online Room View -->
+      <div id="room-view" class="stack hidden">
+        <div class="room-bar">
+          <div>
+            <span class="muted">Raumcode:</span>
+            <strong id="room-code-display" class="code-text">-----</strong>
+            <button id="btn-copy-code" class="mini-btn" type="button">Kopieren</button>
+          </div>
+          <span id="net-status" class="status-text">Verbinde...</span>
+        </div>
+
+        <div class="roster-box">
+          <div class="roster-head">
+            <span>Stickmen im Raum (<span id="roster-count">1</span>/4)</span>
+            <span class="muted">Min. 2 Spieler</span>
+          </div>
+          <div id="roster-list" class="roster-list"></div>
+        </div>
+
+        <div class="btn-row">
+          <button id="btn-start-online" class="btn primary" type="button">Kampf starten!</button>
+          <button id="btn-leave-room" class="btn danger" type="button">Verlassen</button>
+        </div>
+        <p id="room-hint" class="muted center-text"></p>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js?v=20261209"></script>
+</body>
+</html>

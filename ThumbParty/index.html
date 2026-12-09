@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ThumbParty – Wii-Party Minispiel-Turnier (1–4 Spieler)</title>
+  <link rel="stylesheet" href="style.css?v=20261209" />
+  <script src="https://unpkg.com/mqtt@5/dist/mqtt.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="back-link" href="../index.html">&larr; GreenThumbGames</a>
+    <div class="brand">Thumb<span>Party</span></div>
+    <div class="top-right">
+      <span id="hud-round-pill" class="pill hidden">Runde 1 / 5</span>
+      <button id="btn-mute" class="pill btn-pill" type="button" title="Ton an/aus">🔊</button>
+      <button id="btn-leave" class="pill btn-pill danger hidden" type="button">Menü</button>
+    </div>
+  </header>
+
+  <main class="stage-wrap">
+    <!-- 1. LOBBY VIEW -->
+    <section id="view-lobby" class="wii-card lobby-card">
+      <span class="wii-badge">Wii-Party Style &middot; 1–4 Spieler &middot; 10 Minispiele</span>
+      <h1>Thumb<span>Party</span></h1>
+      <p class="subtitle">
+        Wählt gemeinsam vor jeder Runde 1 aus 3 Minispielen, sammelt Platzierungspunkte (1.&nbsp;= 10, 2.&nbsp;= 6, 3.&nbsp;= 3, 4.&nbsp;= 1)
+        und holt euch den Pokal! Bei Gleichstand entscheidet das Zufalls-Roulette.
+      </p>
+
+      <!-- Connect Step -->
+      <div id="connect-step" class="stack">
+        <label class="field-label" for="input-name">Dein Name</label>
+        <input id="input-name" class="wii-input" type="text" maxlength="14" placeholder="z.B. PartyBen" />
+
+        <button id="btn-solo-party" class="wii-btn primary big-btn" type="button">Sofort-Party (Solo gegen 3 Bots)</button>
+
+        <div class="divider"><span>oder Online mit 2–4 Freunden</span></div>
+
+        <div class="connect-grid">
+          <button id="btn-create-room" class="wii-btn accent" type="button">Raum erstellen</button>
+          <div class="join-group">
+            <input id="input-code" class="wii-input code-input" type="text" maxlength="5" placeholder="CODE" />
+            <button id="btn-join-room" class="wii-btn secondary" type="button">Beitreten</button>
+          </div>
+        </div>
+        <p id="lobby-error" class="error-text hidden"></p>
+      </div>
+
+      <!-- Room Step -->
+      <div id="room-step" class="stack hidden">
+        <div class="room-bar">
+          <div>
+            <span class="muted">Raumcode:</span>
+            <strong id="room-code-text" class="code-text">-----</strong>
+            <button id="btn-copy-code" class="mini-btn" type="button">Kopieren</button>
+          </div>
+          <span id="net-status" class="status-text">Verbinde...</span>
+        </div>
+
+        <div class="config-grid">
+          <div>
+            <span class="field-label">Anzahl Minispiele</span>
+            <div class="seg-group" id="rounds-group">
+              <button class="seg-btn" data-rounds="3" type="button">3</button>
+              <button class="seg-btn active" data-rounds="5" type="button">5</button>
+              <button class="seg-btn" data-rounds="7" type="button">7</button>
+              <button class="seg-btn" data-rounds="10" type="button">10</button>
+            </div>
+          </div>
+          <div>
+            <span class="field-label">Freie Plätze mit Bots füllen?</span>
+            <div class="seg-group" id="bots-group">
+              <button class="seg-btn active" data-bots="1" type="button">Ja (auf 4 auffüllen)</button>
+              <button class="seg-btn" data-bots="0" type="button">Nur Menschen</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="roster-box">
+          <div class="roster-head">
+            <span>Teilnehmer (<span id="roster-count">1</span>/4)</span>
+            <span class="muted">Kein Spiel wird doppelt gespielt!</span>
+          </div>
+          <div id="roster-list" class="roster-list"></div>
+        </div>
+
+        <div class="btn-row">
+          <button id="btn-start-party" class="wii-btn primary" type="button">Party starten!</button>
+        </div>
+        <p id="room-hint" class="muted center-text"></p>
+      </div>
+    </section>
+
+    <!-- 2. VOTING & ROULETTE VIEW -->
+    <section id="view-vote" class="wii-card wide-card hidden">
+      <div class="vote-head">
+        <div>
+          <span class="wii-badge" id="vote-round-badge">RUNDE 1 VON 5</span>
+          <h2 id="vote-title">Wählt das nächste Minispiel!</h2>
+        </div>
+        <div id="vote-status-pill" class="vote-timer">Abstimmung läuft</div>
+      </div>
+
+      <div id="vote-cards" class="vote-cards"></div>
+      <p id="vote-hint" class="muted center-text">Klicke auf deinen Favoriten – bei Gleichstand wählt das Zufalls-Roulette!</p>
+    </section>
+
+    <!-- 3. MINIGAME STAGE VIEW -->
+    <section id="view-game" class="wii-card wide-card hidden">
+      <div class="mg-header">
+        <div>
+          <span class="wii-badge" id="mg-badge">MINISPIEL</span>
+          <h2 id="mg-title">Minispiel</h2>
+        </div>
+        <div id="mg-scoreboard-strip" class="score-strip"></div>
+      </div>
+      <p id="mg-desc" class="muted"></p>
+      <div id="mg-stage" class="mg-stage"></div>
+      <div id="mg-wait-msg" class="wait-banner hidden">Ergebnis gesendet! Warte auf die anderen Spieler...</div>
+    </section>
+
+    <!-- 4. ROUND RESULTS VIEW -->
+    <section id="view-results" class="wii-card wide-card hidden">
+      <span class="wii-badge" id="res-badge">RUNDEN-ERGEBNIS</span>
+      <h2 id="res-title">Platzierungen</h2>
+      <div id="res-round-list" class="results-list"></div>
+
+      <h3 class="sub-heading">Gesamt-Punktestand</h3>
+      <div id="res-total-list" class="results-list"></div>
+
+      <div class="btn-row" style="margin-top:16px">
+        <button id="btn-next-round" class="wii-btn primary" type="button">Nächste Abstimmung &rarr;</button>
+      </div>
+      <p id="res-wait-hint" class="muted center-text hidden">Warte darauf, dass der Host die nächste Runde startet...</p>
+    </section>
+
+    <!-- 5. FINAL PODIUM VIEW -->
+    <section id="view-podium" class="wii-card wide-card podium-card hidden">
+      <span class="wii-badge">SIEGEREHRUNG</span>
+      <h1 id="podium-winner-title">🏆 Sieger!</h1>
+      <div id="podium-bars" class="podium-bars"></div>
+      <div class="btn-row" style="margin-top:20px">
+        <button id="btn-podium-rematch" class="wii-btn primary hidden" type="button">Neue Party starten</button>
+        <button id="btn-podium-lobby" class="wii-btn secondary" type="button">Zur Lobby</button>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="js/main.js?v=20261209"></script>
+</body>
+</html>
