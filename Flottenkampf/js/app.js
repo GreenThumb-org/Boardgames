@@ -14,6 +14,7 @@ import {
   toPublicView
 } from './engine.js';
 import { NavalAudio } from './audio.js';
+import { routeChatMessage } from './chat.js';
 
 // ---------- DOM ----------
 const topbarModeLabel = document.getElementById('topbar-mode-label');
@@ -56,6 +57,11 @@ const btnBackLobby = document.getElementById('btn-back-lobby');
 
 const sinkToast = document.getElementById('sink-toast');
 const oceanBoardsEl = document.getElementById('ocean-boards');
+const chatMessagesEl = document.getElementById('chat-messages');
+const chatForm = document.getElementById('chat-form');
+const chatInput = document.getElementById('chat-input');
+const chatPrefixTeam = document.getElementById('chat-prefix-team');
+const chatPrefixMsg = document.getElementById('chat-prefix-msg');
 
 // ---------- State ----------
 const audio = new NavalAudio();
@@ -317,6 +323,7 @@ function connectRoom(hostFlag, code) {
   publicView = null;
   lastAnimatedSunkId = null;
   builtBoardSignature = '';
+  chatMessagesEl.innerHTML = '';
   roster = isHost ? [{ peerId: null, name, seat: 0 }] : [];
 
   connectStep.classList.add('hidden');
@@ -390,6 +397,13 @@ function handleHostMessage(msg) {
     return;
   }
 
+  if (msg.type === 'chat') {
+    const sender = roster.find((r) => r.peerId === msg.from);
+    if (!sender) return;
+    hostHandleChat(sender.seat, msg.raw);
+    return;
+  }
+
   if (msg.type === 'leave') {
     const idx = roster.findIndex((r) => r.peerId === msg.from);
     if (idx !== -1 && !hostState) {
@@ -415,6 +429,16 @@ function handleGuestMessage(msg) {
     gameView.classList.add('hidden');
     lobbyView.classList.remove('hidden');
     renderLobby();
+    return;
+  }
+
+  if (msg.type === 'chat_msg' && msg.entry) {
+    appendChatEntry(msg.entry);
+    return;
+  }
+
+  if (msg.type === 'chat_err' && msg.error) {
+    appendSystemChat(msg.error);
     return;
   }
 
@@ -524,6 +548,10 @@ function renderGame() {
   const isTeams = v.mode === MODES.TEAMS;
 
   topbarModeLabel.textContent = isTeams ? '2v2 Team-Meere (12×12)' : 'Free-For-All (16×16)';
+  chatPrefixTeam.classList.toggle('hidden', !isTeams);
+  chatInput.placeholder = isTeams
+    ? 'Alle… (/team, /party, /msg Name)'
+    : 'Alle… (/msg Name Nachricht)';
 
   // Turn banner
   turnBanner.classList.toggle('my-turn', isMyTurn);
@@ -780,7 +808,99 @@ btnRotateTorpedo.addEventListener('click', () => {
   updateHoverPreview();
 });
 
+// ---------- Chat Helpers ----------
+function appendSystemChat(text) {
+  if (!text) return;
+  const div = document.createElement('div');
+  div.className = 'chat-msg system';
+  div.textContent = text;
+  chatMessagesEl.appendChild(div);
+  while (chatMessagesEl.children.length > 60) chatMessagesEl.firstChild.remove();
+  chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+}
+
+function appendChatEntry(entry) {
+  const mode = publicView ? publicView.mode : lobbyMode;
+  const div = document.createElement('div');
+  div.className = `chat-msg ${entry.channel}`;
+
+  const tag = document.createElement('span');
+  tag.className = 'chat-tag';
+
+  if (entry.channel === 'team') {
+    const theme = getDisplayTheme(entry.fromSeat, MODES.TEAMS);
+    div.style.setProperty('--team-color', theme.color);
+    tag.textContent = `[Team] ${entry.fromName}:`;
+  } else if (entry.channel === 'whisper') {
+    if (entry.fromSeat === mySeat) {
+      tag.textContent = `[An ${entry.toName}]:`;
+    } else {
+      tag.textContent = `[Privat von ${entry.fromName}]:`;
+    }
+  } else {
+    tag.textContent = `${entry.fromName}:`;
+  }
+
+  div.append(tag, document.createTextNode(' ' + entry.text));
+  chatMessagesEl.appendChild(div);
+  while (chatMessagesEl.children.length > 60) chatMessagesEl.firstChild.remove();
+  chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+}
+
+function hostHandleChat(senderSeat, raw) {
+  const activeMode = hostState ? hostState.mode : lobbyMode;
+  const activePlayers = hostState
+    ? hostState.players
+    : roster.map((r, i) => ({ seat: i, name: r.name }));
+
+  const routed = routeChatMessage(raw, senderSeat, activePlayers, activeMode);
+  if (!routed.ok) {
+    if (!routed.error) return;
+    if (senderSeat === 0) {
+      appendSystemChat(routed.error);
+    } else {
+      const peer = roster.find((r) => r.seat === senderSeat);
+      if (peer && peer.peerId) room?.send({ type: 'chat_err', error: routed.error }, peer.peerId);
+    }
+    return;
+  }
+
+  for (const seat of routed.recipients) {
+    if (seat === 0) {
+      appendChatEntry(routed.entry);
+    } else {
+      const peer = roster.find((r) => r.seat === seat);
+      if (peer && peer.peerId) {
+        room?.send({ type: 'chat_msg', entry: routed.entry }, peer.peerId);
+      }
+    }
+  }
+}
+
+chatForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const raw = chatInput.value.trim();
+  if (!raw) return;
+  chatInput.value = '';
+  if (isHost) {
+    hostHandleChat(0, raw);
+  } else if (room) {
+    room.send({ type: 'chat', raw });
+  }
+});
+
+chatPrefixTeam.addEventListener('click', () => {
+  chatInput.value = '/team ';
+  chatInput.focus();
+});
+
+chatPrefixMsg.addEventListener('click', () => {
+  chatInput.value = '/msg ';
+  chatInput.focus();
+});
+
 window.addEventListener('keydown', (e) => {
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
   if (e.code === 'KeyR' && selectedTool === 'torpedo') {
     btnRotateTorpedo.click();
   }

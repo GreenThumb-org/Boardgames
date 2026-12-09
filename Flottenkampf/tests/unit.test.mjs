@@ -16,6 +16,11 @@ import {
   toPublicView
 } from '../js/engine.js';
 
+import {
+  parseChatInput,
+  routeChatMessage
+} from '../js/chat.js';
+
 function assert(cond, msg = 'Assertion failed') {
   if (!cond) throw new Error(msg);
 }
@@ -163,6 +168,52 @@ test('FFA eliminates sunk player, skips them in turn order, and declares last fl
   const water = state.boards[0].cellOwner.findIndex((o, idx) => o === null && state.boards[0].shots[idx] === null);
   applyAction(state, 0, { type: 'fire', cell: water });
   assertEqual(state.turn, 2, 'skipped eliminated seat 1');
+});
+
+test('Chat routes public, /team, /party, and /msg privately to intended recipients only', () => {
+  const players = [
+    { seat: 0, name: 'Anna' },
+    { seat: 1, name: 'Ben' },
+    { seat: 2, name: 'Clara' },
+    { seat: 3, name: 'David' }
+  ];
+
+  // Public -> all 4 seats
+  const pub = routeChatMessage('Viel Glück!', 0, players, MODES.TEAMS);
+  assertEqual(pub.ok, true);
+  assertEqual(pub.entry.channel, 'public');
+  assertEqual(JSON.stringify(pub.recipients), JSON.stringify([0, 1, 2, 3]));
+
+  // /team and /party in 2v2 -> only Team Blau (seats 0 & 2)
+  const tm = routeChatMessage('/team Greif B5 an!', 0, players, MODES.TEAMS);
+  assertEqual(tm.ok, true);
+  assertEqual(tm.entry.channel, 'team');
+  assertEqual(JSON.stringify(tm.recipients), JSON.stringify([0, 2]));
+
+  const pt = routeChatMessage('/party Sonar bereit', 2, players, MODES.TEAMS);
+  assertEqual(pt.ok, true);
+  assertEqual(pt.entry.channel, 'team');
+  assertEqual(JSON.stringify(pt.recipients), JSON.stringify([0, 2]));
+
+  // /team in FFA -> helpful error
+  const ffaTeam = routeChatMessage('/team Hallo', 0, players, MODES.FFA);
+  assertEqual(ffaTeam.ok, false);
+
+  // /msg -> only sender + single recipient (case-insensitive & prefix)
+  const dm = routeChatMessage('/msg ben Geheimtipp!', 0, players, MODES.TEAMS);
+  assertEqual(dm.ok, true);
+  assertEqual(dm.entry.channel, 'whisper');
+  assertEqual(dm.entry.toSeat, 1);
+  assertEqual(JSON.stringify(dm.recipients), JSON.stringify([0, 1]));
+
+  const prefixDm = routeChatMessage('/msg Dav Hallo David', 0, players, MODES.FFA);
+  assertEqual(prefixDm.ok, true);
+  assertEqual(prefixDm.entry.toSeat, 3);
+
+  // Self-whisper & unknown player rejected
+  assertEqual(routeChatMessage('/msg Anna Hi', 0, players, MODES.FFA).ok, false);
+  assertEqual(routeChatMessage('/msg Niemand Hi', 0, players, MODES.FFA).ok, false);
+  assertEqual(parseChatInput('/unknown test').kind, 'error');
 });
 
 console.log(`\nAll ${passed} Flottenkampf tests passed!`);

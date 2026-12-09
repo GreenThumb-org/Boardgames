@@ -113,6 +113,21 @@
         <div id="battle-log" class="battle-log"></div>
       </div>
 
+      <div class="panel chat-panel">
+        <div class="chat-head">
+          <span class="label" style="margin:0">Funk-Chat</span>
+          <div class="chat-quick">
+            <button id="chat-prefix-team" class="chat-chip hidden" type="button" title="Team-Chat (/team)">/team</button>
+            <button id="chat-prefix-msg" class="chat-chip" type="button" title="Privatnachricht (/msg Name)">/msg</button>
+          </div>
+        </div>
+        <div id="chat-messages" class="chat-messages"></div>
+        <form id="chat-form" class="chat-form" autocomplete="off">
+          <input id="chat-input" class="chat-input" type="text" maxlength="220" placeholder="Alle… (/team, /party, /msg Name)" />
+          <button class="chat-send" type="submit" title="Senden">&crarr;</button>
+        </form>
+      </div>
+
       <div id="gameover-bar" class="panel gameover-panel hidden">
         <h2 id="winner-title">Sieg!</h2>
         <p class="muted">Alle verbliebenen Schiffe wurden aufgedeckt.</p>
