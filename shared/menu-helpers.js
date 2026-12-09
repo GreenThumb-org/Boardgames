@@ -202,6 +202,73 @@
     scan();
   }
 
+  /* ---------- Port-443 HTTPS Fallback Client (ntfy.sh, MQTT-compatible API) ---------- */
+  function createNtfyClient() {
+    if (typeof global.EventSource === 'undefined') return null;
+    const listeners = { connect: [], message: [], error: [] };
+    let es = null;
+    let closed = false;
+    let subTopic = '';
+    const emit = (ev, ...args) => {
+      (listeners[ev] || []).forEach((fn) => { try { fn(...args); } catch (e) {} });
+    };
+
+    const client = {
+      connected: false,
+      on(ev, fn) {
+        if (!listeners[ev]) listeners[ev] = [];
+        listeners[ev].push(fn);
+        return client;
+      },
+      subscribe(topic, _opts, cb) {
+        if (closed) return;
+        subTopic = topic;
+        const open = () => {
+          if (closed) return;
+          try { es = new EventSource('https://ntfy.sh/' + encodeURIComponent(subTopic) + '/sse'); } catch (e) { return; }
+          es.onopen = () => {
+            client.connected = true;
+            if (typeof cb === 'function') { const fn = cb; cb = null; fn(null); }
+          };
+          es.onmessage = (e) => {
+            try {
+              const d = JSON.parse(e.data);
+              if (d && d.event === 'message' && typeof d.message === 'string') {
+                emit('message', subTopic, d.message);
+              }
+            } catch (err) {}
+          };
+          es.onerror = () => {
+            if (closed) return;
+            if (es && es.readyState === 2) {
+              es.close();
+              setTimeout(open, 3000);
+            }
+          };
+        };
+        open();
+      },
+      publish(topic, payload) {
+        if (closed) return;
+        try {
+          fetch('https://ntfy.sh/' + encodeURIComponent(topic), {
+            method: 'POST',
+            body: typeof payload === 'string' ? payload : String(payload),
+            keepalive: true
+          }).catch(() => {});
+        } catch (e) {}
+      },
+      end() {
+        closed = true;
+        client.connected = false;
+        try { if (es) es.close(); } catch (e) {}
+      }
+    };
+
+    setTimeout(() => { if (!closed) emit('connect'); }, 30);
+    return client;
+  }
+
   window.addEventListener('DOMContentLoaded', startDomCodeObserver);
   window.addEventListener('pagehide', clearRoomAnnouncement);
 
@@ -213,6 +280,7 @@
     prefillCodeFromUrl,
     announceRoom,
     clearRoomAnnouncement,
-    lookupRoom
+    lookupRoom,
+    createNtfyClient
   };
 })(window);

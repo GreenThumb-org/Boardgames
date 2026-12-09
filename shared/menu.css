@@ -116,15 +116,19 @@ body {
   white-space: nowrap;
 }
 
-/* Brand pip (standard rounded square) */
+/* Brand seedling icon box (matches Main Hub .logo) */
 .gt-topbar .gt-brand::before,
 .topbar .brand::before {
   content: '';
-  width: 14px;
-  height: 14px;
-  border-radius: 4px;
-  background: var(--gt-olive);
-  border: 1.5px solid var(--gt-gold);
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background-color: #1c4436;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236ee7b7' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20V11'/%3E%3Cpath d='M12 13C12 8.5 8.5 5 4 5c0 4.5 3.5 8 8 8Z'/%3E%3Cpath d='M12 11c0-4 3-7 7-7 0 4-3 7-7 7Z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 16px 16px;
+  border: 1px solid rgba(110, 231, 183, 0.34);
   flex: none;
 }
 
@@ -518,6 +522,123 @@ body {
   font-size: 13.5px;
   text-align: center;
   margin: 10px 0 0;
+}
+
+/* ============================================================================
+ * 4. Unified Lobby Customization, Options & Roster Styling (Scoped to Lobby!)
+ *    Overrides legacy per-game navy/purple/wii colors inside .gt-panel / .gt-shell
+ *    without touching in-game HUDs or boards.
+ * ============================================================================ */
+.gt-panel .seg-group,
+.gt-panel .mode-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gt-panel .seg-btn {
+  flex: 1 1 auto;
+  padding: 9px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--gt-line-strong);
+  background: var(--gt-surface-inset);
+  color: var(--gt-muted);
+  font: 600 13px/1.25 var(--gt-font-ui);
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.gt-panel .seg-btn:hover:not(:disabled) {
+  background: var(--gt-surface-raised);
+  color: var(--gt-text);
+  border-color: rgba(205, 226, 145, 0.45);
+}
+
+.gt-panel .seg-btn.active {
+  background: rgba(205, 226, 145, 0.18);
+  border-color: var(--gt-gold);
+  color: var(--gt-text);
+}
+
+.gt-panel .ability-config-box,
+.gt-panel .roster-box,
+.gt-panel .roster-panel,
+.gt-panel .settings-box,
+.gt-panel .config-box {
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--gt-surface-inset);
+  border: 1px solid var(--gt-line);
+}
+
+.gt-panel .ability-config-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 8px;
+}
+
+.gt-panel .ability-cfg-row,
+.gt-panel .roster-row,
+.gt-panel .roster-item {
+  background: var(--gt-surface);
+  border: 1px solid var(--gt-line);
+  border-radius: 10px;
+  color: var(--gt-text);
+}
+
+.gt-panel .step-btn,
+.gt-panel .mini-btn,
+.gt-panel .wearable-chip {
+  background: var(--gt-surface-raised);
+  border: 1px solid var(--gt-line-strong);
+  color: var(--gt-text);
+  border-radius: 8px;
+}
+
+.gt-panel .step-btn:hover:not(:disabled),
+.gt-panel .mini-btn:hover:not(:disabled),
+.gt-panel .wearable-chip:hover {
+  border-color: var(--gt-gold);
+  color: var(--gt-gold);
+  background: #274a38;
+}
+
+.gt-panel .wearable-chip.active,
+.gt-panel .mini-btn.active {
+  background: rgba(205, 226, 145, 0.2);
+  border-color: var(--gt-gold);
+  color: var(--gt-gold);
+}
+
+.gt-panel .step-val {
+  color: var(--gt-gold);
+}
+
+.gt-panel .mini-select {
+  background: var(--gt-surface);
+  border: 1px solid var(--gt-line-strong);
+  color: var(--gt-text);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+
+.gt-panel .status-pill,
+.gt-panel .status-text,
+.gt-panel .map-size-badge,
+.gt-panel .net-status-badge {
+  background: var(--gt-surface-inset);
+  border: 1px solid var(--gt-line);
+  color: var(--gt-muted);
+}
+
+.gt-panel .roster-head,
+.gt-panel .muted {
+  color: var(--gt-muted);
+}
+
+.gt-panel .rejoin-banner {
+  background: rgba(110, 231, 183, 0.12);
+  border: 1px solid rgba(110, 231, 183, 0.36);
 }
 
 @media (prefers-reduced-motion: reduce) {
