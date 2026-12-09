@@ -1,6 +1,8 @@
 // Flottenkampf – Pure 2–4 Player Battleship Engine
 // - FFA (2–4 players): 1 shared 16x16 fog-of-war ocean.
 // - 2v2 Teams (4 players): 2 separate 12x12 team oceans (Team Blau vs. Team Orange, 1v1-style!).
+// - Touching ships allowed (zero overlap only).
+// - 6 customizable tactical abilities per round + 30s turn timeout auto-shot.
 // Zero DOM dependencies so Node can unit-test directly (`node Flottenkampf/tests/unit.test.mjs`).
 
 export const FFA_BOARD_SIZE = 16;
@@ -8,6 +10,7 @@ export const TEAM_BOARD_SIZE = 12;
 export const BOARD_SIZE = FFA_BOARD_SIZE; // Backwards-compatible default
 export const CELL_COUNT = FFA_BOARD_SIZE * FFA_BOARD_SIZE;
 export const MAX_PLAYERS = 4;
+export const TURN_TIMEOUT_SEC = 30;
 
 export const MODES = {
   FFA: 'ffa',
@@ -21,6 +24,87 @@ export const SHIPS = [
   { id: 3, name: 'U-Boot', len: 3 },
   { id: 4, name: 'Zerstörer', len: 2 }
 ];
+
+export const ABILITY_DEFS = [
+  {
+    id: 'sonar',
+    name: 'Sonar',
+    icon: '📡',
+    desc: 'Scannt 3×3 Felder nach Gegner-Segmenten',
+    rotatable: false,
+    needsCell: true,
+    defaultCount: 1,
+    maxCount: 5
+  },
+  {
+    id: 'torpedo',
+    name: 'Torpedo',
+    icon: '🚀',
+    desc: 'Feuert auf 3 Felder in einer Linie (drehbar)',
+    rotatable: true,
+    needsCell: true,
+    defaultCount: 1,
+    maxCount: 5
+  },
+  {
+    id: 'cluster',
+    name: 'Streubombe',
+    icon: '💣',
+    desc: 'Explodiert im Plus-Kreuz (+) über 5 Felder',
+    rotatable: false,
+    needsCell: true,
+    defaultCount: 1,
+    maxCount: 5
+  },
+  {
+    id: 'airstrike',
+    name: 'Luftschlag',
+    icon: '✈️',
+    desc: 'Bombardiert 5 Felder in einer Linie (drehbar)',
+    rotatable: true,
+    needsCell: true,
+    defaultCount: 1,
+    maxCount: 5
+  },
+  {
+    id: 'radar',
+    name: 'Satellit',
+    icon: '🛰️',
+    desc: 'Deckt 1 zufälliges ungetroffenes Gegner-Schiffsfeld auf',
+    rotatable: false,
+    needsCell: false,
+    defaultCount: 1,
+    maxCount: 5
+  },
+  {
+    id: 'repair',
+    name: 'Reparatur',
+    icon: '🔧',
+    desc: 'Repariert 1 beschädigtes (nicht versenktes) eigenes Feld',
+    rotatable: false,
+    needsCell: false,
+    defaultCount: 1,
+    maxCount: 5
+  }
+];
+
+export const DEFAULT_ABILITY_CONFIG = Object.freeze(
+  Object.fromEntries(ABILITY_DEFS.map((a) => [a.id, a.defaultCount]))
+);
+
+export function normalizeAbilityConfig(input, tacticalFallback = true) {
+  const out = {};
+  const hasExplicit = input && typeof input === 'object';
+  for (const def of ABILITY_DEFS) {
+    if (hasExplicit && Object.prototype.hasOwnProperty.call(input, def.id)) {
+      const n = Number(input[def.id]);
+      out[def.id] = Number.isFinite(n) ? Math.max(0, Math.min(def.maxCount, Math.round(n))) : 0;
+    } else {
+      out[def.id] = tacticalFallback ? def.defaultCount : 0;
+    }
+  }
+  return out;
+}
 
 export const SEAT_THEMES = [
   { name: 'Blau', color: '#38bdf8', dark: '#0c4a6e' },
@@ -76,24 +160,21 @@ function shipCells(r, c, len, vertical, size) {
   return cells;
 }
 
-function hasCollision(occupied, cells, requireBuffer, size) {
+/**
+ * Ships are allowed to touch directly (side-by-side or diagonally).
+ * Only direct cell overlap is forbidden.
+ */
+export function canPlaceShip(occupied, cells) {
+  if (!Array.isArray(cells) || cells.length === 0) return false;
   for (const idx of cells) {
-    if (occupied.has(idx)) return true;
-    if (requireBuffer) {
-      const { r, c } = idxToRC(idx, size);
-      for (let dr = -1; dr <= 1; dr++) {
-        for (let dc = -1; dc <= 1; dc++) {
-          const n = rcToIdx(r + dr, c + dc, size);
-          if (n !== -1 && occupied.has(n)) return true;
-        }
-      }
-    }
+    if (occupied.has(idx)) return false;
   }
-  return false;
+  return true;
 }
 
 /**
  * Places `seatIds`' fleets onto a single `size x size` board with zero overlap.
+ * Ships may directly touch each other.
  */
 export function generateBoardFleets(seatIds, size, rng = Math.random) {
   const occupied = new Set();
@@ -103,19 +184,16 @@ export function generateBoardFleets(seatIds, size, rng = Math.random) {
   for (const owner of seatIds) {
     for (const def of SHIPS) {
       let placed = null;
-      for (const requireBuffer of [true, false]) {
-        for (let attempt = 0; attempt < 350; attempt++) {
-          const vertical = rng() < 0.5;
-          const r = Math.floor(rng() * size);
-          const c = Math.floor(rng() * size);
-          const cells = shipCells(r, c, def.len, vertical, size);
-          if (!cells) continue;
-          if (!hasCollision(occupied, cells, requireBuffer, size)) {
-            placed = cells;
-            break;
-          }
+      for (let attempt = 0; attempt < 500; attempt++) {
+        const vertical = rng() < 0.5;
+        const r = Math.floor(rng() * size);
+        const c = Math.floor(rng() * size);
+        const cells = shipCells(r, c, def.len, vertical, size);
+        if (!cells) continue;
+        if (canPlaceShip(occupied, cells)) {
+          placed = cells;
+          break;
         }
-        if (placed) break;
       }
       if (!placed) {
         throw new Error('Konnte Flotten nicht überschneidungsfrei platzieren.');
@@ -146,11 +224,30 @@ export function generateSharedFleets(playerCount, rng = Math.random) {
   return grouped;
 }
 
-export function getTorpedoCells(centerIdx, vertical, size = FFA_BOARD_SIZE) {
+export function getLineCells(centerIdx, vertical, radius, size = FFA_BOARD_SIZE) {
   const { r, c } = idxToRC(centerIdx, size);
   const cells = [];
-  for (const d of [-1, 0, 1]) {
+  for (let d = -radius; d <= radius; d++) {
     const idx = vertical ? rcToIdx(r + d, c, size) : rcToIdx(r, c + d, size);
+    if (idx !== -1) cells.push(idx);
+  }
+  return cells;
+}
+
+export function getTorpedoCells(centerIdx, vertical, size = FFA_BOARD_SIZE) {
+  return getLineCells(centerIdx, vertical, 1, size); // 3 cells
+}
+
+export function getAirstrikeCells(centerIdx, vertical, size = FFA_BOARD_SIZE) {
+  return getLineCells(centerIdx, vertical, 2, size); // 5 cells
+}
+
+export function getClusterCells(centerIdx, size = FFA_BOARD_SIZE) {
+  const { r, c } = idxToRC(centerIdx, size);
+  const offsets = [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]];
+  const cells = [];
+  for (const [dr, dc] of offsets) {
+    const idx = rcToIdx(r + dr, c + dc, size);
     if (idx !== -1) cells.push(idx);
   }
   return cells;
@@ -181,7 +278,8 @@ function createBoardObj(size, ships) {
     ships,
     cellOwner,
     shots: new Array(cellCount).fill(null),
-    sonarPings: []
+    sonarPings: [],
+    radarReveals: [] // [{ cell, by, turnSeq }]
   };
 }
 
@@ -193,15 +291,25 @@ export function getTargetBoardIndex(state, shooterSeat) {
   return 0;
 }
 
+export function getOwnBoardIndex(state, seat) {
+  if (state.mode === MODES.TEAMS) {
+    return getTeamForSeat(seat, MODES.TEAMS);
+  }
+  return 0;
+}
+
 export function createMatch({
   players, // [{ name, seat }]
   mode = MODES.FFA,
   tactical = true,
+  abilities = null,
   rng = Math.random
 }) {
   const count = Math.max(2, Math.min(MAX_PLAYERS, players.length));
   const actualMode = (mode === MODES.TEAMS && count === 4) ? MODES.TEAMS : MODES.FFA;
   const boardSize = actualMode === MODES.TEAMS ? TEAM_BOARD_SIZE : FFA_BOARD_SIZE;
+  const abilitiesConfig = normalizeAbilityConfig(abilities, !!tactical);
+  const anyAbilityEnabled = Object.values(abilitiesConfig).some((n) => n > 0);
 
   const boards = [];
   if (actualMode === MODES.TEAMS) {
@@ -222,15 +330,18 @@ export function createMatch({
       alive: true,
       sunkShips: 0,
       hitsScored: 0,
-      sonarLeft: tactical ? 1 : 0,
-      torpedoLeft: tactical ? 1 : 0
+      abilities: { ...abilitiesConfig },
+      // Backwards-compatible aliases kept in sync
+      sonarLeft: abilitiesConfig.sonar,
+      torpedoLeft: abilitiesConfig.torpedo
     });
   }
 
   return {
     phase: 'play', // 'play' | 'over'
     mode: actualMode,
-    tactical: !!tactical,
+    tactical: anyAbilityEnabled,
+    abilitiesConfig,
     boardSize,
     playerCount: count,
     players: playerRecords,
@@ -239,9 +350,15 @@ export function createMatch({
     streak: 0,
     turnSeq: 1,
     lastSunk: null, // { id, boardIdx, cells, shipName, owner, by }
+    lastHit: null,  // { id, boardIdx, cell, shipName, owner, by, type: 'hit'|'sunk', autoFired }
     log: [],
     winner: null
   };
+}
+
+function syncAbilityAliases(player) {
+  player.sonarLeft = player.abilities.sonar || 0;
+  player.torpedoLeft = player.abilities.torpedo || 0;
 }
 
 function advanceTurn(state) {
@@ -287,7 +404,7 @@ function checkWinner(state) {
   return false;
 }
 
-function resolveSingleCellShot(state, boardIdx, shooterSeat, cellIdx) {
+function resolveSingleCellShot(state, boardIdx, shooterSeat, cellIdx, autoFired = false) {
   const board = state.boards[boardIdx];
   const cellCount = board.size * board.size;
   if (cellIdx < 0 || cellIdx >= cellCount) return null;
@@ -296,6 +413,11 @@ function resolveSingleCellShot(state, boardIdx, shooterSeat, cellIdx) {
   const occ = board.cellOwner[cellIdx];
   if (occ && areAllies(shooterSeat, occ.owner, state.mode)) {
     return null;
+  }
+
+  // Clear radar reveal on that cell once shot
+  if (board.radarReveals.length > 0) {
+    board.radarReveals = board.radarReveals.filter((r) => r.cell !== cellIdx);
   }
 
   if (!occ) {
@@ -321,8 +443,6 @@ function resolveSingleCellShot(state, boardIdx, shooterSeat, cellIdx) {
       };
     }
 
-    // In FFA, losing all 5 ships eliminates that player.
-    // In 2v2, both teammates stay active until the entire team board (10 ships) is sunk.
     let eliminatedOwner = false;
     if (state.mode === MODES.FFA && state.players[occ.owner].sunkShips >= SHIPS.length) {
       state.players[occ.owner].alive = false;
@@ -336,6 +456,17 @@ function resolveSingleCellShot(state, boardIdx, shooterSeat, cellIdx) {
       shipName: ship.name,
       owner: occ.owner,
       by: shooterSeat
+    };
+
+    state.lastHit = {
+      id: `sunk_${state.turnSeq}_${boardIdx}_${cellIdx}`,
+      boardIdx,
+      cell: cellIdx,
+      shipName: ship.name,
+      owner: occ.owner,
+      by: shooterSeat,
+      type: 'sunk',
+      autoFired
     };
 
     state.players[shooterSeat].hitsScored += 1;
@@ -357,6 +488,16 @@ function resolveSingleCellShot(state, boardIdx, shooterSeat, cellIdx) {
     shipKey: occ.shipKey,
     sunk: false
   };
+  state.lastHit = {
+    id: `hit_${state.turnSeq}_${boardIdx}_${cellIdx}`,
+    boardIdx,
+    cell: cellIdx,
+    shipName: ship.name,
+    owner: occ.owner,
+    by: shooterSeat,
+    type: 'hit',
+    autoFired
+  };
   state.players[shooterSeat].hitsScored += 1;
   return {
     cell: cellIdx,
@@ -373,14 +514,96 @@ function pushLog(state, text, tone = 'info') {
   if (state.log.length > 26) state.log.pop();
 }
 
+function resolveMultiCellAttack(state, boardIdx, seat, abilityId, rawCells, labelPrefix) {
+  const actor = state.players[seat];
+  const board = state.boards[boardIdx];
+  if ((actor.abilities[abilityId] || 0) <= 0) {
+    return { ok: false, error: 'Fähigkeit nicht mehr verfügbar.' };
+  }
+  const validTargets = rawCells.filter((idx) => {
+    if (board.shots[idx] !== null) return false;
+    const occ = board.cellOwner[idx];
+    return !(occ && areAllies(seat, occ.owner, state.mode));
+  });
+  if (validTargets.length === 0) {
+    return { ok: false, error: 'Keine gültigen Zielfelder für diese Fähigkeit.' };
+  }
+
+  actor.abilities[abilityId] -= 1;
+  syncAbilityAliases(actor);
+
+  const events = [];
+  let hits = 0;
+  let sunkAny = false;
+  for (const idx of validTargets) {
+    const r = resolveSingleCellShot(state, boardIdx, seat, idx, false);
+    if (r) {
+      events.push(r);
+      if (r.type === 'hit' || r.type === 'sunk') hits++;
+      if (r.type === 'sunk') sunkAny = true;
+      if (r.eliminatedOwner) {
+        pushLog(state, `☠️ ${state.players[r.owner].name}s Flotte wurde komplett versenkt!`, 'elim');
+      }
+    }
+  }
+
+  pushLog(
+    state,
+    `${labelPrefix} (${validTargets.length} Felder, ${hits} Treffer)!`,
+    sunkAny ? 'sunk' : (hits > 0 ? 'hit' : 'miss')
+  );
+
+  if (!checkWinner(state)) {
+    if (hits > 0) {
+      state.streak += 1;
+      state.turnSeq += 1;
+    } else {
+      advanceTurn(state);
+    }
+  }
+  return { ok: true, events };
+}
+
+/**
+ * Picks a random valid unshot enemy/water tile for `seat`.
+ */
+export function pickRandomValidTarget(state, seat, rng = Math.random) {
+  const boardIdx = getTargetBoardIndex(state, seat);
+  const board = state.boards[boardIdx];
+  const cellCount = board.size * board.size;
+  const candidates = [];
+  for (let i = 0; i < cellCount; i++) {
+    if (board.shots[i] !== null) continue;
+    const occ = board.cellOwner[i];
+    if (occ && areAllies(seat, occ.owner, state.mode)) continue;
+    candidates.push(i);
+  }
+  if (candidates.length === 0) return -1;
+  return candidates[Math.floor(rng() * candidates.length)];
+}
+
+/**
+ * Called when the 30s turn timer expires: automatically fires at a random unshot tile!
+ */
+export function applyAutoTurnShot(state, rng = Math.random) {
+  if (!state || state.phase !== 'play') return { ok: false, error: 'Spiel läuft nicht.' };
+  const cell = pickRandomValidTarget(state, state.turn, rng);
+  if (cell === -1) return { ok: false, error: 'Kein gültiges Zufallsfeld übrig.' };
+  return applyAction(state, state.turn, { type: 'fire', cell, auto: true }, rng);
+}
+
 /**
  * Applies an action from `seat`:
- * - { type: 'fire', cell }
+ * - { type: 'fire', cell, auto? }
  * - { type: 'sonar', cell }
  * - { type: 'torpedo', cell, vertical }
+ * - { type: 'cluster', cell }
+ * - { type: 'airstrike', cell, vertical }
+ * - { type: 'radar' }
+ * - { type: 'repair' }
  * Returns `{ ok, error?, events? }`.
  */
-export function applyAction(state, seat, action) {
+export function applyAction(state, seat, action, rng = Math.random) {
   if (!state || state.phase !== 'play') return { ok: false, error: 'Spiel läuft nicht.' };
   if (seat !== state.turn) return { ok: false, error: 'Nicht am Zug.' };
   const actor = state.players[seat];
@@ -403,29 +626,28 @@ export function applyAction(state, seat, action) {
       return { ok: false, error: 'Du kannst nicht auf eigene oder verbündete Schiffe feuern.' };
     }
 
-    const res = resolveSingleCellShot(state, boardIdx, seat, cell);
+    const autoTag = action.auto ? '⏱️ Auto-Schuss! ' : '';
+    const res = resolveSingleCellShot(state, boardIdx, seat, cell, !!action.auto);
     const coord = coordLabel(cell, board.size);
     if (res.type === 'miss') {
-      pushLog(state, `${actor.name} feuert auf ${coord}: Wasser.`, 'miss');
+      pushLog(state, `${autoTag}${actor.name} feuert auf ${coord}: Wasser.`, 'miss');
       advanceTurn(state);
     } else if (res.type === 'hit') {
       const targetLabel = state.mode === MODES.TEAMS
         ? TEAM_THEMES[getTeamForSeat(res.owner, MODES.TEAMS)].name
         : state.players[res.owner].name;
-      pushLog(state, `${actor.name} trifft ${targetLabel} auf ${coord}!`, 'hit');
-      // Hit keeps the turn!
+      pushLog(state, `${autoTag}${actor.name} trifft ${targetLabel} auf ${coord}!`, 'hit');
       state.streak += 1;
       state.turnSeq += 1;
     } else if (res.type === 'sunk') {
       const targetLabel = state.mode === MODES.TEAMS
         ? TEAM_THEMES[getTeamForSeat(res.owner, MODES.TEAMS)].name
         : state.players[res.owner].name;
-      pushLog(state, `💥 ${actor.name} versenkt ${targetLabel}s ${res.shipName} auf ${coord}!`, 'sunk');
+      pushLog(state, `💥 ${autoTag}${actor.name} versenkt ${targetLabel}s ${res.shipName} auf ${coord}!`, 'sunk');
       if (res.eliminatedOwner) {
         pushLog(state, `☠️ ${state.players[res.owner].name}s Flotte wurde komplett versenkt!`, 'elim');
       }
       if (!checkWinner(state)) {
-        // Sinking a ship ALWAYS keeps your turn!
         state.streak += 1;
         state.turnSeq += 1;
       }
@@ -434,14 +656,16 @@ export function applyAction(state, seat, action) {
   }
 
   if (action.type === 'sonar') {
-    if (!state.tactical || actor.sonarLeft <= 0) {
+    if ((actor.abilities.sonar || 0) <= 0) {
       return { ok: false, error: 'Kein Sonar-Scan mehr verfügbar.' };
     }
     const cell = action.cell;
     if (!Number.isInteger(cell) || cell < 0 || cell >= cellCount) {
       return { ok: false, error: 'Ungültiges Feld.' };
     }
-    actor.sonarLeft -= 1;
+    actor.abilities.sonar -= 1;
+    syncAbilityAliases(actor);
+
     const area = getSonarCells(cell, board.size);
     let enemySegments = 0;
     for (const idx of area) {
@@ -458,53 +682,99 @@ export function applyAction(state, seat, action) {
   }
 
   if (action.type === 'torpedo') {
-    if (!state.tactical || actor.torpedoLeft <= 0) {
-      return { ok: false, error: 'Kein Torpedo mehr verfügbar.' };
-    }
     const cell = action.cell;
     if (!Number.isInteger(cell) || cell < 0 || cell >= cellCount) {
       return { ok: false, error: 'Ungültiges Feld.' };
     }
     const cells = getTorpedoCells(cell, !!action.vertical, board.size);
-    const validTargets = cells.filter((idx) => {
-      if (board.shots[idx] !== null) return false;
-      const occ = board.cellOwner[idx];
-      return !(occ && areAllies(seat, occ.owner, state.mode));
-    });
-    if (validTargets.length === 0) {
-      return { ok: false, error: 'Keine gültigen Zielfelder für den Torpedo.' };
+    return resolveMultiCellAttack(
+      state, boardIdx, seat, 'torpedo', cells,
+      `🚀 ${actor.name} feuert Torpedo bei ${coordLabel(cell, board.size)}`
+    );
+  }
+
+  if (action.type === 'cluster') {
+    const cell = action.cell;
+    if (!Number.isInteger(cell) || cell < 0 || cell >= cellCount) {
+      return { ok: false, error: 'Ungültiges Feld.' };
+    }
+    const cells = getClusterCells(cell, board.size);
+    return resolveMultiCellAttack(
+      state, boardIdx, seat, 'cluster', cells,
+      `💣 ${actor.name} wirft Streubombe bei ${coordLabel(cell, board.size)}`
+    );
+  }
+
+  if (action.type === 'airstrike') {
+    const cell = action.cell;
+    if (!Number.isInteger(cell) || cell < 0 || cell >= cellCount) {
+      return { ok: false, error: 'Ungültiges Feld.' };
+    }
+    const cells = getAirstrikeCells(cell, !!action.vertical, board.size);
+    return resolveMultiCellAttack(
+      state, boardIdx, seat, 'airstrike', cells,
+      `✈️ ${actor.name} ruft Luftschlag bei ${coordLabel(cell, board.size)}`
+    );
+  }
+
+  if (action.type === 'radar') {
+    if ((actor.abilities.radar || 0) <= 0) {
+      return { ok: false, error: 'Kein Satellit mehr verfügbar.' };
+    }
+    const alreadyRevealed = new Set(board.radarReveals.map((r) => r.cell));
+    const enemyCells = [];
+    for (let i = 0; i < cellCount; i++) {
+      if (board.shots[i] !== null || alreadyRevealed.has(i)) continue;
+      const occ = board.cellOwner[i];
+      if (occ && !areAllies(seat, occ.owner, state.mode)) {
+        enemyCells.push(i);
+      }
+    }
+    if (enemyCells.length === 0) {
+      return { ok: false, error: 'Keine verborgenen Gegner-Schiffsfelder übrig.' };
+    }
+    actor.abilities.radar -= 1;
+    syncAbilityAliases(actor);
+
+    const pick = enemyCells[Math.floor(rng() * enemyCells.length)];
+    const reveal = { cell: pick, by: seat, boardIdx, turnSeq: state.turnSeq };
+    board.radarReveals.push(reveal);
+    pushLog(state, `🛰️ ${actor.name}s Satellit ortet ein feindliches Schiff auf ${coordLabel(pick, board.size)}!`, 'sonar');
+    advanceTurn(state);
+    return { ok: true, events: [{ type: 'sonar', ...reveal }] };
+  }
+
+  if (action.type === 'repair') {
+    if ((actor.abilities.repair || 0) <= 0) {
+      return { ok: false, error: 'Keine Reparatur mehr verfügbar.' };
+    }
+    const ownBoardIdx = getOwnBoardIndex(state, seat);
+    const ownBoard = state.boards[ownBoardIdx];
+    const damagedCandidates = [];
+    for (const ship of ownBoard.ships) {
+      if (ship.sunk) continue;
+      if (!areAllies(seat, ship.owner, state.mode)) continue;
+      for (const hitCell of ship.hits) {
+        damagedCandidates.push({ ship, cell: hitCell });
+      }
+    }
+    if (damagedCandidates.length === 0) {
+      return { ok: false, error: 'Kein beschädigtes (noch schwimmendes) Schiff zum Reparieren.' };
     }
 
-    actor.torpedoLeft -= 1;
-    const events = [];
-    let hits = 0;
-    let sunkAny = false;
-    for (const idx of validTargets) {
-      const r = resolveSingleCellShot(state, boardIdx, seat, idx);
-      if (r) {
-        events.push(r);
-        if (r.type === 'hit' || r.type === 'sunk') hits++;
-        if (r.type === 'sunk') sunkAny = true;
-        if (r.eliminatedOwner) {
-          pushLog(state, `☠️ ${state.players[r.owner].name}s Flotte wurde komplett versenkt!`, 'elim');
-        }
-      }
-    }
+    actor.abilities.repair -= 1;
+    syncAbilityAliases(actor);
+
+    const chosen = damagedCandidates[Math.floor(rng() * damagedCandidates.length)];
+    chosen.ship.hits = chosen.ship.hits.filter((c) => c !== chosen.cell);
+    ownBoard.shots[chosen.cell] = null;
     pushLog(
       state,
-      `🚀 ${actor.name} feuert Torpedo bei ${coordLabel(cell, board.size)} (${validTargets.length} Felder, ${hits} Treffer)!`,
-      sunkAny ? 'sunk' : (hits > 0 ? 'hit' : 'miss')
+      `🔧 ${actor.name} repariert ein Feld auf ${chosen.ship.name} (${coordLabel(chosen.cell, ownBoard.size)})!`,
+      'sonar'
     );
-    if (!checkWinner(state)) {
-      if (hits > 0) {
-        // Hits / sinks keep the turn!
-        state.streak += 1;
-        state.turnSeq += 1;
-      } else {
-        advanceTurn(state);
-      }
-    }
-    return { ok: true, events };
+    advanceTurn(state);
+    return { ok: true, events: [{ type: 'sonar', repairedCell: chosen.cell, boardIdx: ownBoardIdx }] };
   }
 
   return { ok: false, error: 'Unbekannte Aktion.' };
@@ -539,7 +809,8 @@ export function toPublicView(state, viewerSeat) {
       size: board.size,
       ships: visibleShips,
       shots: board.shots.slice(),
-      sonarPings: board.sonarPings.slice(-8)
+      sonarPings: board.sonarPings.slice(-10),
+      radarReveals: (board.radarReveals || []).slice(-10)
     };
   });
 
@@ -547,14 +818,16 @@ export function toPublicView(state, viewerSeat) {
     phase: state.phase,
     mode: state.mode,
     tactical: state.tactical,
+    abilitiesConfig: { ...state.abilitiesConfig },
     boardSize: state.boardSize,
     playerCount: state.playerCount,
-    players: state.players.map((p) => ({ ...p })),
+    players: state.players.map((p) => ({ ...p, abilities: { ...p.abilities } })),
     boards,
     turn: state.turn,
     streak: state.streak,
     turnSeq: state.turnSeq,
     lastSunk: state.lastSunk ? { ...state.lastSunk, cells: state.lastSunk.cells.slice() } : null,
+    lastHit: state.lastHit ? { ...state.lastHit } : null,
     log: state.log.slice(),
     winner: state.winner ? { ...state.winner } : null
   };

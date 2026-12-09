@@ -5,16 +5,28 @@
 import {
   FFA_BOARD_SIZE,
   TEAM_BOARD_SIZE,
+  TURN_TIMEOUT_SEC,
   MODES,
   SHIPS,
+  ABILITY_DEFS,
   TEAM_THEMES,
+  canPlaceShip,
+  normalizeAbilityConfig,
+  getClusterCells,
+  getAirstrikeCells,
   getDisplayTheme,
   getTargetBoardIndex,
   generateSharedFleets,
   createMatch,
   applyAction,
+  applyAutoTurnShot,
   toPublicView
 } from '../js/engine.js';
+
+import {
+  resolveGuestHello,
+  resolveGuestLeave
+} from '../js/rejoin.js';
 
 import {
   parseChatInput,
@@ -214,6 +226,122 @@ test('Chat routes public, /team, /party, and /msg privately to intended recipien
   assertEqual(routeChatMessage('/msg Anna Hi', 0, players, MODES.FFA).ok, false);
   assertEqual(routeChatMessage('/msg Niemand Hi', 0, players, MODES.FFA).ok, false);
   assertEqual(parseChatInput('/unknown test').kind, 'error');
+});
+
+test('Ships are allowed to touch directly (side-by-side & diagonal), only overlap is forbidden', () => {
+  const occupied = new Set([0, 1, 2]); // Row 0, Cols 0..2
+  // Directly adjacent row below (Row 1, Cols 0..2 on 12x12 = 12,13,14) -> ALLOWED!
+  assertEqual(canPlaceShip(occupied, [12, 13, 14]), true, 'touching parallel ship allowed');
+  // Directly end-to-end touching (Col 3,4 = 3,4) -> ALLOWED!
+  assertEqual(canPlaceShip(occupied, [3, 4]), true, 'touching end-to-end ship allowed');
+  // Overlapping cell 2 -> FORBIDDEN!
+  assertEqual(canPlaceShip(occupied, [2, 3, 4]), false, 'overlapping ship forbidden');
+});
+
+test('30-second auto-shot fires at a random valid tile and sets lastHit on hits', () => {
+  assertEqual(TURN_TIMEOUT_SEC, 30);
+  const state = createMatch({
+    players: [{ name: 'A' }, { name: 'B' }],
+    mode: MODES.FFA,
+    tactical: true
+  });
+  state.turn = 0;
+  const seqBefore = state.turnSeq;
+  const res = applyAutoTurnShot(state, () => 0.25);
+  assertEqual(res.ok, true, 'auto shot succeeds');
+  assert(state.turnSeq > seqBefore, 'turnSeq incremented');
+  assert(state.log[0].text.includes('Auto-Schuss'), 'log mentions Auto-Schuss');
+
+  // Verify non-sunk hit populates state.lastHit for bottom popup
+  state.turn = 0;
+  const enemyShip = state.boards[0].ships.find((s) => s.owner === 1 && s.len >= 3 && s.hits.length === 0);
+  const hitRes = applyAction(state, 0, { type: 'fire', cell: enemyShip.cells[0] });
+  assertEqual(hitRes.ok, true);
+  assert(state.lastHit && state.lastHit.type === 'hit' && state.lastHit.cell === enemyShip.cells[0], 'lastHit populated on hit');
+});
+
+test('All 6 customizable Leader abilities work (cluster, airstrike, radar, repair) and clamp 0..5', () => {
+  assertEqual(ABILITY_DEFS.length, 6);
+  const cfg = normalizeAbilityConfig({ sonar: 0, torpedo: 2, cluster: 3, airstrike: 99, radar: 1, repair: 1 });
+  assertEqual(cfg.sonar, 0);
+  assertEqual(cfg.torpedo, 2);
+  assertEqual(cfg.cluster, 3);
+  assertEqual(cfg.airstrike, 5, 'clamped to max 5');
+  assertEqual(cfg.radar, 1);
+  assertEqual(cfg.repair, 1);
+
+  assertEqual(getClusterCells(5 * 12 + 5, 12).length, 5, 'cluster is 5-cell plus');
+  assertEqual(getAirstrikeCells(5 * 12 + 5, false, 12).length, 5, 'airstrike is 5-cell line');
+
+  const state = createMatch({
+    players: [{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }],
+    mode: MODES.TEAMS,
+    abilities: cfg
+  });
+  state.turn = 0;
+
+  // Cluster bomb on enemy carrier
+  const carrier = state.boards[1].ships.find((s) => s.len === 5);
+  const clRes = applyAction(state, 0, { type: 'cluster', cell: carrier.cells[2] });
+  assertEqual(clRes.ok, true, 'cluster bomb fires');
+  assertEqual(state.players[0].abilities.cluster, 2);
+  assertEqual(state.turn, 0, 'cluster hit keeps turn');
+
+  // Airstrike
+  const otherShip = state.boards[1].ships.find((s) => !s.sunk && s !== carrier);
+  const airRes = applyAction(state, 0, { type: 'airstrike', cell: otherShip.cells[0], vertical: false });
+  assertEqual(airRes.ok, true, 'airstrike fires');
+  assertEqual(state.players[0].abilities.airstrike, 4);
+
+  // Satellite radar reveals 1 enemy ship cell
+  state.turn = 0;
+  const radRes = applyAction(state, 0, { type: 'radar' });
+  assertEqual(radRes.ok, true, 'radar works');
+  assertEqual(state.boards[1].radarReveals.length, 1, '1 enemy cell revealed');
+  assertEqual(state.players[0].abilities.radar, 0);
+
+  // Repair restores a damaged (non-sunk) ship cell for seat 1 (Team Orange)
+  state.turn = 1;
+  // Team Orange (board 1) already has a damaged non-sunk ship from earlier
+  const damagedBefore = state.boards[1].ships.reduce((n, s) => n + (s.sunk ? 0 : s.hits.length), 0);
+  assert(damagedBefore >= 1, 'Team Orange has damaged ship');
+  const repRes = applyAction(state, 1, { type: 'repair' });
+  assertEqual(repRes.ok, true, 'repair succeeds');
+  const damagedAfter = state.boards[1].ships.reduce((n, s) => n + (s.sunk ? 0 : s.hits.length), 0);
+  assertEqual(damagedAfter, damagedBefore - 1, 'repaired 1 damaged cell');
+});
+
+test('Rejoin keeps disconnected guest seat mid-match and restores by token or name while rejecting strangers', () => {
+  const roster = [{ peerId: null, token: 'tok_host', name: 'Host', seat: 0, connected: true }];
+
+  // Guest joins in lobby
+  const j1 = resolveGuestHello(roster, { peerId: 'g-111', token: 'tok_ben', name: 'Ben' }, false);
+  assertEqual(j1.action, 'join');
+  assertEqual(j1.entry.seat, 1);
+
+  // Match starts -> Ben disconnects -> seat 1 is kept offline!
+  const lv = resolveGuestLeave(roster, 'g-111', true);
+  assertEqual(lv.keptSeat, true);
+  assertEqual(roster.length, 2);
+  assertEqual(roster[1].connected, false);
+
+  // Stranger tries to join mid-match -> rejected
+  const stranger = resolveGuestHello(roster, { peerId: 'g-999', token: 'tok_other', name: 'Stranger' }, true);
+  assertEqual(stranger.action, 'reject');
+
+  // Ben rejoins mid-match with a NEW peerId but same persistent token -> restored to seat 1!
+  const rej1 = resolveGuestHello(roster, { peerId: 'g-222', token: 'tok_ben', name: 'Ben' }, true);
+  assertEqual(rej1.action, 'rejoin');
+  assertEqual(rej1.entry.seat, 1);
+  assertEqual(rej1.entry.peerId, 'g-222');
+  assertEqual(rej1.entry.connected, true);
+
+  // Ben disconnects again & rejoins from another browser with matching name -> restored to seat 1!
+  resolveGuestLeave(roster, 'g-222', true);
+  const rej2 = resolveGuestHello(roster, { peerId: 'g-333', token: 'tok_new_browser', name: 'ben' }, true);
+  assertEqual(rej2.action, 'rejoin');
+  assertEqual(rej2.entry.seat, 1);
+  assertEqual(rej2.entry.connected, true);
 });
 
 console.log(`\nAll ${passed} Flottenkampf tests passed!`);

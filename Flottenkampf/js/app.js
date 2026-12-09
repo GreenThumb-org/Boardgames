@@ -3,16 +3,25 @@ import {
   MODES,
   SHIPS,
   TEAM_THEMES,
+  ABILITY_DEFS,
+  DEFAULT_ABILITY_CONFIG,
+  TURN_TIMEOUT_SEC,
+  normalizeAbilityConfig,
+  coordLabel,
   getTeamForSeat,
   getDisplayTheme,
   areAllies,
   getTargetBoardIndex,
   getTorpedoCells,
+  getAirstrikeCells,
+  getClusterCells,
   getSonarCells,
   createMatch,
   applyAction,
+  applyAutoTurnShot,
   toPublicView
 } from './engine.js';
+import { resolveGuestHello, resolveGuestLeave } from './rejoin.js';
 import { NavalAudio } from './audio.js';
 import { routeChatMessage } from './chat.js';
 
@@ -22,6 +31,11 @@ const lobbyView = document.getElementById('lobby-view');
 const gameView = document.getElementById('game-view');
 const connectStep = document.getElementById('connect-step');
 const roomStep = document.getElementById('room-step');
+
+const rejoinBanner = document.getElementById('rejoin-banner');
+const rejoinTitle = document.getElementById('rejoin-title');
+const btnRejoin = document.getElementById('btn-rejoin');
+const btnRejoinDismiss = document.getElementById('btn-rejoin-dismiss');
 
 const inputName = document.getElementById('input-name');
 const inputCode = document.getElementById('input-code');
@@ -33,7 +47,8 @@ const roomCodeEl = document.getElementById('room-code');
 const btnCopyCode = document.getElementById('btn-copy-code');
 const connStatus = document.getElementById('conn-status');
 const modeButtons = Array.from(document.querySelectorAll('#mode-group .seg-btn'));
-const tacticalButtons = Array.from(document.querySelectorAll('#tactical-group .seg-btn'));
+const lobbyPresetsEl = document.getElementById('lobby-presets');
+const lobbyAbilityConfigEl = document.getElementById('lobby-ability-config');
 const rosterCount = document.getElementById('roster-count');
 const rosterList = document.getElementById('roster-list');
 const btnStart = document.getElementById('btn-start');
@@ -43,15 +58,19 @@ const btnMute = document.getElementById('btn-mute');
 const btnLeave = document.getElementById('btn-leave');
 
 const turnBanner = document.getElementById('turn-banner');
+const turnText = document.getElementById('turn-text');
+const turnTimerEl = document.getElementById('turn-timer');
 const toolsPanel = document.getElementById('tools-panel');
-const toolFire = document.getElementById('tool-fire');
-const toolSonar = document.getElementById('tool-sonar');
-const toolTorpedo = document.getElementById('tool-torpedo');
-const btnRotateTorpedo = document.getElementById('btn-rotate-torpedo');
+const toolGridEl = document.getElementById('tool-grid');
+const btnRotateTool = document.getElementById('btn-rotate-tool');
+const toolHintEl = document.getElementById('tool-hint');
 const playersCards = document.getElementById('players-cards');
 const battleLog = document.getElementById('battle-log');
 const gameoverBar = document.getElementById('gameover-bar');
 const winnerTitle = document.getElementById('winner-title');
+const rematchConfigWrap = document.getElementById('rematch-config-wrap');
+const rematchPresetsEl = document.getElementById('rematch-presets');
+const rematchAbilityConfigEl = document.getElementById('rematch-ability-config');
 const btnRematch = document.getElementById('btn-rematch');
 const btnBackLobby = document.getElementById('btn-back-lobby');
 
@@ -63,6 +82,38 @@ const chatInput = document.getElementById('chat-input');
 const chatPrefixTeam = document.getElementById('chat-prefix-team');
 const chatPrefixMsg = document.getElementById('chat-prefix-msg');
 
+// ---------- Persistent Identity & Session (for Rejoin!) ----------
+function getOrCreatePlayerToken() {
+  let tok = localStorage.getItem('flottenkampf_token');
+  if (!tok) {
+    tok = 'fk_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
+    localStorage.setItem('flottenkampf_token', tok);
+  }
+  return tok;
+}
+
+const playerToken = getOrCreatePlayerToken();
+
+function saveActiveSession(code, name, hostFlag) {
+  try {
+    sessionStorage.setItem('flottenkampf_session', JSON.stringify({ code, name, isHost: !!hostFlag }));
+  } catch {}
+}
+
+function loadActiveSession() {
+  try {
+    const raw = sessionStorage.getItem('flottenkampf_session');
+    if (!raw) return null;
+    const obj = JSON.parse(raw);
+    if (obj && typeof obj.code === 'string' && obj.code.length === 5) return obj;
+  } catch {}
+  return null;
+}
+
+function clearActiveSession() {
+  try { sessionStorage.removeItem('flottenkampf_session'); } catch {}
+}
+
 // ---------- State ----------
 const audio = new NavalAudio();
 let room = null;
@@ -71,23 +122,43 @@ let roomCode = '';
 let mySeat = 0;
 
 let lobbyMode = MODES.FFA;
-let lobbyTactical = true;
-let roster = [];
+let lobbyAbilities = { ...DEFAULT_ABILITY_CONFIG };
+let roster = []; // [{ peerId, token, name, seat, connected }]
 
 let hostState = null;
 let publicView = null;
 
-let selectedTool = 'fire'; // 'fire' | 'sonar' | 'torpedo'
-let torpedoVertical = false;
+// Turn timer state
+let turnDeadlineAt = 0;
+let lastTrackedTurnSeq = -1;
+let hostTurnTickInterval = null;
+let uiTimerInterval = null;
+
+let selectedTool = 'fire'; // 'fire' | 'sonar' | 'torpedo' | 'cluster' | 'airstrike'
+let toolVertical = false;
 let hoveredCell = -1;
 let lastAnimatedSunkId = null;
-let sinkToastTimer = null;
+let lastShownHitId = null;
+let toastTimer = null;
 
 // Rendered board DOM cache: boardIdx -> { frame, headerTitle, headerSub, cellEls }
 let builtBoardSignature = '';
 const boardViews = new Map();
 
 inputName.value = localStorage.getItem('flottenkampf_name') || '';
+
+function refreshRejoinBanner() {
+  const sess = loadActiveSession();
+  if (sess && !sess.isHost && !room) {
+    rejoinTitle.textContent = `Raum ${sess.code} (${sess.name})`;
+    inputCode.value = sess.code;
+    if (!inputName.value.trim()) inputName.value = sess.name;
+    rejoinBanner.classList.remove('hidden');
+  } else {
+    rejoinBanner.classList.add('hidden');
+  }
+}
+refreshRejoinBanner();
 
 function generateCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -112,6 +183,114 @@ function escapeHtml(s) {
   }[c]));
 }
 
+// ---------- Leader Ability Customizer Renderer ----------
+function applyAbilityPreset(preset) {
+  if (!isHost) return;
+  const next = {};
+  for (const def of ABILITY_DEFS) {
+    if (preset === 'classic') next[def.id] = 0;
+    else if (preset === 'chaos') next[def.id] = 2;
+    else next[def.id] = def.defaultCount;
+  }
+  lobbyAbilities = normalizeAbilityConfig(next, true);
+  renderAbilityConfigGrid(lobbyAbilityConfigEl, isHost);
+  renderAbilityConfigGrid(rematchAbilityConfigEl, isHost);
+  hostBroadcastLobby();
+}
+
+function renderAbilityConfigGrid(containerEl, editable) {
+  if (!containerEl) return;
+  containerEl.innerHTML = '';
+  for (const def of ABILITY_DEFS) {
+    const val = lobbyAbilities[def.id] ?? 0;
+    const row = document.createElement('div');
+    row.className = 'ability-cfg-row';
+    row.title = def.desc;
+
+    const nameEl = document.createElement('span');
+    nameEl.className = 'ability-cfg-name';
+    nameEl.textContent = `${def.icon} ${def.name}`;
+
+    const stepper = document.createElement('div');
+    stepper.className = 'ability-stepper';
+
+    const btnMinus = document.createElement('button');
+    btnMinus.type = 'button';
+    btnMinus.className = 'step-btn';
+    btnMinus.textContent = '−';
+    btnMinus.disabled = !editable || val <= 0;
+    btnMinus.addEventListener('click', () => {
+      if (!isHost) return;
+      lobbyAbilities[def.id] = Math.max(0, (lobbyAbilities[def.id] || 0) - 1);
+      renderAbilityConfigGrid(lobbyAbilityConfigEl, isHost);
+      renderAbilityConfigGrid(rematchAbilityConfigEl, isHost);
+      if (!hostState) hostBroadcastLobby();
+    });
+
+    const valEl = document.createElement('span');
+    valEl.className = 'step-val' + (val === 0 ? ' zero' : '');
+    valEl.textContent = String(val);
+
+    const btnPlus = document.createElement('button');
+    btnPlus.type = 'button';
+    btnPlus.className = 'step-btn';
+    btnPlus.textContent = '+';
+    btnPlus.disabled = !editable || val >= def.maxCount;
+    btnPlus.addEventListener('click', () => {
+      if (!isHost) return;
+      lobbyAbilities[def.id] = Math.min(def.maxCount, (lobbyAbilities[def.id] || 0) + 1);
+      renderAbilityConfigGrid(lobbyAbilityConfigEl, isHost);
+      renderAbilityConfigGrid(rematchAbilityConfigEl, isHost);
+      if (!hostState) hostBroadcastLobby();
+    });
+
+    stepper.append(btnMinus, valEl, btnPlus);
+    row.append(nameEl, stepper);
+    containerEl.appendChild(row);
+  }
+}
+
+// ---------- Turn Timer (30s Auto-Shot) ----------
+function resetTurnDeadline(remainingMs = TURN_TIMEOUT_SEC * 1000) {
+  turnDeadlineAt = Date.now() + Math.max(0, remainingMs);
+  updateTurnTimerDisplay();
+}
+
+function stopTurnTimers() {
+  clearInterval(hostTurnTickInterval);
+  hostTurnTickInterval = null;
+  clearInterval(uiTimerInterval);
+  uiTimerInterval = null;
+}
+
+function startTurnTimers() {
+  stopTurnTimers();
+  uiTimerInterval = setInterval(updateTurnTimerDisplay, 250);
+  if (isHost) {
+    hostTurnTickInterval = setInterval(() => {
+      if (!isHost || !hostState || hostState.phase !== 'play') return;
+      if (turnDeadlineAt > 0 && Date.now() >= turnDeadlineAt) {
+        const res = applyAutoTurnShot(hostState);
+        if (res.ok) {
+          hostBroadcastState(deriveSfxFromEvents(res.events, hostState.phase));
+        }
+      }
+    }, 250);
+  }
+}
+
+function updateTurnTimerDisplay() {
+  if (!publicView || publicView.phase !== 'play' || turnDeadlineAt <= 0) {
+    turnTimerEl.classList.add('hidden');
+    return;
+  }
+  const remSec = Math.max(0, Math.ceil((turnDeadlineAt - Date.now()) / 1000));
+  turnTimerEl.classList.remove('hidden');
+  turnTimerEl.textContent = `⏱️ ${remSec}s`;
+  turnTimerEl.classList.toggle('warn', remSec <= 10 && remSec > 5);
+  turnTimerEl.classList.toggle('urgent', remSec <= 5);
+}
+
 // ---------- Dynamic Board DOM Builder (1x 16x16 for FFA OR 2x 12x12 for 2v2) ----------
 function ensureBoardsDOM(view) {
   const isTeams = view.mode === MODES.TEAMS;
@@ -126,7 +305,6 @@ function ensureBoardsDOM(view) {
   const myTeam = getTeamForSeat(mySeat, view.mode);
   const targetBoardIdx = getTargetBoardIndex(view, mySeat);
 
-  // In 2v2: Left = own team board (readonly), Right = enemy team board (clickable target)
   const order = isTeams ? [myTeam, targetBoardIdx] : [0];
 
   for (const bIdx of order) {
@@ -219,10 +397,8 @@ function renderLobby() {
     b.classList.toggle('active', b.dataset.mode === lobbyMode);
     b.disabled = !isHost;
   }
-  for (const b of tacticalButtons) {
-    b.classList.toggle('active', (b.dataset.tactical === '1') === lobbyTactical);
-    b.disabled = !isHost;
-  }
+  lobbyPresetsEl.classList.toggle('hidden', !isHost);
+  renderAbilityConfigGrid(lobbyAbilityConfigEl, isHost);
 
   rosterList.innerHTML = '';
   roster.forEach((p, idx) => {
@@ -234,10 +410,16 @@ function renderLobby() {
     dot.className = 'dot';
     dot.style.background = theme.color;
     left.append(dot, document.createTextNode(p.name + (idx === mySeat ? ' (Du)' : '')));
+    if (p.connected === false) {
+      const off = document.createElement('span');
+      off.className = 'disconnected-tag';
+      off.textContent = 'Offline';
+      left.appendChild(off);
+    }
 
     const right = document.createElement('span');
     right.className = 'muted';
-    right.textContent = `${theme.name}${idx === 0 ? ' · Host' : ''}`;
+    right.textContent = `${theme.name}${idx === 0 ? ' · Leader' : ''}`;
     row.append(left, right);
     rosterList.appendChild(row);
   });
@@ -251,23 +433,27 @@ function renderLobby() {
       ? 'Für 2v2 Teams werden genau 4 Spieler benötigt (oder wechsle auf Free-For-All).'
       : roster.length < 2
         ? 'Teile den Raumcode – ab 2 Spielern kannst du die Schlacht starten!'
-        : 'Alle bereit! Klicke auf „Schlacht starten“.';
+        : 'Alle bereit! Passe oben deine Fähigkeiten an und starte die Schlacht.';
   } else {
-    roomHint.textContent = 'Warte darauf, dass der Host die Schlacht startet...';
+    roomHint.textContent = 'Warte darauf, dass der Leader die Schlacht startet...';
   }
 }
 
 // ---------- Host Networking ----------
 function hostBroadcastLobby() {
   if (!isHost || !room) return;
-  const cleanRoster = roster.map((r, i) => ({ name: r.name, seat: i }));
+  const cleanRoster = roster.map((r, i) => ({
+    name: r.name,
+    seat: i,
+    connected: r.connected !== false
+  }));
   for (const r of roster) {
-    if (r.peerId) {
+    if (r.peerId && r.connected !== false) {
       room.send({
         type: 'lobby',
         seat: r.seat,
         mode: lobbyMode,
-        tactical: lobbyTactical,
+        abilities: { ...lobbyAbilities },
         roster: cleanRoster
       }, r.peerId);
     }
@@ -277,12 +463,27 @@ function hostBroadcastLobby() {
 
 function hostBroadcastState(sfxEvent = null) {
   if (!isHost || !hostState || !room) return;
+
+  if (hostState.phase === 'play' && hostState.turnSeq !== lastTrackedTurnSeq) {
+    lastTrackedTurnSeq = hostState.turnSeq;
+    resetTurnDeadline(TURN_TIMEOUT_SEC * 1000);
+  }
+  const turnRemainingMs = hostState.phase === 'play'
+    ? Math.max(0, turnDeadlineAt - Date.now())
+    : 0;
+  const connMap = roster.map((r) => r.connected !== false);
+
   publicView = toPublicView(hostState, 0);
+  publicView.connectedSeats = connMap;
   for (const r of roster) {
-    if (r.peerId) {
+    if (r.peerId && r.connected !== false) {
+      const view = toPublicView(hostState, r.seat);
+      view.connectedSeats = connMap;
       room.send({
         type: 'state',
-        view: toPublicView(hostState, r.seat),
+        seat: r.seat,
+        view,
+        turnRemainingMs,
         sfx: sfxEvent
       }, r.peerId);
     }
@@ -315,6 +516,7 @@ function connectRoom(hostFlag, code) {
   localStorage.setItem('flottenkampf_name', name);
 
   if (room) { room.close(); room = null; }
+  stopTurnTimers();
 
   isHost = hostFlag;
   roomCode = code;
@@ -322,10 +524,15 @@ function connectRoom(hostFlag, code) {
   hostState = null;
   publicView = null;
   lastAnimatedSunkId = null;
+  lastShownHitId = null;
+  lastTrackedTurnSeq = -1;
+  turnDeadlineAt = 0;
   builtBoardSignature = '';
   chatMessagesEl.innerHTML = '';
-  roster = isHost ? [{ peerId: null, name, seat: 0 }] : [];
+  roster = isHost ? [{ peerId: null, token: playerToken, name, seat: 0, connected: true }] : [];
 
+  saveActiveSession(roomCode, name, isHost);
+  rejoinBanner.classList.add('hidden');
   connectStep.classList.add('hidden');
   roomStep.classList.remove('hidden');
   btnLeave.classList.remove('hidden');
@@ -333,6 +540,7 @@ function connectRoom(hostFlag, code) {
   renderLobby();
 
   let joinInterval = null;
+  const sendHello = () => room?.send({ type: 'hello', name, token: playerToken });
 
   room = window.GTRoom.create({
     game: 'flottenkampf',
@@ -340,24 +548,32 @@ function connectRoom(hostFlag, code) {
     isHost,
     onStatus: (st) => {
       if (st === 'ready') {
-        connStatus.textContent = isHost ? 'Bereit (Host)' : 'Suche Host...';
+        connStatus.textContent = isHost ? 'Bereit (Leader)' : 'Suche Leader...';
         if (!isHost) {
-          room.send({ type: 'hello', name });
+          sendHello();
           clearInterval(joinInterval);
           joinInterval = setInterval(() => {
             if (!room || room.isLinked()) { clearInterval(joinInterval); return; }
-            room.send({ type: 'hello', name });
+            sendHello();
           }, 1800);
         }
       } else if (st === 'linked') {
         clearInterval(joinInterval);
         connStatus.textContent = 'Verbunden';
+        if (!isHost && !publicView) sendHello();
       } else if (st === 'lost') {
-        connStatus.textContent = 'Verbindung getrennt...';
+        connStatus.textContent = 'Verbindung getrennt – Rejoin läuft...';
+        if (!isHost) {
+          clearInterval(joinInterval);
+          joinInterval = setInterval(() => {
+            if (!room) { clearInterval(joinInterval); return; }
+            sendHello();
+          }, 2200);
+        }
       } else if (st === 'failed') {
         clearInterval(joinInterval);
-        leaveRoom();
-        showError('Kein Host im Raum gefunden oder Verbindung fehlgeschlagen.');
+        leaveRoom(false);
+        showError('Kein Host im Raum gefunden oder Verbindung fehlgeschlagen. Du kannst jederzeit neu beitreten.');
       }
     },
     onMessage: (msg) => {
@@ -367,22 +583,44 @@ function connectRoom(hostFlag, code) {
   });
 }
 
+function broadcastSystemChat(text) {
+  if (!isHost) return;
+  appendSystemChat(text);
+  for (const r of roster) {
+    if (r.peerId && r.connected !== false) {
+      room?.send({ type: 'chat_err', error: text }, r.peerId);
+    }
+  }
+}
+
 function handleHostMessage(msg) {
   if (msg.type === 'hello') {
-    const existing = roster.find((r) => r.peerId === msg.from);
-    if (existing) {
-      hostBroadcastLobby();
+    const res = resolveGuestHello(roster, {
+      peerId: msg.from,
+      token: msg.token,
+      name: msg.name
+    }, !!hostState);
+
+    if (res.action === 'reject') {
+      room.send({ type: 'reject', reason: res.reason }, msg.from);
+      return;
+    }
+
+    if (res.action === 'rejoin') {
       if (hostState) {
-        room.send({ type: 'state', view: toPublicView(hostState, existing.seat) }, existing.peerId);
+        broadcastSystemChat(`🔄 ${res.entry.name} ist der Schlacht wieder beigetreten!`);
+        const view = toPublicView(hostState, res.entry.seat);
+        view.connectedSeats = roster.map((r) => r.connected !== false);
+        const remMs = hostState.phase === 'play' ? Math.max(0, turnDeadlineAt - Date.now()) : 0;
+        room.send({ type: 'state', seat: res.entry.seat, view, turnRemainingMs: remMs, isRejoin: true }, res.entry.peerId);
+        hostBroadcastState();
+      } else {
+        hostBroadcastLobby();
       }
       return;
     }
-    if (roster.length >= MAX_PLAYERS || hostState) {
-      room.send({ type: 'reject', reason: hostState ? 'Spiel läuft bereits.' : 'Raum ist voll (max. 4).' }, msg.from);
-      return;
-    }
-    const seat = roster.length;
-    roster.push({ peerId: msg.from, name: String(msg.name || `Kapitän ${seat + 1}`).slice(0, 14), seat });
+
+    // New join in lobby
     hostBroadcastLobby();
     return;
   }
@@ -393,6 +631,8 @@ function handleHostMessage(msg) {
     const res = applyAction(hostState, sender.seat, msg.action);
     if (res.ok) {
       hostBroadcastState(deriveSfxFromEvents(res.events, hostState.phase));
+    } else if (res.error) {
+      room.send({ type: 'chat_err', error: res.error }, msg.from);
     }
     return;
   }
@@ -405,10 +645,12 @@ function handleHostMessage(msg) {
   }
 
   if (msg.type === 'leave') {
-    const idx = roster.findIndex((r) => r.peerId === msg.from);
-    if (idx !== -1 && !hostState) {
-      roster.splice(idx, 1);
-      roster.forEach((r, i) => { r.seat = i; });
+    const res = resolveGuestLeave(roster, msg.from, !!hostState);
+    if (!res.changed) return;
+    if (res.keptSeat) {
+      broadcastSystemChat(`⚠️ ${res.entry.name} hat die Verbindung verloren (Platz bleibt zum Rejoin frei).`);
+      hostBroadcastState();
+    } else {
       hostBroadcastLobby();
     }
   }
@@ -416,7 +658,7 @@ function handleHostMessage(msg) {
 
 function handleGuestMessage(msg) {
   if (msg.type === 'reject') {
-    leaveRoom();
+    leaveRoom(true);
     showError(msg.reason || 'Beitritt abgelehnt.');
     return;
   }
@@ -424,8 +666,9 @@ function handleGuestMessage(msg) {
   if (msg.type === 'lobby') {
     mySeat = msg.seat;
     lobbyMode = msg.mode;
-    lobbyTactical = !!msg.tactical;
+    lobbyAbilities = normalizeAbilityConfig(msg.abilities, true);
     roster = msg.roster || [];
+    stopTurnTimers();
     gameView.classList.add('hidden');
     lobbyView.classList.remove('hidden');
     renderLobby();
@@ -443,7 +686,19 @@ function handleGuestMessage(msg) {
   }
 
   if (msg.type === 'state' && msg.view) {
+    if (typeof msg.seat === 'number') mySeat = msg.seat;
     publicView = msg.view;
+    if (msg.isRejoin) {
+      lastShownHitId = publicView.lastHit?.id || null;
+      lastAnimatedSunkId = publicView.lastSunk?.id || null;
+    }
+    if (typeof msg.turnRemainingMs === 'number' && publicView.phase === 'play') {
+      resetTurnDeadline(msg.turnRemainingMs);
+      if (!uiTimerInterval) startTurnTimers();
+    } else if (publicView.phase !== 'play') {
+      stopTurnTimers();
+      turnDeadlineAt = 0;
+    }
     lobbyView.classList.add('hidden');
     gameView.classList.remove('hidden');
     if (msg.sfx) playSfxEvent(msg.sfx);
@@ -451,37 +706,70 @@ function handleGuestMessage(msg) {
   }
 }
 
-function leaveRoom() {
+function leaveRoom(clearSession = true) {
+  stopTurnTimers();
   if (room) {
     try { room.send({ type: 'leave' }); } catch {}
     room.close();
     room = null;
   }
+  if (clearSession) clearActiveSession();
   hostState = null;
   publicView = null;
   roster = [];
   builtBoardSignature = '';
+  turnDeadlineAt = 0;
   gameView.classList.add('hidden');
   lobbyView.classList.remove('hidden');
   roomStep.classList.add('hidden');
   connectStep.classList.remove('hidden');
   btnLeave.classList.add('hidden');
+  refreshRejoinBanner();
 }
 
 // ---------- Tools & Hover ----------
+function isToolRotatable(tool) {
+  return tool === 'torpedo' || tool === 'airstrike';
+}
+
 function selectTool(tool) {
   selectedTool = tool;
-  toolFire.classList.toggle('active', tool === 'fire');
-  toolSonar.classList.toggle('active', tool === 'sonar');
-  toolTorpedo.classList.toggle('active', tool === 'torpedo');
-  btnRotateTorpedo.classList.toggle('hidden', tool !== 'torpedo');
+  for (const btn of toolGridEl.querySelectorAll('.tool-btn')) {
+    btn.classList.toggle('active', btn.dataset.tool === tool);
+  }
+  const rot = isToolRotatable(tool);
+  btnRotateTool.classList.toggle('hidden', !rot);
+  if (rot) {
+    btnRotateTool.textContent = toolVertical
+      ? 'Ausrichtung drehen (R): Vertikal ↕'
+      : 'Ausrichtung drehen (R): Horizontal ↔';
+  }
+  const def = ABILITY_DEFS.find((a) => a.id === tool);
+  toolHintEl.textContent = def ? def.desc : 'Einzelnes Feld beschießen (Treffer = Nochmal!).';
   updateHoverPreview();
+}
+
+function triggerInstantAbility(abilityId) {
+  if (!publicView || publicView.phase !== 'play' || publicView.turn !== mySeat) return;
+  const action = { type: abilityId };
+  if (isHost && hostState) {
+    const res = applyAction(hostState, mySeat, action);
+    if (res.ok) {
+      selectTool('fire');
+      hostBroadcastState(deriveSfxFromEvents(res.events, hostState.phase));
+    } else if (res.error) {
+      appendSystemChat(res.error);
+    }
+  } else if (room) {
+    room.send({ type: 'action', action });
+    selectTool('fire');
+  }
 }
 
 function updateHoverPreview() {
   for (const bv of boardViews.values()) {
     for (const el of bv.cellEls) {
-      el.classList.remove('preview', 'preview-sonar', 'preview-torpedo');
+      el.classList.remove('preview', 'preview-sonar', 'preview-torpedo', 'preview-cluster', 'preview-airstrike');
     }
   }
   if (!publicView || publicView.phase !== 'play' || publicView.turn !== mySeat || hoveredCell < 0) return;
@@ -491,13 +779,13 @@ function updateHoverPreview() {
   if (!bv) return;
 
   if (selectedTool === 'sonar') {
-    for (const idx of getSonarCells(hoveredCell, bv.size)) {
-      bv.cellEls[idx]?.classList.add('preview-sonar');
-    }
+    for (const idx of getSonarCells(hoveredCell, bv.size)) bv.cellEls[idx]?.classList.add('preview-sonar');
   } else if (selectedTool === 'torpedo') {
-    for (const idx of getTorpedoCells(hoveredCell, torpedoVertical, bv.size)) {
-      bv.cellEls[idx]?.classList.add('preview-torpedo');
-    }
+    for (const idx of getTorpedoCells(hoveredCell, toolVertical, bv.size)) bv.cellEls[idx]?.classList.add('preview-torpedo');
+  } else if (selectedTool === 'cluster') {
+    for (const idx of getClusterCells(hoveredCell, bv.size)) bv.cellEls[idx]?.classList.add('preview-cluster');
+  } else if (selectedTool === 'airstrike') {
+    for (const idx of getAirstrikeCells(hoveredCell, toolVertical, bv.size)) bv.cellEls[idx]?.classList.add('preview-airstrike');
   } else {
     bv.cellEls[hoveredCell]?.classList.add('preview');
   }
@@ -507,8 +795,8 @@ function handleCellClick(cellIdx) {
   if (!publicView || publicView.phase !== 'play') return;
   if (publicView.turn !== mySeat) return;
 
-  const action = selectedTool === 'torpedo'
-    ? { type: 'torpedo', cell: cellIdx, vertical: torpedoVertical }
+  const action = isToolRotatable(selectedTool)
+    ? { type: selectedTool, cell: cellIdx, vertical: toolVertical }
     : { type: selectedTool, cell: cellIdx };
 
   if (isHost && hostState) {
@@ -523,18 +811,75 @@ function handleCellClick(cellIdx) {
   }
 }
 
-function showSinkToast(sunkInfo, view) {
-  const shooter = view.players[sunkInfo.by]?.name || 'Kapitän';
+// ---------- Bottom Battle Popup (Hits & Sinks pop up at BOTTOM!) ----------
+function showBottomBattleToast(hitInfo, view) {
+  const shooter = view.players[hitInfo.by]?.name || 'Kapitän';
   const targetName = view.mode === MODES.TEAMS
-    ? TEAM_THEMES[getTeamForSeat(sunkInfo.owner, MODES.TEAMS)].name
-    : (view.players[sunkInfo.owner]?.name || 'Gegner');
+    ? TEAM_THEMES[getTeamForSeat(hitInfo.owner, MODES.TEAMS)].name
+    : (view.players[hitInfo.owner]?.name || 'Gegner');
+  const boardSize = view.boards[hitInfo.boardIdx]?.size || view.boardSize;
+  const coord = coordLabel(hitInfo.cell, boardSize);
+  const isSunk = hitInfo.type === 'sunk';
 
-  sinkToast.textContent = `💥 ${shooter} versenkt ${targetName}s ${sunkInfo.shipName}!`;
+  sinkToast.textContent = isSunk
+    ? `💥 ${shooter} versenkt ${targetName}s ${hitInfo.shipName}!`
+    : `🔥 ${shooter} trifft ${targetName}s Schiff auf ${coord}!`;
+  sinkToast.classList.toggle('hit-toast', !isSunk);
+
+  // Replay pop-up animation cleanly from the bottom
+  sinkToast.classList.add('hidden');
+  void sinkToast.offsetWidth;
   sinkToast.classList.remove('hidden');
-  clearTimeout(sinkToastTimer);
-  sinkToastTimer = setTimeout(() => {
+
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
     sinkToast.classList.add('hidden');
-  }, 2400);
+  }, isSunk ? 2600 : 1900);
+}
+
+// ---------- Render Tools Panel ----------
+function renderToolsPanel(view, me, isMyTurn) {
+  toolsPanel.classList.toggle('hidden', view.phase === 'over');
+  if (!me || view.phase === 'over') return;
+
+  toolGridEl.innerHTML = '';
+
+  const fireBtn = document.createElement('button');
+  fireBtn.type = 'button';
+  fireBtn.className = 'tool-btn' + (selectedTool === 'fire' ? ' active' : '');
+  fireBtn.dataset.tool = 'fire';
+  fireBtn.textContent = '🎯 Schuss';
+  fireBtn.disabled = !isMyTurn;
+  fireBtn.addEventListener('click', () => selectTool('fire'));
+  toolGridEl.appendChild(fireBtn);
+
+  const cfg = view.abilitiesConfig || {};
+  const ab = me.abilities || {};
+  for (const def of ABILITY_DEFS) {
+    const maxForRound = cfg[def.id] ?? 0;
+    const left = ab[def.id] ?? 0;
+    if (maxForRound <= 0 && left <= 0) continue;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'tool-btn' + (selectedTool === def.id ? ' active' : '');
+    btn.dataset.tool = def.id;
+    btn.title = def.desc;
+    btn.textContent = `${def.icon} ${def.name} (${left})`;
+    btn.disabled = !isMyTurn || left <= 0;
+    btn.addEventListener('click', () => {
+      if (def.needsCell) selectTool(def.id);
+      else triggerInstantAbility(def.id);
+    });
+    toolGridEl.appendChild(btn);
+  }
+
+  if (selectedTool !== 'fire' && ((ab[selectedTool] || 0) <= 0 || !isMyTurn)) {
+    selectTool('fire');
+  } else {
+    const def = ABILITY_DEFS.find((a) => a.id === selectedTool);
+    toolHintEl.textContent = def ? def.desc : 'Einzelnes Feld beschießen (Treffer = Nochmal!).';
+  }
 }
 
 // ---------- Render Game ----------
@@ -553,32 +898,21 @@ function renderGame() {
     ? 'Alle… (/team, /party, /msg Name)'
     : 'Alle… (/msg Name Nachricht)';
 
-  // Turn banner
+  // Turn banner + 30s Timer
   turnBanner.classList.toggle('my-turn', isMyTurn);
   if (v.phase === 'over') {
-    turnBanner.textContent = v.winner ? `🏆 ${v.winner.label} gewinnt!` : 'Schlacht beendet!';
+    turnText.textContent = v.winner ? `🏆 ${v.winner.label} gewinnt!` : 'Schlacht beendet!';
   } else if (isMyTurn) {
-    const streakNote = v.streak > 0 ? ` (Treffer-Serie: ${v.streak}!)` : '';
-    turnBanner.textContent = `Du bist am Zug!${streakNote}`;
+    const streakNote = v.streak > 0 ? ` (Serie: ${v.streak}!)` : '';
+    turnText.textContent = `Du bist am Zug!${streakNote}`;
   } else {
     const cur = v.players[v.turn];
-    turnBanner.textContent = `${cur ? cur.name : 'Gegner'} ist am Zug...`;
+    turnText.textContent = `${cur ? cur.name : 'Gegner'} ist am Zug...`;
   }
+  updateTurnTimerDisplay();
 
   // Tools
-  toolsPanel.classList.toggle('hidden', v.phase === 'over');
-  if (me) {
-    toolSonar.classList.toggle('hidden', !v.tactical);
-    toolTorpedo.classList.toggle('hidden', !v.tactical);
-    toolSonar.textContent = `📡 Sonar (${me.sonarLeft})`;
-    toolTorpedo.textContent = `🚀 Torpedo (${me.torpedoLeft})`;
-    toolFire.disabled = !isMyTurn;
-    toolSonar.disabled = !isMyTurn || me.sonarLeft <= 0;
-    toolTorpedo.disabled = !isMyTurn || me.torpedoLeft <= 0;
-    if ((selectedTool === 'sonar' && me.sonarLeft <= 0) || (selectedTool === 'torpedo' && me.torpedoLeft <= 0)) {
-      selectTool('fire');
-    }
-  }
+  renderToolsPanel(v, me, isMyTurn);
 
   // Players cards (in 2v2: strictly 2 team colors!)
   playersCards.innerHTML = '';
@@ -589,15 +923,18 @@ function renderGame() {
     if (v.phase === 'play' && v.turn === p.seat) card.classList.add('active-turn');
     if (!p.alive) card.classList.add('eliminated');
 
+    const isOffline = Array.isArray(v.connectedSeats) && v.connectedSeats[p.seat] === false;
     const shipsLeft = SHIPS.length - p.sunkShips;
+    const abTotal = Object.values(p.abilities || {}).reduce((acc, n) => acc + (n || 0), 0);
+
     card.innerHTML = `
       <div class="p-card-top">
-        <span><span class="dot" style="background:${theme.color}"></span>${escapeHtml(p.name)}${p.seat === mySeat ? ' (Du)' : ''}</span>
+        <span><span class="dot" style="background:${theme.color}"></span>${escapeHtml(p.name)}${p.seat === mySeat ? ' (Du)' : ''}${isOffline ? '<span class="disconnected-tag">Offline</span>' : ''}</span>
         <span>${p.alive ? `${shipsLeft}/${SHIPS.length} 🚢` : '☠️'}</span>
       </div>
       <div class="p-card-meta">
-        <span>${isTeams ? theme.name : theme.name} · Treffer: ${p.hitsScored}</span>
-        <span>${v.tactical ? `📡${p.sonarLeft} 🚀${p.torpedoLeft}` : 'Klassisch'}</span>
+        <span>${theme.name} · Treffer: ${p.hitsScored}</span>
+        <span>${v.tactical ? `⚡ ${abTotal} Fähigk.` : 'Klassisch'}</span>
       </div>
     `;
     playersCards.appendChild(card);
@@ -612,18 +949,23 @@ function renderGame() {
     battleLog.appendChild(div);
   }
 
-  // Game Over
+  // Game Over + Leader Next-Round Ability Customizer
   gameoverBar.classList.toggle('hidden', v.phase !== 'over');
   if (v.phase === 'over') {
     winnerTitle.textContent = v.winner ? `🏆 ${v.winner.label} gewinnt!` : 'Schlacht beendet!';
     btnRematch.classList.toggle('hidden', !isHost);
+    rematchConfigWrap.classList.toggle('hidden', !isHost);
+    if (isHost) renderAbilityConfigGrid(rematchAbilityConfigEl, true);
   }
 
-  // Detect newly sunk ship for animation
+  // Detect newly hit or sunk ship -> Bottom popup + sink burst animation!
   const triggerSunkAnim = !!(v.lastSunk && v.lastSunk.id !== lastAnimatedSunkId);
   if (triggerSunkAnim) {
     lastAnimatedSunkId = v.lastSunk.id;
-    showSinkToast(v.lastSunk, v);
+  }
+  if (v.lastHit && v.lastHit.id !== lastShownHitId) {
+    lastShownHitId = v.lastHit.id;
+    showBottomBattleToast(v.lastHit, v);
   }
 
   // Render each board
@@ -631,7 +973,6 @@ function renderGame() {
     const board = v.boards[bIdx];
     const cellCount = board.size * board.size;
 
-    // Header text
     if (isTeams) {
       const tTheme = TEAM_THEMES[bIdx];
       const remaining = board.ships.filter((s) => !s.sunk).length;
@@ -655,6 +996,8 @@ function renderGame() {
     for (const ping of board.sonarPings || []) {
       sonarByCenter.set(ping.center, ping);
     }
+
+    const radarSet = new Set((board.radarReveals || []).map((r) => r.cell));
 
     const justSunkSet = (triggerSunkAnim && v.lastSunk.boardIdx === bIdx)
       ? new Set(v.lastSunk.cells)
@@ -689,16 +1032,22 @@ function renderGame() {
           el.classList.add('hit', 'disabled');
           if (shot.sunk) el.classList.add('sunk');
         }
+      } else if (radarSet.has(i)) {
+        el.classList.add('radar-revealed');
+        const icon = document.createElement('span');
+        icon.className = 'radar-ping-icon';
+        icon.textContent = '🛰️';
+        icon.title = 'Satellit: Gegner-Schiff geortet!';
+        el.appendChild(icon);
       }
 
       if (justSunkSet && justSunkSet.has(i)) {
-        // Force animation replay cleanly
         void el.offsetWidth;
         el.classList.add('just-sunk');
       }
 
       const ping = sonarByCenter.get(i);
-      if (ping && !shot) {
+      if (ping && !shot && !radarSet.has(i)) {
         const badge = document.createElement('span');
         badge.className = 'sonar-badge';
         badge.textContent = String(ping.count);
@@ -709,6 +1058,24 @@ function renderGame() {
   }
 
   updateHoverPreview();
+}
+
+// ---------- Start / Rematch Helper ----------
+function hostStartNewRound() {
+  lastAnimatedSunkId = null;
+  lastShownHitId = null;
+  lastTrackedTurnSeq = -1;
+  builtBoardSignature = '';
+  hostState = createMatch({
+    players: roster,
+    mode: lobbyMode,
+    abilities: { ...lobbyAbilities }
+  });
+  lobbyView.classList.add('hidden');
+  gameView.classList.remove('hidden');
+  selectTool('fire');
+  startTurnTimers();
+  hostBroadcastState();
 }
 
 // ---------- Event Listeners ----------
@@ -723,6 +1090,19 @@ btnJoin.addEventListener('click', () => {
   connectRoom(false, code);
 });
 
+btnRejoin.addEventListener('click', () => {
+  const sess = loadActiveSession();
+  if (!sess) return;
+  inputName.value = sess.name || inputName.value;
+  inputCode.value = sess.code;
+  connectRoom(false, sess.code);
+});
+
+btnRejoinDismiss.addEventListener('click', () => {
+  clearActiveSession();
+  refreshRejoinBanner();
+});
+
 inputCode.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') btnJoin.click();
 });
@@ -735,58 +1115,36 @@ for (const b of modeButtons) {
   });
 }
 
-for (const b of tacticalButtons) {
-  b.addEventListener('click', () => {
-    if (!isHost) return;
-    lobbyTactical = b.dataset.tactical === '1';
-    hostBroadcastLobby();
-  });
+for (const presetBtn of document.querySelectorAll('#lobby-presets [data-preset], #rematch-presets [data-preset]')) {
+  presetBtn.addEventListener('click', () => applyAbilityPreset(presetBtn.dataset.preset));
 }
 
 btnStart.addEventListener('click', () => {
   if (!isHost) return;
   if (lobbyMode === MODES.TEAMS && roster.length !== 4) return;
   if (roster.length < 2) return;
-
-  lastAnimatedSunkId = null;
-  builtBoardSignature = '';
-  hostState = createMatch({
-    players: roster,
-    mode: lobbyMode,
-    tactical: lobbyTactical
-  });
-  lobbyView.classList.add('hidden');
-  gameView.classList.remove('hidden');
-  selectTool('fire');
-  hostBroadcastState();
+  hostStartNewRound();
 });
 
 btnRematch.addEventListener('click', () => {
   if (!isHost) return;
-  lastAnimatedSunkId = null;
-  builtBoardSignature = '';
-  hostState = createMatch({
-    players: roster,
-    mode: lobbyMode,
-    tactical: lobbyTactical
-  });
-  selectTool('fire');
-  hostBroadcastState();
+  hostStartNewRound();
 });
 
 btnBackLobby.addEventListener('click', () => {
   if (isHost) {
+    stopTurnTimers();
     hostState = null;
     publicView = null;
     gameView.classList.add('hidden');
     lobbyView.classList.remove('hidden');
     hostBroadcastLobby();
   } else {
-    leaveRoom();
+    leaveRoom(true);
   }
 });
 
-btnLeave.addEventListener('click', leaveRoom);
+btnLeave.addEventListener('click', () => leaveRoom(true));
 
 btnCopyCode.addEventListener('click', () => {
   navigator.clipboard?.writeText(roomCode).catch(() => {});
@@ -798,13 +1156,11 @@ btnMute.addEventListener('click', () => {
   btnMute.textContent = audio.toggleMute() ? '🔇' : '🔊';
 });
 
-toolFire.addEventListener('click', () => selectTool('fire'));
-toolSonar.addEventListener('click', () => selectTool('sonar'));
-toolTorpedo.addEventListener('click', () => selectTool('torpedo'));
-
-btnRotateTorpedo.addEventListener('click', () => {
-  torpedoVertical = !torpedoVertical;
-  btnRotateTorpedo.textContent = torpedoVertical ? 'Torpedo drehen (R): Vertikal ↕' : 'Torpedo drehen (R): Horizontal ↔';
+btnRotateTool.addEventListener('click', () => {
+  toolVertical = !toolVertical;
+  btnRotateTool.textContent = toolVertical
+    ? 'Ausrichtung drehen (R): Vertikal ↕'
+    : 'Ausrichtung drehen (R): Horizontal ↔';
   updateHoverPreview();
 });
 
@@ -820,7 +1176,6 @@ function appendSystemChat(text) {
 }
 
 function appendChatEntry(entry) {
-  const mode = publicView ? publicView.mode : lobbyMode;
   const div = document.createElement('div');
   div.className = `chat-msg ${entry.channel}`;
 
@@ -870,7 +1225,7 @@ function hostHandleChat(senderSeat, raw) {
       appendChatEntry(routed.entry);
     } else {
       const peer = roster.find((r) => r.seat === seat);
-      if (peer && peer.peerId) {
+      if (peer && peer.peerId && peer.connected !== false) {
         room?.send({ type: 'chat_msg', entry: routed.entry }, peer.peerId);
       }
     }
@@ -901,11 +1256,13 @@ chatPrefixMsg.addEventListener('click', () => {
 
 window.addEventListener('keydown', (e) => {
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-  if (e.code === 'KeyR' && selectedTool === 'torpedo') {
-    btnRotateTorpedo.click();
+  if (e.code === 'KeyR' && isToolRotatable(selectedTool)) {
+    btnRotateTool.click();
   }
 });
 
+// Note: on pagehide (disconnect/reload), we notify host (`leave`) so seat is marked offline
+// while KEEPING sessionStorage intact so the player can immediately Rejoin!
 window.addEventListener('pagehide', () => {
   try { room?.send({ type: 'leave' }); room?.close(); } catch {}
 });

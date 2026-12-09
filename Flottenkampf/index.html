@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Flottenkampf – Schiffe versenken (2–4 Spieler)</title>
-  <link rel="stylesheet" href="style.css?v=20261209" />
+  <link rel="stylesheet" href="style.css?v=20261210" />
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
   <script src="../shared/room.js?v=20261204"></script>
 </head>
@@ -21,15 +21,26 @@
   <!-- LOBBY VIEW -->
   <main id="lobby-view" class="lobby-wrap">
     <section class="panel lobby-panel">
-      <span class="badge">Online &middot; 2–4 Spieler &middot; FFA 16&times;16 &amp; 2v2 Team-Meere</span>
+      <span class="badge">Online &middot; 2–4 Spieler &middot; 30s Zug-Timer &middot; Rejoin</span>
       <h1>Flotten<span>kampf</span></h1>
       <p class="subtitle">
-        Im <b>Free-For-All</b> verstecken sich alle Flotten auf einem riesigen 16&times;16-Ozean.
-        Im <b>2v2 Team-Kampf</b> spielt ihr wie im 1v1 auf zwei 12&times;12-Meeren – jedes Team hat sein eigenes Meer!
+        Im <b>Free-For-All</b> verstecken sich alle Flotten auf einem 16&times;16-Ozean.
+        Im <b>2v2 Team-Kampf</b> spielt ihr auf zwei 12&times;12-Meeren – Schiffe dürfen sich jetzt auch direkt berühren!
       </p>
 
       <!-- Step 1: Connect -->
       <div id="connect-step" class="stack">
+        <div id="rejoin-banner" class="rejoin-banner hidden">
+          <div>
+            <strong id="rejoin-title">Vorheriger Raum gefunden</strong>
+            <div id="rejoin-sub" class="muted">Rausgeflogen? Tritt direkt wieder deinem alten Platz bei!</div>
+          </div>
+          <div class="rejoin-actions">
+            <button id="btn-rejoin" class="btn accent" type="button">🔄 Wieder beitreten</button>
+            <button id="btn-rejoin-dismiss" class="mini-btn" type="button" title="Verwerfen">&times;</button>
+          </div>
+        </div>
+
         <label class="label" for="input-name">Dein Kapitäns-Name</label>
         <input id="input-name" class="input" type="text" maxlength="14" placeholder="z.B. Admiral Ben" />
 
@@ -54,27 +65,30 @@
           <span id="conn-status" class="status-pill">Verbinde...</span>
         </div>
 
-        <div class="config-grid">
-          <div>
-            <span class="label">Spielmodus</span>
-            <div class="seg-group" id="mode-group">
-              <button class="seg-btn active" data-mode="ffa" type="button">Free-For-All (16&times;16)</button>
-              <button class="seg-btn" data-mode="teams" type="button">2v2 Teams (2 Felder)</button>
+        <div>
+          <span class="label">Spielmodus</span>
+          <div class="seg-group" id="mode-group">
+            <button class="seg-btn active" data-mode="ffa" type="button">Free-For-All (16&times;16)</button>
+            <button class="seg-btn" data-mode="teams" type="button">2v2 Teams (2 Felder)</button>
+          </div>
+        </div>
+
+        <div class="ability-config-box">
+          <div class="ability-config-head">
+            <span class="label" style="margin:0">Fähigkeiten dieser Runde (Leader)</span>
+            <div class="preset-group" id="lobby-presets">
+              <button class="mini-btn" data-preset="standard" type="button">Standard</button>
+              <button class="mini-btn" data-preset="chaos" type="button">Chaos (2&times;)</button>
+              <button class="mini-btn" data-preset="classic" type="button">Aus</button>
             </div>
           </div>
-          <div>
-            <span class="label">Taktik-Fähigkeiten</span>
-            <div class="seg-group" id="tactical-group">
-              <button class="seg-btn active" data-tactical="1" type="button">An (Sonar &amp; Torpedo)</button>
-              <button class="seg-btn" data-tactical="0" type="button">Aus (Klassisch)</button>
-            </div>
-          </div>
+          <div id="lobby-ability-config" class="ability-config-grid"></div>
         </div>
 
         <div class="roster-box">
           <div class="roster-head">
             <span>Flotten im Raum (<span id="roster-count">1</span>/4)</span>
-            <span class="muted">Treffer / Versenkt = Nochmal schießen!</span>
+            <span class="muted">30s Zug-Timer &middot; Treffer = Nochmal!</span>
           </div>
           <div id="roster-list" class="roster-list"></div>
         </div>
@@ -91,16 +105,16 @@
   <main id="game-view" class="game-layout hidden">
     <!-- Left Sidebar -->
     <aside class="sidebar">
-      <div id="turn-banner" class="turn-banner">Warte auf Zug...</div>
+      <div id="turn-banner" class="turn-banner">
+        <span id="turn-text">Warte auf Zug...</span>
+        <span id="turn-timer" class="turn-timer hidden">⏱️ 30s</span>
+      </div>
 
       <div id="tools-panel" class="panel tools-panel">
-        <span class="label">Waffe wählen</span>
-        <div class="tool-grid">
-          <button id="tool-fire" class="tool-btn active" type="button">🎯 Schuss</button>
-          <button id="tool-sonar" class="tool-btn" type="button">📡 Sonar (1)</button>
-          <button id="tool-torpedo" class="tool-btn" type="button">🚀 Torpedo (1)</button>
-        </div>
-        <button id="btn-rotate-torpedo" class="mini-btn full-w hidden" type="button">Torpedo drehen (R): Horizontal ↔</button>
+        <span class="label">Waffe / Fähigkeit</span>
+        <div id="tool-grid" class="tool-grid"></div>
+        <button id="btn-rotate-tool" class="mini-btn full-w hidden" type="button">Ausrichtung drehen (R): Horizontal ↔</button>
+        <p id="tool-hint" class="tool-hint muted"></p>
       </div>
 
       <div class="panel">
@@ -131,8 +145,19 @@
       <div id="gameover-bar" class="panel gameover-panel hidden">
         <h2 id="winner-title">Sieg!</h2>
         <p class="muted">Alle verbliebenen Schiffe wurden aufgedeckt.</p>
+        <div id="rematch-config-wrap" class="rematch-config-wrap hidden">
+          <div class="ability-config-head">
+            <span class="label" style="margin:0">Fähigkeiten nächste Runde</span>
+            <div class="preset-group" id="rematch-presets">
+              <button class="mini-btn" data-preset="standard" type="button">Std</button>
+              <button class="mini-btn" data-preset="chaos" type="button">2&times;</button>
+              <button class="mini-btn" data-preset="classic" type="button">Aus</button>
+            </div>
+          </div>
+          <div id="rematch-ability-config" class="ability-config-grid compact"></div>
+        </div>
         <div class="btn-row">
-          <button id="btn-rematch" class="btn primary hidden" type="button">Nochmal spielen</button>
+          <button id="btn-rematch" class="btn primary hidden" type="button">Nächste Runde</button>
           <button id="btn-back-lobby" class="btn secondary" type="button">Zur Lobby</button>
         </div>
       </div>
@@ -140,11 +165,13 @@
 
     <!-- Ocean Area: 1 board (16x16) in FFA OR 2 boards (12x12) side-by-side in 2v2 -->
     <section class="ocean-stage-wrap">
-      <div id="sink-toast" class="sink-toast hidden" role="status" aria-live="polite"></div>
       <div id="ocean-boards" class="ocean-boards"></div>
     </section>
   </main>
 
-  <script type="module" src="js/app.js?v=20261209"></script>
+  <!-- Bottom Battle Popup (Hits & Sinks pop up at the BOTTOM, never at the top!) -->
+  <div id="sink-toast" class="sink-toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js?v=20261210"></script>
 </body>
 </html>

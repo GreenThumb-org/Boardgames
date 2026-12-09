@@ -323,9 +323,12 @@ body {
   border-radius: 14px;
   background: #10243d;
   border: 2px solid var(--panel-line);
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 800;
-  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .turn-banner.my-turn {
@@ -334,10 +337,159 @@ body {
   color: #a7f3d0;
 }
 
+.turn-timer {
+  flex-shrink: 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  font-size: 12px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: #e2e8f0;
+}
+
+.turn-timer.warn {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.turn-timer.urgent {
+  border-color: var(--coral);
+  background: rgba(244, 63, 94, 0.25);
+  color: #fecdd3;
+  animation: timerPulse 0.65s infinite alternate;
+}
+
+@keyframes timerPulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.08); }
+}
+
 .tool-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
+}
+
+.tool-hint {
+  margin-top: 6px;
+  font-size: 11px;
+  min-height: 15px;
+}
+
+.rejoin-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1.5px solid var(--emerald);
+}
+
+.rejoin-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ability-config-box,
+.rematch-config-wrap {
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: #071321;
+  border: 1px solid var(--panel-line);
+  text-align: left;
+}
+
+.ability-config-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.preset-group {
+  display: flex;
+  gap: 4px;
+}
+
+.ability-config-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ability-config-grid.compact {
+  grid-template-columns: 1fr;
+  gap: 5px;
+}
+
+.ability-cfg-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #10243d;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.ability-cfg-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ability-stepper {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.step-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid var(--panel-line);
+  background: #071321;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.step-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.step-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+.step-val {
+  min-width: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+.step-val.zero { color: var(--muted); }
+
+.disconnected-tag {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(244, 63, 94, 0.22);
+  color: #fda4af;
+  margin-left: 6px;
 }
 
 .tool-btn {
@@ -567,24 +719,36 @@ body {
   gap: 10px;
 }
 
+/* Bottom Battle Popup (Hits & Sinks pop up at the BOTTOM, never at the top!) */
 .sink-toast {
-  position: sticky;
-  top: 10px;
-  z-index: 15;
-  padding: 10px 22px;
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  max-width: min(92vw, 560px);
+  padding: 11px 22px;
   border-radius: 999px;
-  background: linear-gradient(135deg, rgba(251, 191, 36, 0.96), rgba(249, 115, 22, 0.96));
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.97), rgba(249, 115, 22, 0.97));
   color: #1c0b02;
   font-size: 15px;
   font-weight: 900;
   letter-spacing: 0.02em;
-  box-shadow: 0 10px 28px rgba(249, 115, 22, 0.45);
-  animation: sinkToastPop 0.35s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+  text-align: center;
+  pointer-events: none;
+  box-shadow: 0 12px 32px rgba(249, 115, 22, 0.5);
+  animation: bottomToastPop 0.32s cubic-bezier(0.18, 0.89, 0.32, 1.28);
 }
 
-@keyframes sinkToastPop {
-  0% { opacity: 0; transform: scale(0.75) translateY(-10px); }
-  100% { opacity: 1; transform: scale(1) translateY(0); }
+.sink-toast.hit-toast {
+  background: linear-gradient(135deg, rgba(244, 63, 94, 0.96), rgba(251, 113, 133, 0.96));
+  color: #fff1f2;
+  box-shadow: 0 12px 32px rgba(244, 63, 94, 0.5);
+}
+
+@keyframes bottomToastPop {
+  0% { opacity: 0; transform: translate(-50%, 24px) scale(0.86); }
+  100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
 
 .ocean-boards {
@@ -716,6 +880,38 @@ body {
 .cell.preview-torpedo {
   background: rgba(251, 191, 36, 0.3) !important;
   border-color: #fde047 !important;
+}
+
+.cell.preview-cluster {
+  background: rgba(249, 115, 22, 0.34) !important;
+  border-color: #fb923c !important;
+}
+
+.cell.preview-airstrike {
+  background: rgba(244, 63, 94, 0.34) !important;
+  border-color: #fda4af !important;
+}
+
+.cell.radar-revealed {
+  background: rgba(56, 189, 248, 0.32) !important;
+  border-color: #38bdf8 !important;
+  box-shadow: inset 0 0 10px rgba(56, 189, 248, 0.85);
+}
+
+.radar-ping-icon {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  pointer-events: none;
+  animation: radarPulse 1.1s infinite alternate;
+}
+
+@keyframes radarPulse {
+  from { opacity: 0.65; transform: scale(0.9); }
+  to { opacity: 1; transform: scale(1.12); }
 }
 
 .cell.ally-ship {
