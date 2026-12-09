@@ -66,6 +66,7 @@ body {
   position: sticky;
   top: 0;
   z-index: 60;
+  width: 100%;
   height: 58px;
   display: flex;
   align-items: center;
@@ -639,6 +640,85 @@ body {
 .gt-panel .rejoin-banner {
   background: rgba(110, 231, 183, 0.12);
   border: 1px solid rgba(110, 231, 183, 0.36);
+}
+
+/* Pai Sho rules + Harmony Wheel stacked cleanly inside 2-column menu */
+.gt-panel .rules-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.gt-panel .wheel-card {
+  width: 100%;
+  max-width: 300px;
+  margin: 0 auto;
+  background: var(--gt-surface-inset);
+  border: 1px solid var(--gt-line);
+  border-radius: 14px;
+  padding: 14px;
+}
+
+/* PlanetForge & custom-lobby inputs, selects, and saved-game rows */
+#screen-lobby.gt-pf-lobby.active {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  width: 100%;
+  padding: 0;
+  background: transparent;
+}
+
+#screen-lobby.gt-pf-lobby.hidden,
+#screen-lobby.gt-pf-lobby:not(.active) {
+  display: none !important;
+}
+
+.gt-panel input.gt-input,
+.gt-panel select.gt-select {
+  background: var(--gt-surface-inset);
+  color: var(--gt-text);
+  border: 1px solid var(--gt-line-strong);
+}
+
+.gt-panel .saved-game-item,
+.gt-panel .saved-games-list > div {
+  background: var(--gt-surface-inset);
+  border: 1px solid var(--gt-line);
+  border-radius: 12px;
+  color: var(--gt-text);
+}
+
+.gt-panel .saved-games-list .btn-primary,
+.gt-panel .saved-games-list button.primary {
+  background: var(--gt-gold);
+  color: var(--gt-gold-ink);
+  border: 1px solid var(--gt-gold);
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+.gt-panel .saved-games-list .btn-secondary {
+  background: var(--gt-surface-raised);
+  color: var(--gt-text);
+  border: 1px solid var(--gt-line-strong);
+  border-radius: 999px;
+}
+
+.gt-panel .saved-games-list .btn-danger {
+  background: var(--gt-danger-soft);
+  color: #f8c2b3;
+  border: 1px solid rgba(226, 134, 111, 0.42);
+  border-radius: 999px;
+}
+
+.gt-panel .saved-game-badge,
+.gt-panel .auto-badge,
+.gt-panel .badge-auto {
+  background: rgba(110, 231, 183, 0.14);
+  border: 1px solid rgba(110, 231, 183, 0.32);
+  color: var(--gt-emerald);
 }
 
 @media (prefers-reduced-motion: reduce) {
