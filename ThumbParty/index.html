@@ -4,93 +4,132 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ThumbParty – Wii-Party Minispiel-Turnier (1–4 Spieler)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,700;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css?v=20261209" />
+  <link rel="stylesheet" href="../shared/menu.css?v=20261209" />
   <script src="https://unpkg.com/mqtt@5/dist/mqtt.min.js"></script>
+  <script src="../shared/menu-helpers.js?v=20261209"></script>
 </head>
 <body>
-  <header class="topbar">
-    <a class="back-link" href="../index.html">&larr; GreenThumbGames</a>
-    <div class="brand">Thumb<span>Party</span></div>
-    <div class="top-right">
+  <header class="topbar gt-topbar">
+    <a class="back-link gt-back" href="../index.html">&larr; Spieleübersicht</a>
+    <div class="top-right gt-topbar-right">
       <span id="hud-round-pill" class="pill hidden">Runde 1 / 5</span>
       <button id="btn-mute" class="pill btn-pill" type="button" title="Ton an/aus">🔊</button>
       <button id="btn-leave" class="pill btn-pill danger hidden" type="button">Menü</button>
+      <span class="gt-brand">GreenThumb<span>Games</span></span>
     </div>
   </header>
 
   <main class="stage-wrap">
     <!-- 1. LOBBY VIEW -->
-    <section id="view-lobby" class="wii-card lobby-card">
-      <span class="wii-badge">Wii-Party Style &middot; 1–4 Spieler &middot; 10 Minispiele</span>
-      <h1>Thumb<span>Party</span></h1>
-      <p class="subtitle">
-        Wählt gemeinsam vor jeder Runde 1 aus 3 Minispielen, sammelt Platzierungspunkte (1.&nbsp;= 10, 2.&nbsp;= 6, 3.&nbsp;= 3, 4.&nbsp;= 1)
-        und holt euch den Pokal! Bei Gleichstand entscheidet das Zufalls-Roulette.
-      </p>
+    <section id="view-lobby" class="gt-shell" style="padding-top:12px">
+      <div class="gt-hero">
+        <div class="gt-hero-head">
+          <h1 class="gt-title">Thumb<span>Party</span></h1>
+          <span class="gt-pill">Online &middot; 1–4 Spieler</span>
+        </div>
+        <p class="gt-lead">
+          Wählt gemeinsam vor jeder Runde 1 aus 3 Minispielen, sammelt Platzierungspunkte und holt euch den Pokal!
+        </p>
+      </div>
 
       <!-- Connect Step -->
-      <div id="connect-step" class="stack">
-        <label class="field-label" for="input-name">Dein Name</label>
-        <input id="input-name" class="wii-input" type="text" maxlength="14" placeholder="z.B. PartyBen" />
+      <div id="connect-step" class="gt-menu-grid">
+        <div class="gt-panel">
+          <h2>Spiel starten</h2>
+          <p class="gt-sub">Erstelle einen Raum für 2–4 Freunde oder starte direkt eine Solo-Party gegen Bots.</p>
 
-        <button id="btn-solo-party" class="wii-btn primary big-btn" type="button">Sofort-Party (Solo gegen 3 Bots)</button>
+          <label class="gt-field" for="input-name">
+            <span>Dein Name</span>
+            <input id="input-name" class="gt-input" type="text" maxlength="14" placeholder="z.B. PartyBen" />
+          </label>
 
-        <div class="divider"><span>oder Online mit 2–4 Freunden</span></div>
-
-        <div class="connect-grid">
-          <button id="btn-create-room" class="wii-btn accent" type="button">Raum erstellen</button>
-          <div class="join-group">
-            <input id="input-code" class="wii-input code-input" type="text" maxlength="5" placeholder="CODE" />
-            <button id="btn-join-room" class="wii-btn secondary" type="button">Beitreten</button>
+          <div class="gt-btn-row" style="margin-bottom:14px">
+            <button id="btn-create-room" class="gt-btn primary" type="button">Spiel erstellen</button>
+            <button id="btn-solo-party" class="gt-btn ghost" type="button">Solo gegen 3 Bots</button>
           </div>
+
+          <label class="gt-field" for="input-code">
+            <span>Mit Raumcode beitreten</span>
+            <div style="display:flex;gap:10px">
+              <input id="input-code" class="gt-input" style="text-transform:uppercase;letter-spacing:.14em;font-weight:700" type="text" maxlength="5" placeholder="ABCDE" />
+              <button id="btn-join-room" class="gt-btn" type="button">Beitreten</button>
+            </div>
+          </label>
+          <p id="lobby-error" class="gt-error hidden"></p>
         </div>
-        <p id="lobby-error" class="error-text hidden"></p>
+
+        <div class="gt-panel">
+          <h2>Regeln</h2>
+          <ul class="gt-rules">
+            <li><b>10 Minispiele:</b> Vor jeder Runde stimmen alle Spieler für 1 aus 3 zufälligen Minispielen ab.</li>
+            <li><b>Punkte:</b> 1. Platz = <b>10</b>, 2. Platz = <b>6</b>, 3. Platz = <b>3</b>, 4. Platz = <b>1</b> Punkt.</li>
+            <li><b>Roulette:</b> Bei Gleichstand entscheidet das Zufalls-Roulette über den Sieger.</li>
+            <li><b>Bots optional:</b> Freie Plätze können in der Lobby auf 4 Spieler aufgefüllt werden.</li>
+          </ul>
+        </div>
       </div>
 
       <!-- Room Step -->
-      <div id="room-step" class="stack hidden">
-        <div class="room-bar">
-          <div>
-            <span class="muted">Raumcode:</span>
-            <strong id="room-code-text" class="code-text">-----</strong>
-            <button id="btn-copy-code" class="mini-btn" type="button">Kopieren</button>
-          </div>
-          <span id="net-status" class="status-text">Verbinde...</span>
-        </div>
-
-        <div class="config-grid">
-          <div>
-            <span class="field-label">Anzahl Minispiele</span>
-            <div class="seg-group" id="rounds-group">
-              <button class="seg-btn" data-rounds="3" type="button">3</button>
-              <button class="seg-btn active" data-rounds="5" type="button">5</button>
-              <button class="seg-btn" data-rounds="7" type="button">7</button>
-              <button class="seg-btn" data-rounds="10" type="button">10</button>
+      <div id="room-step" class="gt-menu-grid hidden">
+        <div class="gt-panel">
+          <div class="gt-code-hero">
+            <span class="gt-code-hero-label">Raumcode</span>
+            <div id="room-code-text" class="gt-code-value">-----</div>
+            <div class="gt-copy-row">
+              <button id="btn-copy-code" class="gt-btn sm" type="button">Code kopieren</button>
+              <button id="btn-copy-link" class="gt-btn sm" type="button">Link kopieren</button>
             </div>
           </div>
-          <div>
-            <span class="field-label">Freie Plätze mit Bots füllen?</span>
-            <div class="seg-group" id="bots-group">
-              <button class="seg-btn active" data-bots="1" type="button">Ja (auf 4 auffüllen)</button>
-              <button class="seg-btn" data-bots="0" type="button">Nur Menschen</button>
+          <p class="gt-status"><span id="net-status" class="status-text">Verbinde...</span></p>
+          <p id="room-hint" class="gt-status"></p>
+        </div>
+
+        <div class="gt-panel stack">
+          <div class="config-grid">
+            <div>
+              <span class="gt-label">Anzahl Minispiele</span>
+              <div class="seg-group" id="rounds-group">
+                <button class="seg-btn" data-rounds="3" type="button">3</button>
+                <button class="seg-btn active" data-rounds="5" type="button">5</button>
+                <button class="seg-btn" data-rounds="7" type="button">7</button>
+                <button class="seg-btn" data-rounds="10" type="button">10</button>
+              </div>
+            </div>
+            <div>
+              <span class="gt-label">Freie Plätze mit Bots füllen?</span>
+              <div class="seg-group" id="bots-group">
+                <button class="seg-btn active" data-bots="1" type="button">Ja (auf 4 auffüllen)</button>
+                <button class="seg-btn" data-bots="0" type="button">Nur Menschen</button>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div class="roster-box">
-          <div class="roster-head">
-            <span>Teilnehmer (<span id="roster-count">1</span>/4)</span>
-            <span class="muted">Kein Spiel wird doppelt gespielt!</span>
+          <div class="roster-box">
+            <div class="roster-head">
+              <span>Teilnehmer (<span id="roster-count">1</span>/4)</span>
+              <span class="muted">Kein Spiel wird doppelt gespielt!</span>
+            </div>
+            <div id="roster-list" class="roster-list"></div>
           </div>
-          <div id="roster-list" class="roster-list"></div>
-        </div>
 
-        <div class="btn-row">
-          <button id="btn-start-party" class="wii-btn primary" type="button">Party starten!</button>
+          <div class="gt-footer-bar">
+            <button type="button" class="gt-btn ghost" onclick="document.getElementById('btn-leave').click()">Verlassen</button>
+            <button id="btn-start-party" class="gt-btn primary" type="button">Party starten!</button>
+          </div>
         </div>
-        <p id="room-hint" class="muted center-text"></p>
       </div>
     </section>
+    <script>
+      window.addEventListener('DOMContentLoaded', function () {
+        if (!window.GTMenu) return;
+        GTMenu.bindCopyLink('btn-copy-link', function () { return (document.getElementById('room-code-text') || {}).textContent; });
+        GTMenu.prefillCodeFromUrl('input-code');
+      });
+    </script>
 
     <!-- 2. VOTING & ROULETTE VIEW -->
     <section id="view-vote" class="wii-card wide-card hidden">

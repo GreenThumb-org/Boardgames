@@ -314,20 +314,25 @@
         }));
     }
 
+    const playerBadge = () => h('span', { class: 'gt-pill' },
+      'Online · ' + (cfg.min === cfg.max ? (cfg.min + ' Spieler') : (cfg.min + '–' + cfg.max + ' Spieler')));
+
     function showMenu() {
       const rules = h('ul', { class: 'rules' });
       rules.innerHTML = cfg.rules.map(r => '<li>' + r + '</li>').join('');
       set('menu',
-        title(),
-        h('p', { class: 'lead' }, cfg.lead),
-        h('div', { class: 'panel' },
-          h('h2', null, 'Spiel starten'),
-          h('p', null, 'Einer erstellt das Spiel und gibt den Code weiter, ' + (many ? 'die anderen treten' : 'der andere tritt') + ' damit bei.'),
-          nameField(),
-          h('div', { class: 'btn-row' },
-            h('button', { class: 'btn primary', id: 'btn-host', onclick: host }, 'Spiel erstellen'),
-            h('button', { class: 'btn', id: 'btn-join', onclick: () => showJoin('', '') }, 'Spiel beitreten'))),
-        h('div', { class: 'panel' }, h('h2', null, 'Regeln'), rules));
+        h('div', { class: 'gt-hero' },
+          h('div', { class: 'gt-hero-head' }, title(), playerBadge()),
+          h('p', { class: 'lead' }, cfg.lead)),
+        h('div', { class: 'gt-menu-grid' },
+          h('div', { class: 'panel' },
+            h('h2', null, 'Spiel starten'),
+            h('p', null, 'Einer erstellt den Raum und teilt Code oder Link – ' + (many ? 'die anderen treten' : 'dein Freund tritt') + ' direkt bei.'),
+            nameField(),
+            h('div', { class: 'btn-row' },
+              h('button', { class: 'btn primary', id: 'btn-host', onclick: host }, 'Spiel erstellen'),
+              h('button', { class: 'btn', id: 'btn-join', onclick: () => showJoin('', '') }, 'Spiel beitreten'))),
+          h('div', { class: 'panel' }, h('h2', null, 'Regeln'), rules)));
       window.scrollTo(0, 0);
     }
 
@@ -338,15 +343,17 @@
         onkeydown: e => { if (e.key === 'Enter' && !busy) join(e.target.value); }
       });
       set('join',
-        h('h1', { class: 'title' }, 'Spiel beitreten'),
-        h('p', { class: 'lead' }, 'Gib den Code ein, den dein Freund dir geschickt hat.'),
-        h('div', { class: 'panel' },
-          input,
-          nameField(),
-          h('div', { class: 'btn-row' },
-            h('button', { class: 'btn primary', id: 'join-go', disabled: !!busy, onclick: () => join(input.value) }, 'Beitreten'),
-            h('button', { class: 'btn ghost', onclick: leave }, 'Zurück')),
-          h('p', { class: 'error', role: 'alert' }, message || '')));
+        h('div', { class: 'gt-shell--narrow', style: 'margin:0 auto' },
+          h('div', { class: 'gt-hero' },
+            h('h1', { class: 'title' }, 'Spiel ', h('span', { class: 'vs' }, 'beitreten')),
+            h('p', { class: 'lead' }, 'Gib den 5-stelligen Raumcode ein, den dein Freund dir geschickt hat.')),
+          h('div', { class: 'panel' },
+            h('label', { class: 'field' }, h('span', null, 'Raumcode'), input),
+            nameField(),
+            h('p', { class: 'error', role: 'alert' }, message || ''),
+            h('div', { class: 'gt-footer-bar' },
+              h('button', { class: 'btn ghost', onclick: leave }, 'Zurück'),
+              h('button', { class: 'btn primary', id: 'join-go', disabled: !!busy, onclick: () => join(input.value) }, 'Beitreten')))));
     }
 
     function copy(text, btn) {
@@ -363,27 +370,33 @@
         }, o.choices.map(([v, label]) => h('option', { selected: v === options[o.key] }, label)))));
       const missing = cfg.min - players.length;
       set('lobby',
-        h('h1', { class: 'title' }, isHost ? 'Code teilen' : 'Lobby'),
-        h('p', { class: 'lead' }, isHost
-          ? 'Deine Mitspieler geben diesen Code unter „Spiel beitreten“ ein.'
-          : 'Warte, bis der Host das Spiel startet.'),
-        h('div', { class: 'panel' },
-          h('div', { class: 'code-box', id: 'host-code' }, code),
-          h('div', { class: 'btn-row', style: 'justify-content:center' },
-            h('button', { class: 'btn', onclick: e => copy(code, e.currentTarget) }, 'Code kopieren'),
-            h('button', { class: 'btn', onclick: e => copy(location.origin + location.pathname + '?code=' + code, e.currentTarget) }, 'Link kopieren')),
-          statusText ? h('p', { class: 'error' }, statusText) : null),
-        h('div', { class: 'panel' },
-          h('h2', null, 'Spieler (' + players.length + '/' + cfg.max + ')'),
-          h('ul', { class: 'players', id: 'player-list' }, players.map((p, i) => h('li', null,
-            h('span', { class: 'dot', style: 'background:' + colorOf(i) }),
-            h('span', null, p.name + (i === me ? ' (du)' : '')),
-            h('small', null, i === 0 ? 'Host' : (p.online ? '' : 'getrennt'))))),
-          optionFields,
-          h('div', { class: 'btn-row' },
-            isHost ? h('button', { class: 'btn primary', id: 'btn-start', disabled: missing > 0, onclick: startGame },
-              missing > 0 ? 'Warte auf Mitspieler…' : (players.length === 1 ? 'Allein starten' : 'Spiel starten')) : null,
-            h('button', { class: 'btn ghost', onclick: leave }, isHost ? 'Abbrechen' : 'Verlassen'))));
+        h('div', { class: 'gt-hero' },
+          h('div', { class: 'gt-hero-head' },
+            h('h1', { class: 'title' }, isHost ? 'Lobby ' : 'Warteraum ', h('span', { class: 'vs' }, isHost ? 'erstellt' : 'beigetreten')),
+            playerBadge()),
+          h('p', { class: 'lead' }, isHost
+            ? 'Teile den Code oder Einladungslink mit deinen Freunden.'
+            : 'Verbunden – warte, bis der Host das Spiel startet.')),
+        h('div', { class: 'gt-menu-grid' },
+          h('div', { class: 'panel' },
+            h('div', { class: 'gt-code-hero' },
+              h('span', { class: 'gt-code-hero-label' }, 'Raumcode'),
+              h('div', { class: 'gt-code-value', id: 'host-code' }, code),
+              h('div', { class: 'gt-copy-row' },
+                h('button', { class: 'btn sm', onclick: e => copy(code, e.currentTarget) }, 'Code kopieren'),
+                h('button', { class: 'btn sm', onclick: e => copy(location.origin + location.pathname + '?code=' + code, e.currentTarget) }, 'Link kopieren'))),
+            statusText ? h('p', { class: 'error' }, statusText) : h('p', { class: 'gt-status' }, isHost ? 'Bereit für Mitspieler.' : 'Mit dem Host verbunden.')),
+          h('div', { class: 'panel' },
+            h('h2', null, 'Spieler (' + players.length + '/' + cfg.max + ')'),
+            h('ul', { class: 'players', id: 'player-list' }, players.map((p, i) => h('li', null,
+              h('span', { class: 'dot', style: 'background:' + colorOf(i) }),
+              h('span', null, p.name + (i === me ? ' (du)' : '')),
+              h('small', null, i === 0 ? 'Host' : (p.online ? '' : 'getrennt'))))),
+            optionFields,
+            h('div', { class: 'gt-footer-bar' },
+              h('button', { class: 'btn ghost', onclick: leave }, isHost ? 'Abbrechen' : 'Verlassen'),
+              isHost ? h('button', { class: 'btn primary', id: 'btn-start', disabled: missing > 0, onclick: startGame },
+                missing > 0 ? 'Warte auf Mitspieler…' : (players.length === 1 ? 'Allein starten' : 'Spiel starten')) : null))));
     }
 
     function showGame() {
