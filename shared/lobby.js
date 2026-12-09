@@ -59,7 +59,26 @@
     let outbox = [], pid = '', linkLost = false, statusText = '';
     const peers = new Map();                    // Host: peerId -> seat
 
-    cfg.options.forEach(o => (options[o.key] = o.default));
+    const qs = new URLSearchParams(location.search);
+    const isPartyMode = qs.get('party') === '1';
+    const partyRole = qs.get('role') || '';
+    const partyCode = (qs.get('code') || '').trim().toUpperCase().slice(0, 5);
+    const partyName = (qs.get('name') || '').trim().slice(0, 16);
+    const partyTargetPlayers = Math.max(cfg.min, Math.min(cfg.max, Number(qs.get('players')) || cfg.min));
+    if (isPartyMode && partyName) myName = partyName;
+
+    cfg.options.forEach(o => {
+      options[o.key] = o.default;
+      if (isPartyMode && o.key === 'architect' && o.choices.some(c => c[0] === 'random')) {
+        options[o.key] = 'random';
+      }
+    });
+
+    if (isPartyMode) {
+      const style = document.createElement('style');
+      style.textContent = '.topbar,.gt-topbar,#btn-lobby,#btn-leave,.field:has(.select),.gt-footer-bar .ghost{display:none!important}';
+      document.head.appendChild(style);
+    }
 
     /* ---------- Verbindung ---------- */
     function reset() {
@@ -71,10 +90,10 @@
       linkLost = false; statusText = ''; isHost = false; me = 0;
     }
 
-    function host() {
+    function host(forcedCode) {
       reset();
       isHost = true;
-      code = randomString(5, CODE_CHARS);
+      code = (typeof forcedCode === 'string' && forcedCode.length === 5) ? forcedCode : randomString(5, CODE_CHARS);
       players = [{ name: myName || 'Spieler 1', online: true, left: false }];
       statusText = 'Verbinde mit Relays…';
       room = global.GTRoom.create({
@@ -88,6 +107,12 @@
       });
       timer = setInterval(hostTick, 500);
       showLobby();
+      if (isPartyMode && window.parent && window.parent !== window) {
+        try { window.parent.postMessage({ type: 'gt-party-code', code }, '*'); } catch (e) {}
+      }
+      if (isPartyMode && players.length >= partyTargetPlayers) {
+        setTimeout(() => { if (phase === 'lobby') startGame(); }, 350);
+      }
     }
 
     function join(input) {
@@ -162,7 +187,12 @@
         p.ack = m.aid;
         if (m.gid === gid && !p.left && applyAction(seat, m.action)) return;
       }
-      if (m.type === 'join' || changed) broadcast();
+      if (m.type === 'join' || changed) {
+        broadcast();
+        if (isPartyMode && isHost && phase === 'lobby' && players.length >= partyTargetPlayers) {
+          setTimeout(() => { if (phase === 'lobby' && players.length >= partyTargetPlayers) startGame(); }, 400);
+        }
+      }
       else snapshot(seat, m.from, p.ack);
     }
 
@@ -432,8 +462,16 @@
     }
 
     showMenu();
-    const param = new URLSearchParams(location.search).get('code');
-    if (param) showJoin(param.toUpperCase().slice(0, 5), '');
+    if (isPartyMode) {
+      if (partyRole === 'host') {
+        host(partyCode || undefined);
+      } else if (partyRole === 'guest' && partyCode.length === 5) {
+        join(partyCode);
+      }
+    } else {
+      const param = qs.get('code');
+      if (param) showJoin(param.toUpperCase().slice(0, 5), '');
+    }
   }
 
   // Punkteleiste, die alle Spiele benutzen

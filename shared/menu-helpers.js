@@ -269,7 +269,113 @@
     return client;
   }
 
-  window.addEventListener('DOMContentLoaded', startDomCodeObserver);
+  /* ---------- Zero-Settings Party Mode Bridge (?party=1) ---------- */
+  function initPartyModeBridge() {
+    const qs = new URLSearchParams(location.search);
+    if (qs.get('party') !== '1') return;
+
+    const role = qs.get('role') || '';
+    const code = (qs.get('code') || '').trim().toUpperCase().slice(0, 5);
+    const name = (qs.get('name') || '').trim().slice(0, 14);
+    const expectedPlayers = Math.max(1, Number(qs.get('players')) || 2);
+
+    // Hide topbar, settings, role pickers, and leave controls so no settings can be changed in Party Mode
+    const st = document.createElement('style');
+    st.textContent = [
+      '.topbar,.gt-topbar,.ability-config-box,.settings-box,.config-box,.config-grid,.config-row,',
+      '#mode-group,#mode-selector,#arena-selector,.mode-switch,.role-grid,.saved-games-panel,',
+      '[data-back],[data-leave],#btn-leave,#btn-leave-room,#btn-lobby-guide,.studio-banner',
+      '{display:none!important}'
+    ].join('');
+    document.head.appendChild(st);
+
+    // Pre-fill player name inputs
+    if (name) {
+      for (const id of ['input-name', 'player-name', 'input-player-name']) {
+        const el = document.getElementById(id);
+        if (el) {
+          el.value = name;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      }
+    }
+
+    let postedCode = '';
+    let hostStarted = false;
+    let guestJoined = false;
+    let hostCreated = false;
+
+    const clickFirst = (ids) => {
+      for (const id of ids) {
+        const el = document.getElementById(id);
+        if (el && !el.disabled && el.offsetParent !== null) {
+          el.click();
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const tick = () => {
+      if (role === 'host') {
+        if (!hostCreated) {
+          if (clickFirst(['btn-host', 'btn-create', 'btn-create-room', 'btn-create-lobby'])) {
+            hostCreated = true;
+          }
+        }
+        // Auto-select random role if a role-selection screen appears (ChessVSCheckers, 3ManChess, PaiSho, UltimateTTT)
+        const randRole = document.querySelector('#screen-host.active [data-role="random"]');
+        if (randRole) randRole.click();
+
+        // Detect generated room code and relay it to parent ThumbParty window
+        if (!postedCode) {
+          for (const id of CODE_IDS) {
+            const el = document.getElementById(id);
+            if (!el) continue;
+            const txt = (el.textContent || '').trim().toUpperCase().replace(/^CODE:\s*/i, '');
+            if (/^[A-Z0-9]{5}$/.test(txt)) {
+              postedCode = txt;
+              if (window.parent && window.parent !== window) {
+                try { window.parent.postMessage({ type: 'gt-party-code', code: txt }, '*'); } catch (e) {}
+              }
+              break;
+            }
+          }
+        }
+
+        // Auto-start when expected players have joined and Start button is ready
+        if (!hostStarted && postedCode) {
+          const countEl = document.getElementById('roster-count') || document.getElementById('lobby-player-count');
+          const curCount = countEl ? parseInt(countEl.textContent, 10) : 0;
+          if (!countEl || (Number.isFinite(curCount) && curCount >= expectedPlayers)) {
+            if (clickFirst(['btn-start', 'btn-start-match', 'btn-start-online', 'btn-start-mp', 'btn-start-game'])) {
+              hostStarted = true;
+            }
+          }
+        }
+      } else if (role === 'guest' && code.length === 5 && !guestJoined) {
+        for (const id of ['join-code', 'input-code', 'input-room-code']) {
+          const el = document.getElementById(id);
+          if (el) {
+            el.value = code;
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+        }
+        if (clickFirst(['join-go', 'btn-join', 'btn-join-room', 'btn-join-lobby'])) {
+          guestJoined = true;
+        }
+      }
+    };
+
+    const interval = setInterval(tick, 350);
+    setTimeout(() => clearInterval(interval), 45000);
+    setTimeout(tick, 180);
+  }
+
+  window.addEventListener('DOMContentLoaded', () => {
+    startDomCodeObserver();
+    initPartyModeBridge();
+  });
   window.addEventListener('pagehide', clearRoomAnnouncement);
 
   global.GTMenu = {
