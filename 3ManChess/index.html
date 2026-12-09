@@ -3,127 +3,89 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>3-Man Chess</title>
+  <title>3-Player Chess</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,700;1,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="../shared/menu.css?v=20261209">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,700;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=20261209">
 </head>
 <body>
-  <header class="topbar gt-topbar">
-    <a class="gt-back" href="../index.html">&larr; Spieleübersicht</a>
-    <span class="gt-brand">GreenThumb<span>Games</span></span>
-  </header>
+  <div class="topbar">
+    <a href="../index.html">&larr; Zurück zur Spieleübersicht</a>
+    <span class="brand">GreenThumbGames</span>
+  </div>
 
-  <main style="max-width:980px">
+  <main>
     <!-- Startmenü -->
     <section id="screen-menu" class="screen active">
-      <div class="gt-hero">
-        <div class="gt-hero-head">
-          <h1 class="title gt-title">3-Man <span class="vs">Chess</span></h1>
-          <span class="gt-pill">Online &middot; 3 Spieler</span>
+      <h1 class="title">3-Player <span class="vs">Chess</span></h1>
+      <p class="lead">Schach zu dritt auf dem hexagonalen 96-Felder-Brett – Weiß, Schwarz und Rot im Duell. Spiele lokal oder online mit zwei Freunden über einen Raumcode.</p>
+
+      <div class="panel">
+        <h2>Spiel starten</h2>
+        <p>Einer erstellt den Raum und teilt den Code – zwei Freunde treten bei und ihr spielt zu dritt.</p>
+        <div class="btn-row">
+          <button class="btn primary" id="btn-host">Spiel erstellen</button>
+          <button class="btn" id="btn-join">Spiel beitreten</button>
+          <button class="btn ghost" id="btn-local">Lokal (3 Spieler)</button>
         </div>
-        <p class="lead gt-lead">Schach zu dritt auf einem runden 24-Felder-Brett mit Gräben, Bächen und einem offenen Zentrum. Spiele online mit zwei Freunden über einen Code.</p>
       </div>
 
-      <div class="gt-menu-grid">
-        <div class="panel gt-panel">
-          <h2>Spiel starten</h2>
-          <p class="gt-sub">Einer erstellt den Raum und teilt Code oder Link – zwei Freunde treten bei und ihr spielt zu dritt.</p>
-          <div class="btn-row gt-btn-row">
-            <button class="btn gt-btn primary" id="btn-host">Spiel erstellen</button>
-            <button class="btn gt-btn" id="btn-join">Spiel beitreten</button>
-            <button class="btn gt-btn ghost" id="btn-local">Lokal (3 Spieler)</button>
-          </div>
-        </div>
-
-        <div class="panel gt-panel">
-          <h2>Regeln (<a href="https://3-chess.com/rules" target="_blank" rel="noopener" class="ext-link">3-chess.com/rules</a>)</h2>
-          <ul class="rules gt-rules">
-            <li><b>Brett &amp; Zugfolge:</b> 6 konzentrische Ringe und 24 Linien um ein offenes Zentrum. <b>Weiß</b> beginnt, danach <b>Grau</b>, dann <b>Schwarz</b>.</li>
-            <li><b>Offenes Zentrum:</b> Figuren (auch Bauern) dürfen gerade oder entlang der Zentrumslinien diagonal durch das Zentrum ziehen, aber <b>nicht darin stehen bleiben</b>.</li>
-            <li><b>Gräben (Moats):</b> Dicke grüne Linien auf dem äußersten Ring (Rang 1) trennen die drei Armeen. Sie sind gesperrt, bis ein angrenzender Spieler seinen äußersten Ring komplett räumt oder ausscheidet. Über einen überbrückten Graben darf <b>weder geschlagen noch Schach geboten</b> werden.</li>
-            <li><b>Bäche (Creeks):</b> Dünne grüne Linien auf Rang 2 &amp; 3. Bauern, die das Zentrum noch nicht überquert haben, dürfen nicht diagonal über einen Bach schlagen.</li>
-            <li><b>Bauernumwandlung:</b> Erreicht ein Bauer nach Überqueren des Zentrums den äußersten Ring, wird er zu Dame, Turm, Läufer oder Springer befördert.</li>
-            <li><b>Schachmatt &amp; Sieg:</b> Matt/Patt wird zu Beginn des eigenen Zuges geprüft. Wer matt gesetzt wird, scheidet aus – wer zuletzt übrig bleibt, gewinnt.</li>
-          </ul>
-        </div>
+      <div class="panel">
+        <h2>Regeln &amp; Steuerung</h2>
+        <ul class="rules">
+          <li><b>Brett &amp; Zugfolge:</b> Hexagonales Brett mit 96 Feldern (A1–L12). Gezogen wird im Uhrzeigersinn: <b>Weiß</b> &rarr; <b>Schwarz</b> &rarr; <b>Rot</b>.</li>
+          <li><b>Gerade Züge (Turm &amp; Dame):</b> Folgen durchgehend den 8 Felder langen Linien und Reihen über die Sektorgrenzen hinweg.</li>
+          <li><b>Diagonale Züge (Läufer &amp; Dame):</b> Bleiben stets auf derselben Feldfarbe. Trifft eine Diagonale exakt auf den Mittelpunkt, verzweigt sie sich in beide gegenüberliegenden Sektoren.</li>
+          <li><b>Springer:</b> Zieht im klassischen L-Muster (2+1 Felder orthogonal) und erreicht rund um das Zentrum bis zu <b>10 Felder</b>.</li>
+          <li><b>Bauern, En Passant &amp; Rochade:</b> Doppelschritt vom Startfeld, En Passant, kurze &amp; lange Rochade. Auf den 6 Zentrumsfeldern haben Bauern bis zu 3 diagonale Schlagoptionen; Umwandlung auf jeder gegnerischen Grundreihe.</li>
+          <li><b>Pfeile &amp; Markierungen (wie auf Chess.com):</b> <b>Rechtsklick + Ziehen</b> zeichnet Taktik-Pfeile (Standard: Orange, mit <code>Shift</code>: Grün, <code>Strg</code>: Rot, <code>Alt</code>: Blau). Einzelner <b>Rechtsklick</b> markiert ein Feld, <b>Linksklick</b> löscht alle Markierungen.</li>
+        </ul>
       </div>
     </section>
 
     <!-- Host: Rollenwahl -->
     <section id="screen-host" class="screen">
-      <div class="gt-hero">
-        <h1 class="title gt-title">Farb<span class="vs">wahl</span></h1>
-        <p class="lead gt-lead">Du bist der Host. Wähle deine Farbe oder lose alle drei Farben zufällig aus.</p>
+      <h1 class="title">Farbwahl</h1>
+      <p class="lead">Du bist der Host. Wähle deine Farbe oder lose alle drei Farben zufällig aus.</p>
+      <div class="role-grid">
+        <button class="role" data-role="random"><strong>Zufällig</strong><span>Weiß, Schwarz &amp; Rot werden gelost, sobald alle da sind.</span></button>
+        <button class="role" data-role="0"><strong>Ich spiele Weiß</strong><span>Ich beginne die Partie.</span></button>
+        <button class="role" data-role="1"><strong>Ich spiele Schwarz</strong><span>Ich ziehe als Zweiter.</span></button>
+        <button class="role" data-role="2"><strong>Ich spiele Rot</strong><span>Ich ziehe als Dritter.</span></button>
       </div>
-      <div class="panel gt-panel">
-        <div class="role-grid">
-          <button class="role" data-role="random"><strong>Zufällig</strong><span>Weiß, Grau &amp; Schwarz werden gelost, sobald alle da sind.</span></button>
-          <button class="role" data-role="0"><strong>Ich spiele Weiß</strong><span>Ich beginne die Partie.</span></button>
-          <button class="role" data-role="1"><strong>Ich spiele Grau</strong><span>Ich ziehe als Zweiter.</span></button>
-          <button class="role" data-role="2"><strong>Ich spiele Schwarz</strong><span>Ich ziehe als Dritter.</span></button>
-        </div>
-        <div class="gt-footer-bar">
-          <button class="btn gt-btn ghost" data-back>Zurück</button>
-        </div>
-      </div>
+      <div class="btn-row" style="margin-top:18px"><button class="btn ghost" data-back>Zurück</button></div>
     </section>
 
     <!-- Host: wartet auf 2 Mitspieler -->
     <section id="screen-wait" class="screen">
-      <div class="gt-hero">
-        <div class="gt-hero-head">
-          <h1 class="title gt-title">Lobby <span class="vs">erstellt</span></h1>
-          <span class="gt-pill">Online &middot; 3 Spieler</span>
+      <h1 class="title">Code teilen</h1>
+      <p class="lead">Teile diesen Code mit zwei Freunden. Sobald alle 3 Spieler im Raum sind, startet die Partie automatisch.</p>
+      <div class="panel">
+        <div class="code-box" id="host-code">…</div>
+        <p class="status-line" id="wait-status">Verbindung wird hergestellt…</p>
+        <div class="lobby-slots" id="wait-slots">
+          <div class="slot filled"><span class="dot"></span>Spieler 1 (Du)</div>
+          <div class="slot" id="slot-2"><span class="dot"></span>Spieler 2 (wartet…)</div>
+          <div class="slot" id="slot-3"><span class="dot"></span>Spieler 3 (wartet…)</div>
         </div>
-        <p class="lead gt-lead">Teile diesen Code oder Link mit zwei Freunden. Sobald alle 3 Spieler im Raum sind, startet die Partie automatisch.</p>
-      </div>
-      <div class="gt-menu-grid">
-        <div class="panel gt-panel">
-          <div class="gt-code-hero">
-            <span class="gt-code-hero-label">Raumcode</span>
-            <div class="code-box gt-code-value" id="host-code">…</div>
-            <div class="gt-copy-row">
-              <button class="btn gt-btn sm" id="copy-code">Code kopieren</button>
-              <button class="btn gt-btn sm" id="copy-link">Link kopieren</button>
-            </div>
-          </div>
-          <p class="status-line gt-status" id="wait-status">Verbindung wird hergestellt…</p>
-        </div>
-        <div class="panel gt-panel">
-          <h2>Spieler im Raum</h2>
-          <div class="lobby-slots" id="wait-slots">
-            <div class="slot filled"><span class="dot"></span>Spieler 1 (Du)</div>
-            <div class="slot" id="slot-2"><span class="dot"></span>Spieler 2 (wartet…)</div>
-            <div class="slot" id="slot-3"><span class="dot"></span>Spieler 3 (wartet…)</div>
-          </div>
-          <div class="gt-footer-bar">
-            <button class="btn gt-btn ghost" data-leave>Abbrechen</button>
-          </div>
+        <div class="btn-row" style="justify-content:center; margin-top:16px">
+          <button class="btn primary" id="copy-code">Code kopieren</button>
+          <button class="btn" id="copy-link">Link kopieren</button>
         </div>
       </div>
+      <div class="btn-row"><button class="btn ghost" data-leave>Abbrechen</button></div>
     </section>
 
     <!-- Gast: Code eingeben -->
     <section id="screen-join" class="screen">
-      <div class="gt-shell--narrow" style="margin:0 auto">
-        <div class="gt-hero">
-          <h1 class="title gt-title">Spiel <span class="vs">beitreten</span></h1>
-          <p class="lead gt-lead">Gib den 5-stelligen Raumcode ein, den der Host dir geschickt hat.</p>
-        </div>
-        <div class="panel gt-panel">
-          <label class="gt-field"><span>Raumcode</span>
-            <input id="join-code" class="code-input gt-code-input" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE" aria-label="Spielcode">
-          </label>
-          <p class="status-line gt-status" id="join-status" style="margin-top:10px" hidden></p>
-          <p class="error gt-error" id="join-error" role="alert"></p>
-          <div class="gt-footer-bar">
-            <button class="btn gt-btn ghost" data-leave>Zurück</button>
-            <button class="btn gt-btn primary" id="join-go">Beitreten</button>
-          </div>
-        </div>
+      <h1 class="title">Spiel beitreten</h1>
+      <p class="lead">Gib den 5-stelligen Code ein, den der Host dir geschickt hat.</p>
+      <div class="panel">
+        <input id="join-code" class="code-input" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE" aria-label="Spielcode">
+        <div class="btn-row"><button class="btn primary" id="join-go">Beitreten</button><button class="btn ghost" data-leave>Zurück</button></div>
+        <p class="status-line" id="join-status" style="margin-top:12px" hidden></p>
+        <p class="error" id="join-error" role="alert"></p>
       </div>
     </section>
 
@@ -137,25 +99,27 @@
           </div>
           <div class="notice" id="notice"></div>
           <div class="board-wrap">
-            <svg id="board-svg" class="board-svg" viewBox="-360 -360 720 720" role="grid" aria-label="3-Man-Chess-Brett"></svg>
+            <svg id="board-svg" class="board-svg" viewBox="-336 -294 672 588" role="grid" aria-label="Hexagonales 3-Spieler-Schachbrett"></svg>
           </div>
           <div class="legend">
-            <span><i style="background:#34d399"></i>Graben (gesperrt)</span>
-            <span><i style="background:#e4b94a"></i>Graben (überbrückt)</span>
-            <span><i style="background:#4ade80; height:4px; vertical-align:middle"></i>Bach (Creek)</span>
+            <span><i style="background:#f8a91f"></i>Rechtsklick + Ziehen: Pfeil (Shift=Grün, Strg=Rot, Alt=Blau)</span>
+            <span><i style="background:#eb6150"></i>Rechtsklick: Feld markieren</span>
             <span id="role-text"></span>
           </div>
           <div class="game-actions">
-            <button class="btn ghost" id="btn-resign">Aufgeben</button>
-            <button class="btn primary" id="btn-rematch" hidden>Neues Spiel</button>
-            <button class="btn ghost" data-leave>Spiel verlassen</button>
+            <button class="btn ghost" id="btn-coords" type="button">Koordinaten: An</button>
+            <button class="btn ghost" id="btn-rotate" type="button">Ansicht drehen</button>
+            <button class="btn ghost" id="btn-clear-arrows" type="button" hidden>Pfeile löschen</button>
+            <button class="btn ghost" id="btn-resign" type="button">Aufgeben</button>
+            <button class="btn primary" id="btn-rematch" type="button" hidden>Neues Spiel</button>
+            <button class="btn ghost" data-leave type="button">Spiel verlassen</button>
           </div>
         </div>
 
         <aside class="history-panel" aria-label="Zugverlauf">
           <div class="history-head">
             <h2>Zugverlauf</h2>
-            <span class="ring-badge" id="turn-badge">Zug 1</span>
+            <span class="ring-badge" id="turn-badge">Runde 1</span>
           </div>
           <ol class="history-list" id="history-list"></ol>
           <p class="history-empty" id="history-empty">Noch keine Züge gespielt.</p>
@@ -194,9 +158,8 @@
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.min.js"></script>
-  <script src="../shared/menu-helpers.js?v=20261209b"></script>
-  <script src="engine.js?v=20261204"></script>
-  <script src="net.js?v=20261204"></script>
-  <script src="app.js?v=20261204"></script>
+  <script src="engine.js?v=20261209"></script>
+  <script src="net.js?v=20261209"></script>
+  <script src="app.js?v=20261209"></script>
 </body>
 </html>

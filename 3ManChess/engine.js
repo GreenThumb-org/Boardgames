@@ -1,42 +1,305 @@
-/* 3-Man Chess – Deterministische Spiel-Engine
+/* 3-Player Chess (Hexagonal 96-Square Board) – Deterministische Spiel-Engine
  *
- * Brettgeometrie:
- *   - 6 konzentrische Ringe (r = 0..5, wobei r = 0 der äußerste Rang 1 und r = 5 der innerste Rang 6 ist)
- *   - 24 radiale Linien / Files (f = 0..23):
- *       Spieler 0 (Weiß):    f = 0..7   (A1..H6)
- *       Spieler 1 (Grau):    f = 8..15  (I1..P6)
- *       Spieler 2 (Schwarz): f = 16..23 (Q1..X6)
- *   - Zugreihenfolge im Uhrzeigersinn: Weiß (0) -> Grau (1) -> Schwarz (2)
- *   - Gräben (Moats) auf r = 0 zwischen (7|8), (15|16), (23|0)
- *   - Bäche (Creeks) auf r = 1 und r = 2 zwischen (7|8), (15|16), (23|0)
+ * Brettgeometrie (Yalta / 3-Player Hexagonal Chess):
+ *   - Reguläres Sechseck aus 96 Vierecksfeldern (3 Sektoren à 32 Felder = 6 Quadranten à 4×4 Felder)
+ *   - 12 Linien (A..L) und 12 Reihen (1..12), jede orthogonal durchgehend 8 Felder lang
+ *   - Spieler & Startaufstellung (Zugreihenfolge im Uhrzeigersinn):
+ *       0 = Weiß    (unten,      Reihen 8 & 7: L8..I8, D8..A8 | Dame auf I8, König auf D8)
+ *       1 = Schwarz (oben links, Reihen 12 & 11: H12..E12, I12..L12 | Dame auf E12, König auf I12)
+ *       2 = Rot     (oben rechts,Reihen 1 & 2: A1..D1, E1..H1 | Dame auf D1, König auf E1)
+ *   - Zentrumspunkt O: 6 Felder treffen sich am Mittelpunkt (I5, I9, E9, E4, D4, D5).
+ *     Diagonalen durch O verzweigen sich farbtreu in beide gegenüberliegenden Sektoren;
+ *     Springer erreichen am Zentrum bis zu 10 Felder; Bauern auf Zentrumsfeldern haben bis zu 3 Schlagoptionen.
  */
 (function (global) {
   'use strict';
 
-  const RANKS = 6;
-  const FILES = 24;
-  const PLAYERS = [0, 1, 2]; // 0 = Weiß, 1 = Grau, 2 = Schwarz
-  const PLAYER_NAMES = ['Weiß', 'Grau', 'Schwarz'];
-  const FILE_LETTERS = 'ABCDEFGHJKLMNOPQRSTUVWX'; // 24 eindeutige Buchstaben (ohne I oder mit I? Standard 3-Man-Chess nutzt A-X)
-  const FILE_LABELS = 'ABCDEFGHIJKLMNOPQRSTUVWX';
+  const PLAYERS = [0, 1, 2]; // 0 = Weiß, 1 = Schwarz, 2 = Rot (im Uhrzeigersinn)
+  const PLAYER_NAMES = ['Weiß', 'Schwarz', 'Rot'];
+  const PLAYER_KEYS = ['white', 'black', 'red'];
 
-  // Graben-Grenzen: index 0 = zwischen 7|8 (Weiß/Grau), 1 = 15|16 (Grau/Schwarz), 2 = 23|0 (Schwarz/Weiß)
-  const MOAT_PAIRS = [
-    [7, 8],
-    [15, 16],
-    [23, 0]
+  // Sechseck-Eckpunkte im Einheitskreis (Radius = 1), flache Ober- und Unterkante:
+  // V0=0° (rechts), V1=60° (unten rechts), V2=120° (unten links),
+  // V3=180° (links), V4=240° (oben links), V5=300° (oben rechts)
+  const HEX_VERTS = [];
+  for (let k = 0; k < 6; k++) {
+    const rad = (k * 60 * Math.PI) / 180;
+    HEX_VERTS.push({ x: Math.cos(rad), y: Math.sin(rad) });
+  }
+
+  const HEX_MIDS = [];
+  for (let k = 0; k < 6; k++) {
+    const a = HEX_VERTS[k];
+    const b = HEX_VERTS[(k + 1) % 6];
+    HEX_MIDS.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  }
+
+  // Definition der 6 4×4-Teilgitter (Kites um den Mittelpunkt O):
+  // i = 0..3 läuft entlang O -> Ma (i=0 am Zentrum/Sektorgrenze, i=3 auf der Grundreihe des Spielers)
+  // j = 0..3 läuft entlang O -> Mb (j=0 an der inneren König/Dame-Achse, j=3 am Außenrand)
+  const QUAD_DEFS = [
+    // Spieler 0 (Weiß, unten):
+    {
+      quad: 0, sector: 0, side: 'queen',
+      ma: HEX_MIDS[1], v: HEX_VERTS[2], mb: HEX_MIDS[2],
+      ranks: [5, 6, 7, 8], files: ['I', 'J', 'K', 'L'],
+      lightParity: 1, backPieces: ['q', 'b', 'n', 'r']
+    },
+    {
+      quad: 1, sector: 0, side: 'king',
+      ma: HEX_MIDS[1], v: HEX_VERTS[1], mb: HEX_MIDS[0],
+      ranks: [5, 6, 7, 8], files: ['D', 'C', 'B', 'A'],
+      lightParity: 0, backPieces: ['k', 'b', 'n', 'r']
+    },
+    // Spieler 1 (Schwarz, oben links):
+    {
+      quad: 2, sector: 1, side: 'king',
+      ma: HEX_MIDS[3], v: HEX_VERTS[3], mb: HEX_MIDS[2],
+      ranks: [9, 10, 11, 12], files: ['I', 'J', 'K', 'L'],
+      lightParity: 0, backPieces: ['k', 'b', 'n', 'r']
+    },
+    {
+      quad: 3, sector: 1, side: 'queen',
+      ma: HEX_MIDS[3], v: HEX_VERTS[4], mb: HEX_MIDS[4],
+      ranks: [9, 10, 11, 12], files: ['E', 'F', 'G', 'H'],
+      lightParity: 1, backPieces: ['q', 'b', 'n', 'r']
+    },
+    // Spieler 2 (Rot, oben rechts):
+    {
+      quad: 4, sector: 2, side: 'king',
+      ma: HEX_MIDS[5], v: HEX_VERTS[5], mb: HEX_MIDS[4],
+      ranks: [4, 3, 2, 1], files: ['E', 'F', 'G', 'H'],
+      lightParity: 0, backPieces: ['k', 'b', 'n', 'r']
+    },
+    {
+      quad: 5, sector: 2, side: 'queen',
+      ma: HEX_MIDS[5], v: HEX_VERTS[0], mb: HEX_MIDS[0],
+      ranks: [4, 3, 2, 1], files: ['D', 'C', 'B', 'A'],
+      lightParity: 1, backPieces: ['q', 'b', 'n', 'r']
+    }
   ];
 
-  function mod24(f) {
-    return ((f % FILES) + FILES) % FILES;
+  // Bilineare Interpolation im Kite (O, Ma, V, Mb)
+  function kitePoint(qd, u, v) {
+    const cMa = u * (1 - v);
+    const cMb = (1 - u) * v;
+    const cV = u * v;
+    return {
+      x: cMa * qd.ma.x + cMb * qd.mb.x + cV * qd.v.x,
+      y: cMa * qd.ma.y + cMb * qd.mb.y + cV * qd.v.y
+    };
   }
 
-  function sqKey(r, f) {
-    return r * FILES + f;
+  // Eindeutige Gitterknoten-Tabelle für exakte Nachbarschafts-Topologie
+  const VERTICES = [];
+  const vertKeyMap = new Map();
+
+  function internVertex(pt) {
+    const kx = Math.round(pt.x * 100000);
+    const ky = Math.round(pt.y * 100000);
+    const key = kx + ':' + ky;
+    let id = vertKeyMap.get(key);
+    if (id === undefined) {
+      id = VERTICES.length;
+      VERTICES.push({ id, x: pt.x, y: pt.y, cells: [] });
+      vertKeyMap.set(key, id);
+    }
+    return id;
   }
 
-  function coordLabel(r, f) {
-    return FILE_LABELS[f] + (r + 1);
+  const CENTER_VERTEX_ID = internVertex({ x: 0, y: 0 });
+
+  // Alle 96 Felder erzeugen
+  const CELLS = [];
+  const COORD_TO_ID = Object.create(null);
+
+  for (const qd of QUAD_DEFS) {
+    for (let i = 0; i < 4; i++) {
+      for (let j = 0; j < 4; j++) {
+        const id = CELLS.length;
+        const file = qd.files[j];
+        const rank = qd.ranks[i];
+        const coord = file + rank;
+        const isLight = (i + j) % 2 === qd.lightParity;
+
+        const p0 = kitePoint(qd, i / 4, j / 4);
+        const p1 = kitePoint(qd, (i + 1) / 4, j / 4);
+        const p2 = kitePoint(qd, (i + 1) / 4, (j + 1) / 4);
+        const p3 = kitePoint(qd, i / 4, (j + 1) / 4);
+
+        const verts = [
+          internVertex(p0),
+          internVertex(p1),
+          internVertex(p2),
+          internVertex(p3)
+        ];
+
+        const cx = (p0.x + p1.x + p2.x + p3.x) / 4;
+        const cy = (p0.y + p1.y + p2.y + p3.y) / 4;
+
+        const cell = {
+          id,
+          coord,
+          file,
+          rank,
+          sector: qd.sector,
+          quad: qd.quad,
+          side: qd.side,
+          i,
+          j,
+          isLight,
+          verts,
+          pts: [p0, p1, p2, p3],
+          center: { x: cx, y: cy },
+          // edgeNeighbors[e] = { id: neighborCellId, enterEdge: eInNeighbor } oder null am Außenrand
+          edgeNeighbors: [null, null, null, null],
+          // diagNeighbors[k] = Liste von { id: neighborCellId, nextCorner: oppositeCornerInNeighbor }
+          diagNeighbors: [[], [], [], []]
+        };
+
+        CELLS.push(cell);
+        COORD_TO_ID[coord] = id;
+        for (const vId of verts) {
+          VERTICES[vId].cells.push(id);
+        }
+      }
+    }
+  }
+
+  const NUM_CELLS = CELLS.length; // 96
+
+  // Kanten-Nachbarschaft (orthogonale Übergänge) aufbauen
+  const edgeMap = new Map();
+  for (const cell of CELLS) {
+    for (let e = 0; e < 4; e++) {
+      const va = cell.verts[e];
+      const vb = cell.verts[(e + 1) % 4];
+      const key = va < vb ? va + '_' + vb : vb + '_' + va;
+      const prev = edgeMap.get(key);
+      if (prev) {
+        cell.edgeNeighbors[e] = { id: prev.cellId, enterEdge: prev.edge };
+        CELLS[prev.cellId].edgeNeighbors[prev.edge] = { id: cell.id, enterEdge: e };
+      } else {
+        edgeMap.set(key, { cellId: cell.id, edge: e });
+      }
+    }
+  }
+
+  function sharesAnyEdge(idA, idB) {
+    const edges = CELLS[idA].edgeNeighbors;
+    for (let e = 0; e < 4; e++) {
+      if (edges[e] && edges[e].id === idB) return true;
+    }
+    return false;
+  }
+
+  // Eck-Nachbarschaft (diagonale Übergänge inkl. Zentrums-Verzweigung) aufbauen
+  for (const cell of CELLS) {
+    for (let k = 0; k < 4; k++) {
+      const vId = cell.verts[k];
+      const incident = VERTICES[vId].cells;
+      for (const otherId of incident) {
+        if (otherId === cell.id) continue;
+        const other = CELLS[otherId];
+        if (other.isLight !== cell.isLight) continue;
+        if (sharesAnyEdge(cell.id, otherId)) continue;
+        const kOther = other.verts.indexOf(vId);
+        cell.diagNeighbors[k].push({
+          id: otherId,
+          nextCorner: (kOther + 2) % 4,
+          viaCenter: vId === CENTER_VERTEX_ID
+        });
+      }
+    }
+  }
+
+  // Vorberechnete Springer-Sprünge für jedes Feld: symmetrische Vereinigung aus (2+1) und (1+2)
+  // Speichert zusätzlich `elbow` (Eckfeld nach dem 2er-Schritt) für L-förmige Pfeile wie auf Chess.com.
+  const KNIGHT_MOVES = Array.from({ length: NUM_CELLS }, () => []);
+  for (let s = 0; s < NUM_CELLS; s++) {
+    const byTarget = new Map();
+
+    // Pfadtyp A: 2 Schritte geradeaus, dann 90° abbiegen und 1 Schritt
+    for (let e = 0; e < 4; e++) {
+      const s1 = CELLS[s].edgeNeighbors[e];
+      if (!s1) continue;
+      const e1Out = (s1.enterEdge + 2) % 4;
+      const s2 = CELLS[s1.id].edgeNeighbors[e1Out];
+      if (!s2) continue;
+      for (const turn of [1, 3]) {
+        const ePerp = (s2.enterEdge + turn) % 4;
+        const s3 = CELLS[s2.id].edgeNeighbors[ePerp];
+        if (!s3 || s3.id === s) continue;
+        if (!byTarget.has(s3.id)) {
+          byTarget.set(s3.id, { to: s3.id, elbow: s2.id });
+        }
+      }
+    }
+
+    // Pfadtyp B: 1 Schritt geradeaus, dann 90° abbiegen und 2 Schritte
+    for (let e = 0; e < 4; e++) {
+      const s1 = CELLS[s].edgeNeighbors[e];
+      if (!s1) continue;
+      for (const turn of [1, 3]) {
+        const ePerp = (s1.enterEdge + turn) % 4;
+        const s2 = CELLS[s1.id].edgeNeighbors[ePerp];
+        if (!s2) continue;
+        const e2Out = (s2.enterEdge + 2) % 4;
+        const s3 = CELLS[s2.id].edgeNeighbors[e2Out];
+        if (!s3 || s3.id === s) continue;
+        if (!byTarget.has(s3.id)) {
+          byTarget.set(s3.id, { to: s3.id, elbow: s1.id });
+        }
+      }
+    }
+
+    KNIGHT_MOVES[s] = Array.from(byTarget.values());
+  }
+
+  // Grundreihen der 3 Spieler von links nach rechts aus Sicht des jeweiligen Spielers: [T, S, L, D, K, L, S, T]
+  // Index: 0=Damenflügel-Turm, 1=S, 2=L, 3=Dame, 4=König, 5=L, 6=S, 7=Königsflügel-Turm
+  const BACK_RANKS = [
+    ['L8', 'K8', 'J8', 'I8', 'D8', 'C8', 'B8', 'A8'].map(c => COORD_TO_ID[c]),
+    ['H12', 'G12', 'F12', 'E12', 'I12', 'J12', 'K12', 'L12'].map(c => COORD_TO_ID[c]),
+    ['A1', 'B1', 'C1', 'D1', 'E1', 'F1', 'G1', 'H1'].map(c => COORD_TO_ID[c])
+  ];
+
+  // Rotierte Brett-Geometrie für Ansicht `viewSide` (0=Weiß unten, 1=Schwarz unten, 2=Rot unten)
+  function rotatePoint(pt, viewSide, radius) {
+    const deg = -viewSide * 120;
+    const rad = (deg * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    return {
+      x: (pt.x * cos - pt.y * sin) * radius,
+      y: (pt.x * sin + pt.y * cos) * radius
+    };
+  }
+
+  function getBoardGeometry(viewSide, radius) {
+    const r = radius || 320;
+    const vs = viewSide || 0;
+    const hexOutline = HEX_VERTS.map(pt => rotatePoint(pt, vs, r));
+    const cells = CELLS.map(c => ({
+      id: c.id,
+      coord: c.coord,
+      file: c.file,
+      rank: c.rank,
+      sector: c.sector,
+      isLight: c.isLight,
+      pts: c.pts.map(pt => rotatePoint(pt, vs, r)),
+      center: rotatePoint(c.center, vs, r)
+    }));
+    return { hexOutline, cells };
+  }
+
+  function coordLabel(id) {
+    return CELLS[id] ? CELLS[id].coord : '';
+  }
+
+  function parseCoord(coord) {
+    const id = COORD_TO_ID[String(coord || '').toUpperCase()];
+    return typeof id === 'number' ? id : -1;
   }
 
   function pieceLetter(type) {
@@ -51,22 +314,16 @@
   }
 
   function clonePiece(p) {
-    return p ? {
-      owner: p.owner,
-      type: p.type,
-      moved: !!p.moved,
-      crossedCenter: !!p.crossedCenter
-    } : null;
+    return p ? { owner: p.owner, type: p.type, moved: !!p.moved } : null;
   }
 
   function cloneState(s) {
     return {
-      board: s.board.map(row => row.map(clonePiece)),
+      board: s.board.map(clonePiece),
       turn: s.turn,
       eliminated: s.eliminated.slice(),
-      moatsBridged: s.moatsBridged.slice(),
-      outerVacated: s.outerVacated.slice(),
-      enPassant: s.enPassant ? Object.assign({}, s.enPassant) : null,
+      // Pro Spieler ein eventuelles En-Passant-Ziel, gültig bis zum nächsten eigenen Zug dieses Spielers
+      enPassant: s.enPassant.map(ep => (ep ? Object.assign({}, ep) : null)),
       halfmoveClock: s.halfmoveClock,
       fullmoveNumber: s.fullmoveNumber,
       winner: s.winner,
@@ -79,24 +336,30 @@
   }
 
   function newGame() {
-    const board = Array.from({ length: RANKS }, () => Array(FILES).fill(null));
-    const backRank = ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r'];
+    const board = Array(NUM_CELLS).fill(null);
 
-    for (let owner = 0; owner < 3; owner++) {
-      const base = owner * 8;
-      for (let i = 0; i < 8; i++) {
-        board[0][base + i] = { owner, type: backRank[i], moved: false, crossedCenter: false };
-        board[1][base + i] = { owner, type: 'p', moved: false, crossedCenter: false };
+    for (const qd of QUAD_DEFS) {
+      for (let j = 0; j < 4; j++) {
+        const backCoord = qd.files[j] + qd.ranks[3];
+        const pawnCoord = qd.files[j] + qd.ranks[2];
+        board[COORD_TO_ID[backCoord]] = {
+          owner: qd.sector,
+          type: qd.backPieces[j],
+          moved: false
+        };
+        board[COORD_TO_ID[pawnCoord]] = {
+          owner: qd.sector,
+          type: 'p',
+          moved: false
+        };
       }
     }
 
     return {
       board,
-      turn: 0,
+      turn: 0, // Weiß beginnt, dann Schwarz, dann Rot
       eliminated: [false, false, false],
-      moatsBridged: [false, false, false], // 0:(7|8), 1:(15|16), 2:(23|0)
-      outerVacated: [false, false, false],
-      enPassant: null, // { r, f, targetR, targetF, owner }
+      enPassant: [null, null, null], // [{ epSq, targetSq, owner }]
       halfmoveClock: 0,
       fullmoveNumber: 1,
       winner: null,
@@ -108,241 +371,146 @@
     };
   }
 
-  // Prüft, ob zwischen zwei benachbarten Files f1 und f2 ein Graben/Bach liegt
-  function boundaryIndex(f1, f2) {
-    const a = mod24(f1);
-    const b = mod24(f2);
-    for (let i = 0; i < 3; i++) {
-      const [m1, m2] = MOAT_PAIRS[i];
-      if ((a === m1 && b === m2) || (a === m2 && b === m1)) return i;
-    }
-    return -1;
+  // Vorwärtskante eines Bauern von `owner` auf Feld `sqId`:
+  // Im eigenen Sektor Richtung Zentrum/Sektorgrenze (Edge 3), im gegnerischen Sektor Richtung Grundreihe (Edge 1).
+  function pawnForwardEdge(owner, sqId) {
+    return CELLS[sqId].sector === owner ? 3 : 1;
   }
 
-  // Prüft, ob ein einfacher Schritt von (r1,f1) nach (r2,f2) einen Graben berührt/kreuzt
-  // Rückgabe: { blocked: bool, crossedBridgedMoat: bool, moatIdx: int }
-  function checkMoatStep(state, r1, f1, r2, f2) {
-    const bIdx = boundaryIndex(f1, f2);
-    if (bIdx === -1) return { blocked: false, crossedBridgedMoat: false, moatIdx: -1 };
-    // Graben liegt nur auf Rang 1 (r = 0), also wenn mindestens eines der Felder auf r = 0 liegt
-    if (r1 === 0 || r2 === 0) {
-      if (!state.moatsBridged[bIdx]) {
-        return { blocked: true, crossedBridgedMoat: false, moatIdx: bIdx };
-      }
-      return { blocked: false, crossedBridgedMoat: true, moatIdx: bIdx };
-    }
-    return { blocked: false, crossedBridgedMoat: false, moatIdx: -1 };
+  function getKnightElbow(fromId, toId) {
+    const list = KNIGHT_MOVES[fromId];
+    if (!list) return -1;
+    const hit = list.find(m => m.to === toId);
+    return hit ? hit.elbow : -1;
   }
 
-  // Prüft, ob ein diagonaler Bauernschritt einen Bach (Creek) auf r=1 oder r=2 kreuzt
-  function crossesCreek(r1, f1, r2, f2) {
-    const bIdx = boundaryIndex(f1, f2);
-    if (bIdx === -1) return false;
-    // Bäche liegen zwischen Segmenten auf Rang 2 und Rang 3 (r = 1 und r = 2)
-    return (r1 === 1 || r1 === 2) && (r2 === 1 || r2 === 2);
-  }
-
-  // Berechnet einen einzelnen orthogonalen Schritt
-  // dir: 'out' (dr=-1), 'in' (dr=+1), 'cw' (df=+1), 'ccw' (df=-1)
-  function stepOrtho(r, f, dir) {
-    if (dir === 'cw') return { r, f: mod24(f + 1), dir: 'cw' };
-    if (dir === 'ccw') return { r, f: mod24(f - 1), dir: 'ccw' };
-    if (dir === 'out') {
-      if (r === 0) return null;
-      return { r: r - 1, f, dir: 'out' };
-    }
-    if (dir === 'in') {
-      if (r < RANKS - 1) return { r: r + 1, f, dir: 'in' };
-      // Durch das Zentrum auf die gegenüberliegende Seite, ab dort geht es wieder nach außen ('out')
-      return { r: RANKS - 1, f: mod24(f + 12), dir: 'out', crossedCenter: true };
-    }
-    return null;
-  }
-
-  // Berechnet einen einzelnen diagonalen Schritt
-  // drDir: 'in' | 'out', dfDir: 1 | -1
-  function stepDiag(r, f, drDir, dfDir) {
-    if (drDir === 'out') {
-      if (r === 0) return null;
-      return { r: r - 1, f: mod24(f + dfDir), drDir: 'out', dfDir };
-    }
-    // drDir === 'in'
-    if (r < RANKS - 1) {
-      return { r: r + 1, f: mod24(f + dfDir), drDir: 'in', dfDir };
-    }
-    // Durch das Zentrum auf einer Rosetten-Diagonale:
-    // dfDir = +1 -> (f + 10) % 24, dfDir = -1 -> (f + 14) % 24; danach geht es nach außen ('out')
-    const nextF = dfDir === 1 ? mod24(f + 10) : mod24(f + 14);
-    return { r: RANKS - 1, f: nextF, drDir: 'out', dfDir, crossedCenter: true };
-  }
-
-  // Generiert Pseudo-Züge einer Figur (ohne Selbstschach-Prüfung)
-  // forAttackCheck: wenn true, werden Graben-Kreuzungen komplett ausgeschlossen (kein Schach über/durch Gräben)
-  function getPseudoMoves(state, r, f, forAttackCheck) {
-    const piece = state.board[r][f];
+  // Pseudo-legale Züge für Figur auf `fromId`
+  // Wenn `forAttackCheck === true`, werden nur angegriffene Felder bestimmt (inkl. feindlicher Könige, ohne Rochade/Bauern-Vorwärtszug).
+  function getPseudoMoves(state, fromId, forAttackCheck) {
+    const piece = state.board[fromId];
     if (!piece || state.eliminated[piece.owner]) return [];
 
-    const moves = [];
     const owner = piece.owner;
+    const cell = CELLS[fromId];
+    const moves = [];
 
-    function tryAdd(toR, toF, crossedBridgedMoat, extra) {
-      const target = state.board[toR][toF];
-      if (crossedBridgedMoat) {
-        // Über einen überbrückten Graben darf weder geschlagen noch Schach geboten werden
-        if (forAttackCheck || target) return false;
+    function tryAdd(toId, extra) {
+      const target = state.board[toId];
+      if (target) {
+        if (target.owner === owner) return false;
+        // Könige können niemals direkt geschlagen werden (Schach/Matt wird beim Zug des Verteidigers aufgelöst)
+        if (!forAttackCheck && target.type === 'k') return false;
       }
-      if (target && target.owner === owner) return false;
       moves.push(Object.assign({
-        fromR: r,
-        fromF: f,
-        toR,
-        toF,
-        crossedBridgedMoat: !!crossedBridgedMoat,
+        from: fromId,
+        to: toId,
         capture: !!target
       }, extra || {}));
       return !target;
     }
 
+    // Turm / Dame orthogonal
     if (piece.type === 'r' || piece.type === 'q') {
-      const orthoDirs = ['in', 'out', 'cw', 'ccw'];
-      for (const startDir of orthoDirs) {
-        let curR = r, curF = f, curDir = startDir;
-        let crossedMoat = false;
-        for (let step = 0; step < 24; step++) {
-          const nxt = stepOrtho(curR, curF, curDir);
+      for (let startEdge = 0; startEdge < 4; startEdge++) {
+        let curId = fromId;
+        let outEdge = startEdge;
+        for (let step = 0; step < 12; step++) {
+          const nxt = CELLS[curId].edgeNeighbors[outEdge];
           if (!nxt) break;
-          const moat = checkMoatStep(state, curR, curF, nxt.r, nxt.f);
-          if (moat.blocked) break;
-          if (moat.crossedBridgedMoat) crossedMoat = true;
-          if (forAttackCheck && crossedMoat) break;
-          const canContinue = tryAdd(nxt.r, nxt.f, crossedMoat);
+          const canContinue = tryAdd(nxt.id);
           if (!canContinue) break;
-          if (nxt.r === r && nxt.f === f) break; // Vollkreis
-          curR = nxt.r;
-          curF = nxt.f;
-          curDir = nxt.dir;
+          curId = nxt.id;
+          outEdge = (nxt.enterEdge + 2) % 4;
         }
       }
     }
 
+    // Läufer / Dame diagonal (inkl. Verzweigung am Zentrum O)
     if (piece.type === 'b' || piece.type === 'q') {
-      const diagDirs = [
-        ['in', 1],
-        ['in', -1],
-        ['out', 1],
-        ['out', -1]
-      ];
-      for (const [sDr, sDf] of diagDirs) {
-        let curR = r, curF = f, curDr = sDr, curDf = sDf;
-        let crossedMoat = false;
-        for (let step = 0; step < 16; step++) {
-          const nxt = stepDiag(curR, curF, curDr, curDf);
-          if (!nxt) break;
-          const moat = checkMoatStep(state, curR, curF, nxt.r, nxt.f);
-          if (moat.blocked) break;
-          if (moat.crossedBridgedMoat) crossedMoat = true;
-          if (forAttackCheck && crossedMoat) break;
-          const canContinue = tryAdd(nxt.r, nxt.f, crossedMoat);
-          if (!canContinue) break;
-          if (nxt.r === r && nxt.f === f) break;
-          curR = nxt.r;
-          curF = nxt.f;
-          curDr = nxt.drDir;
-          curDf = nxt.dfDir;
+      const seenTargets = new Set();
+      function traceDiag(curId, cornerIdx, depth) {
+        if (depth > 12) return;
+        const branches = CELLS[curId].diagNeighbors[cornerIdx];
+        for (const br of branches) {
+          const target = state.board[br.id];
+          if (target && target.owner === owner) continue;
+          if (!forAttackCheck && target && target.type === 'k') continue;
+          if (!seenTargets.has(br.id)) {
+            seenTargets.add(br.id);
+            moves.push({
+              from: fromId,
+              to: br.id,
+              capture: !!target
+            });
+          }
+          if (!target) {
+            traceDiag(br.id, br.nextCorner, depth + 1);
+          }
         }
+      }
+      for (let k = 0; k < 4; k++) {
+        traceDiag(fromId, k, 1);
       }
     }
 
+    // Springer (symmetrische 2+1 / 1+2 Sprünge, bis zu 10 Felder am Zentrum)
     if (piece.type === 'n') {
-      // Springer-Züge: Kombination aus 2 Schritten in eine orthogonale Richtung + 1 Schritt senkrecht
-      // (sowie 1 Schritt + 2 Schritte senkrecht) über die echte Brett-Topologie
-      const seen = new Set();
-      const combos = [
-        ['in', 'cw', 2, 1], ['in', 'ccw', 2, 1],
-        ['out', 'cw', 2, 1], ['out', 'ccw', 2, 1],
-        ['cw', 'in', 2, 1], ['cw', 'out', 2, 1],
-        ['ccw', 'in', 2, 1], ['ccw', 'out', 2, 1]
-      ];
-
-      for (const [d1, d2, n1, n2] of combos) {
-        // Pfad A: erst n1 in d1, dann n2 in d2
-        // Pfad B: erst n2 in d2, dann n1 in d1
-        const orders = [[d1, n1, d2, n2], [d2, n2, d1, n1]];
-        for (const [firstD, firstN, secondD, secondN] of orders) {
-          let cr = r, cf = f, cd = firstD;
-          let valid = true;
-          let crossedMoat = false;
-          for (let i = 0; i < firstN; i++) {
-            const nx = stepOrtho(cr, cf, cd);
-            if (!nx) { valid = false; break; }
-            const m = checkMoatStep(state, cr, cf, nx.r, nx.f);
-            if (m.blocked) { valid = false; break; }
-            if (m.crossedBridgedMoat) crossedMoat = true;
-            cr = nx.r; cf = nx.f; cd = nx.dir;
-          }
-          if (!valid) continue;
-          // Wenn der erste Teil durchs Zentrum ging, dreht sich radial in/out um; für den zweiten Teil nutzen wir d2
-          let cd2 = secondD;
-          for (let i = 0; i < secondN; i++) {
-            const nx = stepOrtho(cr, cf, cd2);
-            if (!nx) { valid = false; break; }
-            const m = checkMoatStep(state, cr, cf, nx.r, nx.f);
-            if (m.blocked) { valid = false; break; }
-            if (m.crossedBridgedMoat) crossedMoat = true;
-            cr = nx.r; cf = nx.f; cd2 = nx.dir;
-          }
-          if (!valid) continue;
-          if (cr === r && cf === f) continue;
-          const k = sqKey(cr, cf) + (crossedMoat ? ':m' : '');
-          if (seen.has(k)) continue;
-          seen.add(k);
-          tryAdd(cr, cf, crossedMoat);
-        }
+      for (const km of KNIGHT_MOVES[fromId]) {
+        tryAdd(km.to);
       }
     }
 
+    // König (1 Schritt orthogonal/diagonal + Rochade)
     if (piece.type === 'k') {
-      const orthoDirs = ['in', 'out', 'cw', 'ccw'];
-      for (const d of orthoDirs) {
-        const nxt = stepOrtho(r, f, d);
-        if (!nxt) continue;
-        const m = checkMoatStep(state, r, f, nxt.r, nxt.f);
-        if (m.blocked) continue;
-        tryAdd(nxt.r, nxt.f, m.crossedBridgedMoat);
+      const seenK = new Set();
+      for (let e = 0; e < 4; e++) {
+        const nxt = cell.edgeNeighbors[e];
+        if (nxt && !seenK.has(nxt.id)) {
+          seenK.add(nxt.id);
+          tryAdd(nxt.id);
+        }
       }
-      const diagDirs = [['in', 1], ['in', -1], ['out', 1], ['out', -1]];
-      for (const [drD, dfD] of diagDirs) {
-        const nxt = stepDiag(r, f, drD, dfD);
-        if (!nxt) continue;
-        const m = checkMoatStep(state, r, f, nxt.r, nxt.f);
-        if (m.blocked) continue;
-        tryAdd(nxt.r, nxt.f, m.crossedBridgedMoat);
+      for (let k = 0; k < 4; k++) {
+        for (const br of cell.diagNeighbors[k]) {
+          if (!seenK.has(br.id)) {
+            seenK.add(br.id);
+            tryAdd(br.id);
+          }
+        }
       }
 
-      // Rochade (nur wenn kein Angriffs-Check und König nicht bewegt & nicht im Schach)
-      if (!forAttackCheck && !piece.moved && r === 0 && !isSquareAttacked(state, r, f, owner)) {
-        const base = owner * 8;
-        if (f === base + 4) {
-          // Königsflügel (kurze Rochade)
-          const rRook = state.board[0][base + 7];
-          if (rRook && rRook.owner === owner && rRook.type === 'r' && !rRook.moved) {
-            if (!state.board[0][base + 5] && !state.board[0][base + 6]) {
-              if (!isSquareAttacked(state, 0, base + 5, owner) && !isSquareAttacked(state, 0, base + 6, owner)) {
+      // Rochade (kurz 0-0 & lang 0-0-0)
+      if (!forAttackCheck && !piece.moved) {
+        const row = BACK_RANKS[owner];
+        if (fromId === row[4] && !isSquareAttacked(state, row[4], owner)) {
+          // Königsflügel (kurze Rochade: König 4 -> 6, Turm 7 -> 5)
+          const kRook = state.board[row[7]];
+          if (kRook && kRook.owner === owner && kRook.type === 'r' && !kRook.moved) {
+            if (!state.board[row[5]] && !state.board[row[6]]) {
+              if (!isSquareAttacked(state, row[5], owner) && !isSquareAttacked(state, row[6], owner)) {
                 moves.push({
-                  fromR: r, fromF: f, toR: 0, toF: base + 6,
-                  castle: 'kingside', rookFromF: base + 7, rookToF: base + 5
+                  from: fromId,
+                  to: row[6],
+                  castle: 'kingside',
+                  rookFrom: row[7],
+                  rookTo: row[5],
+                  capture: false
                 });
               }
             }
           }
-          // Damenflügel (lange Rochade)
-          const qRook = state.board[0][base];
+          // Damenflügel (lange Rochade: König 4 -> 2, Turm 0 -> 3)
+          const qRook = state.board[row[0]];
           if (qRook && qRook.owner === owner && qRook.type === 'r' && !qRook.moved) {
-            if (!state.board[0][base + 1] && !state.board[0][base + 2] && !state.board[0][base + 3]) {
-              if (!isSquareAttacked(state, 0, base + 3, owner) && !isSquareAttacked(state, 0, base + 2, owner)) {
+            if (!state.board[row[1]] && !state.board[row[2]] && !state.board[row[3]]) {
+              if (!isSquareAttacked(state, row[3], owner) && !isSquareAttacked(state, row[2], owner)) {
                 moves.push({
-                  fromR: r, fromF: f, toR: 0, toF: base + 2,
-                  castle: 'queenside', rookFromF: base, rookToF: base + 3
+                  from: fromId,
+                  to: row[2],
+                  castle: 'queenside',
+                  rookFrom: row[0],
+                  rookTo: row[3],
+                  capture: false
                 });
               }
             }
@@ -351,69 +519,86 @@
       }
     }
 
+    // Bauer
     if (piece.type === 'p') {
-      const drDir = piece.crossedCenter ? 'out' : 'in';
+      const fwdEdge = pawnForwardEdge(owner, fromId);
 
       if (!forAttackCheck) {
         // 1 Feld vorwärts
-        const s1 = stepOrtho(r, f, drDir);
-        if (s1 && !state.board[s1.r][s1.f]) {
-          const willCross = piece.crossedCenter || !!s1.crossedCenter;
-          const isPromo = willCross && s1.r === 0;
+        const s1 = cell.edgeNeighbors[fwdEdge];
+        if (s1 && !state.board[s1.id]) {
+          const s1Cell = CELLS[s1.id];
+          const isPromo = s1Cell.sector !== owner && s1Cell.i === 3;
           moves.push({
-            fromR: r, fromF: f, toR: s1.r, toF: s1.f,
-            crossedCenter: !!s1.crossedCenter,
+            from: fromId,
+            to: s1.id,
+            capture: false,
             needsPromo: isPromo
           });
 
-          // 2 Felder vorwärts vom Startrang (r = 1 und noch nicht über Zentrum)
-          if (!piece.crossedCenter && r === 1 && !piece.moved) {
-            const s2 = stepOrtho(s1.r, s1.f, s1.dir);
-            if (s2 && !state.board[s2.r][s2.f]) {
+          // Doppelschritt vom Startfeld (eigener Sektor, Reihe i === 2)
+          if (!piece.moved && cell.sector === owner && cell.i === 2) {
+            const fwd2 = pawnForwardEdge(owner, s1.id);
+            const s2 = s1Cell.edgeNeighbors[fwd2];
+            if (s2 && !state.board[s2.id]) {
               moves.push({
-                fromR: r, fromF: f, toR: s2.r, toF: s2.f,
+                from: fromId,
+                to: s2.id,
+                capture: false,
                 doublePush: true,
-                epR: s1.r, epF: s1.f
+                epSq: s1.id
               });
             }
           }
         }
       }
 
-      // Diagonales Schlagen (inkl. En Passant)
-      for (const dfDir of [1, -1]) {
-        const dStep = stepDiag(r, f, drDir, dfDir);
-        if (!dStep) continue;
-        const moat = checkMoatStep(state, r, f, dStep.r, dStep.f);
-        if (moat.blocked || moat.crossedBridgedMoat) continue;
-        if (!piece.crossedCenter && crossesCreek(r, f, dStep.r, dStep.f)) continue;
+      // Diagonales Schlagen über die beiden Endpunkte der Vorwärtskante (am Zentrum bis zu 3 Felder)
+      const cA = fwdEdge;
+      const cB = (fwdEdge + 1) % 4;
+      const captureTargets = new Set();
+      for (const cIdx of [cA, cB]) {
+        for (const br of cell.diagNeighbors[cIdx]) {
+          captureTargets.add(br.id);
+        }
+      }
 
-        const target = state.board[dStep.r][dStep.f];
-        const willCross = piece.crossedCenter || !!dStep.crossedCenter;
-        const isPromo = willCross && dStep.r === 0;
+      for (const toId of captureTargets) {
+        const toCell = CELLS[toId];
+        const isPromo = toCell.sector !== owner && toCell.i === 3;
 
         if (forAttackCheck) {
-          moves.push({ fromR: r, fromF: f, toR: dStep.r, toF: dStep.f, capture: true });
-        } else if (target && target.owner !== owner) {
+          moves.push({ from: fromId, to: toId, capture: true });
+          continue;
+        }
+
+        const target = state.board[toId];
+        if (target && target.owner !== owner && target.type !== 'k') {
           moves.push({
-            fromR: r, fromF: f, toR: dStep.r, toF: dStep.f,
+            from: fromId,
+            to: toId,
             capture: true,
-            crossedCenter: !!dStep.crossedCenter,
             needsPromo: isPromo
           });
-        } else if (
-          state.enPassant &&
-          state.enPassant.owner !== owner &&
-          state.enPassant.r === dStep.r &&
-          state.enPassant.f === dStep.f
-        ) {
-          moves.push({
-            fromR: r, fromF: f, toR: dStep.r, toF: dStep.f,
-            capture: true,
-            enPassantCapture: { r: state.enPassant.targetR, f: state.enPassant.targetF },
-            crossedCenter: !!dStep.crossedCenter,
-            needsPromo: isPromo
-          });
+        } else if (!target) {
+          // En Passant prüfen
+          for (let opp = 0; opp < 3; opp++) {
+            if (opp === owner || state.eliminated[opp]) continue;
+            const ep = state.enPassant[opp];
+            if (ep && ep.epSq === toId) {
+              const epPawn = state.board[ep.targetSq];
+              if (epPawn && epPawn.owner === opp && epPawn.type === 'p') {
+                moves.push({
+                  from: fromId,
+                  to: toId,
+                  capture: true,
+                  enPassantCapture: ep.targetSq,
+                  needsPromo: isPromo
+                });
+                break;
+              }
+            }
+          }
         }
       }
     }
@@ -421,86 +606,69 @@
     return moves;
   }
 
-  function isSquareAttacked(state, targetR, targetF, defenderOwner) {
-    for (let r = 0; r < RANKS; r++) {
-      for (let f = 0; f < FILES; f++) {
-        const p = state.board[r][f];
-        if (!p || p.owner === defenderOwner || state.eliminated[p.owner]) continue;
-        const attacks = getPseudoMoves(state, r, f, true);
-        for (const m of attacks) {
-          if (m.toR === targetR && m.toF === targetF) return true;
-        }
+  function isSquareAttacked(state, targetId, defenderOwner) {
+    for (let id = 0; id < NUM_CELLS; id++) {
+      const p = state.board[id];
+      if (!p || p.owner === defenderOwner || state.eliminated[p.owner]) continue;
+      const attacks = getPseudoMoves(state, id, true);
+      for (const m of attacks) {
+        if (m.to === targetId) return true;
       }
     }
     return false;
   }
 
   function findKing(state, owner) {
-    for (let r = 0; r < RANKS; r++) {
-      for (let f = 0; f < FILES; f++) {
-        const p = state.board[r][f];
-        if (p && p.owner === owner && p.type === 'k') return { r, f };
-      }
+    for (let id = 0; id < NUM_CELLS; id++) {
+      const p = state.board[id];
+      if (p && p.owner === owner && p.type === 'k') return id;
     }
-    return null;
+    return -1;
   }
 
   function isInCheck(state, owner) {
     if (state.eliminated[owner]) return false;
-    const king = findKing(state, owner);
-    if (!king) return false;
-    return isSquareAttacked(state, king.r, king.f, owner);
+    const kingId = findKing(state, owner);
+    if (kingId < 0) return false;
+    return isSquareAttacked(state, kingId, owner);
   }
 
-  // Simuliert einen Zug (ohne Historie/Endprüfung), um Selbstschach & Schachgebot zu prüfen
   function simulateMove(state, move) {
     const next = cloneState(state);
-    const piece = next.board[move.fromR][move.fromF];
-    next.board[move.fromR][move.fromF] = null;
+    const piece = next.board[move.from];
+    next.board[move.from] = null;
 
-    if (move.enPassantCapture) {
-      next.board[move.enPassantCapture.r][move.enPassantCapture.f] = null;
+    if (typeof move.enPassantCapture === 'number') {
+      next.board[move.enPassantCapture] = null;
     }
 
     if (move.castle) {
-      const rook = next.board[0][move.rookFromF];
-      next.board[0][move.rookFromF] = null;
-      next.board[0][move.rookToF] = rook;
+      const rook = next.board[move.rookFrom];
+      next.board[move.rookFrom] = null;
+      next.board[move.rookTo] = rook;
       if (rook) rook.moved = true;
     }
 
     const placed = clonePiece(piece);
     placed.moved = true;
-    if (move.crossedCenter) placed.crossedCenter = true;
     if (move.promo) placed.type = move.promo;
-    next.board[move.toR][move.toF] = placed;
+    next.board[move.to] = placed;
 
     return next;
   }
 
-  function getLegalMovesForSquare(state, r, f) {
+  function getLegalMovesForSquare(state, fromId) {
     if (state.winner !== null || state.draw) return [];
-    const piece = state.board[r][f];
+    if (fromId < 0 || fromId >= NUM_CELLS) return [];
+    const piece = state.board[fromId];
     if (!piece || piece.owner !== state.turn || state.eliminated[piece.owner]) return [];
 
-    const pseudo = getPseudoMoves(state, r, f, false);
+    const pseudo = getPseudoMoves(state, fromId, false);
     const legal = [];
 
     for (const m of pseudo) {
       const sim = simulateMove(state, m);
-      // 1. Eigener König darf nach dem Zug nicht im Schach stehen
       if (isInCheck(sim, piece.owner)) continue;
-      // 2. Über einen überbrückten Graben darf kein Schach geboten werden
-      if (m.crossedBridgedMoat) {
-        let gaveCheck = false;
-        for (const opp of PLAYERS) {
-          if (opp !== piece.owner && !sim.eliminated[opp] && isInCheck(sim, opp)) {
-            gaveCheck = true;
-            break;
-          }
-        }
-        if (gaveCheck) continue;
-      }
       legal.push(m);
     }
 
@@ -508,66 +676,33 @@
   }
 
   function getAllLegalMoves(state, owner) {
+    const savedTurn = state.turn;
+    const tempState = savedTurn === owner ? state : Object.assign({}, state, { turn: owner });
     const all = [];
-    for (let r = 0; r < RANKS; r++) {
-      for (let f = 0; f < FILES; f++) {
-        const p = state.board[r][f];
-        if (p && p.owner === owner) {
-          const ms = getLegalMovesForSquare(state, r, f);
-          for (const m of ms) all.push(m);
-        }
+    for (let id = 0; id < NUM_CELLS; id++) {
+      const p = tempState.board[id];
+      if (p && p.owner === owner) {
+        const ms = getLegalMovesForSquare(tempState, id);
+        for (const m of ms) all.push(m);
       }
     }
     return all;
   }
 
-  // Prüft, ob ein Spieler seinen äußersten Rang (r=0, seine 8 Start-Felder) komplett geräumt hat
-  function updateMoats(state) {
-    for (let owner = 0; owner < 3; owner++) {
-      if (state.eliminated[owner]) {
-        // Beide angrenzenden Gräben überbrücken
-        if (owner === 0) { state.moatsBridged[0] = true; state.moatsBridged[2] = true; }
-        if (owner === 1) { state.moatsBridged[0] = true; state.moatsBridged[1] = true; }
-        if (owner === 2) { state.moatsBridged[1] = true; state.moatsBridged[2] = true; }
-        continue;
-      }
-      if (!state.outerVacated[owner]) {
-        const base = owner * 8;
-        let hasOwn = false;
-        for (let i = 0; i < 8; i++) {
-          const p = state.board[0][base + i];
-          if (p && p.owner === owner) {
-            hasOwn = true;
-            break;
-          }
-        }
-        if (!hasOwn) {
-          state.outerVacated[owner] = true;
-          if (owner === 0) { state.moatsBridged[0] = true; state.moatsBridged[2] = true; }
-          if (owner === 1) { state.moatsBridged[0] = true; state.moatsBridged[1] = true; }
-          if (owner === 2) { state.moatsBridged[1] = true; state.moatsBridged[2] = true; }
-        }
-      }
-    }
-  }
-
   function eliminatePlayer(state, owner, reason) {
     state.eliminated[owner] = true;
-    // Figuren des eliminierten Spielers vom Brett nehmen, damit das Spiel sauber weiterläuft
-    for (let r = 0; r < RANKS; r++) {
-      for (let f = 0; f < FILES; f++) {
-        if (state.board[r][f] && state.board[r][f].owner === owner) {
-          state.board[r][f] = null;
-        }
+    state.enPassant[owner] = null;
+    for (let id = 0; id < NUM_CELLS; id++) {
+      if (state.board[id] && state.board[id].owner === owner) {
+        state.board[id] = null;
       }
     }
-    updateMoats(state);
     state.inCheck[owner] = false;
 
     const alive = PLAYERS.filter(p => !state.eliminated[p]);
     if (alive.length === 1) {
       state.winner = alive[0];
-      state.endReason = reason || `${PLAYER_NAMES[alive[0]]} gewinnt!`;
+      state.endReason = reason ? `${reason} ${PLAYER_NAMES[alive[0]]} gewinnt!` : `${PLAYER_NAMES[alive[0]]} gewinnt!`;
     }
   }
 
@@ -583,8 +718,8 @@
     if (move.castle === 'kingside') return '0-0';
     if (move.castle === 'queenside') return '0-0-0';
     const pLet = pieceLetter(piece.type);
-    const fromStr = coordLabel(move.fromR, move.fromF);
-    const toStr = coordLabel(move.toR, move.toF);
+    const fromStr = coordLabel(move.from);
+    const toStr = coordLabel(move.to);
     const sep = move.capture ? '×' : '-';
     let str = `${pLet}${fromStr}${sep}${toStr}`;
     if (move.promo) str += '=' + pieceLetter(move.promo);
@@ -593,46 +728,60 @@
     return str;
   }
 
-  function applyMove(state, moveInput) {
-    if (state.winner !== null || state.draw) return { ok: false, error: 'Spiel bereits beendet.' };
+  function normalizeMoveInput(moveInput) {
+    if (!moveInput) return null;
+    const from = typeof moveInput.from === 'number'
+      ? moveInput.from
+      : parseCoord(moveInput.fromCoord || moveInput.from);
+    const to = typeof moveInput.to === 'number'
+      ? moveInput.to
+      : parseCoord(moveInput.toCoord || moveInput.to);
+    return { from, to, promo: moveInput.promo || null };
+  }
 
-    const legal = getLegalMovesForSquare(state, moveInput.fromR, moveInput.fromF);
-    const move = legal.find(m => m.toR === moveInput.toR && m.toF === moveInput.toF);
+  function applyMove(state, rawInput) {
+    if (state.winner !== null || state.draw) return { ok: false, error: 'Spiel bereits beendet.' };
+    const moveInput = normalizeMoveInput(rawInput);
+    if (!moveInput || moveInput.from < 0 || moveInput.to < 0) {
+      return { ok: false, error: 'Ungültige Koordinaten.' };
+    }
+
+    const legal = getLegalMovesForSquare(state, moveInput.from);
+    const move = legal.find(m => m.to === moveInput.to);
     if (!move) return { ok: false, error: 'Ungültiger Zug.' };
 
-    if (move.needsPromo) {
+    const chosenMove = Object.assign({}, move);
+    if (chosenMove.needsPromo) {
       const promo = moveInput.promo;
       if (!promo || !['q', 'r', 'b', 'n'].includes(promo)) {
         return { ok: false, error: 'Bauernumwandlung erforderlich.' };
       }
-      move.promo = promo;
+      chosenMove.promo = promo;
     }
 
     const mover = state.turn;
-    const origPiece = clonePiece(state.board[move.fromR][move.fromF]);
-    const next = simulateMove(state, move);
+    const origPiece = clonePiece(state.board[chosenMove.from]);
+    const next = simulateMove(state, chosenMove);
 
-    // En-Passant-Status für den nächsten Zug setzen
-    if (move.doublePush) {
-      next.enPassant = {
-        r: move.epR,
-        f: move.epF,
-        targetR: move.toR,
-        targetF: move.toF,
-        owner: mover
-      };
-    } else {
-      next.enPassant = null;
+    // Eigenes altes En-Passant-Fenster schließen; ungültig gewordene fremde Fenster bereinigen
+    next.enPassant[mover] = chosenMove.doublePush
+      ? { epSq: chosenMove.epSq, targetSq: chosenMove.to, owner: mover }
+      : null;
+
+    for (let p = 0; p < 3; p++) {
+      const ep = next.enPassant[p];
+      if (!ep) continue;
+      const pawnStillThere = next.board[ep.targetSq];
+      if (!pawnStillThere || pawnStillThere.owner !== p || pawnStillThere.type !== 'p' || next.board[ep.epSq]) {
+        next.enPassant[p] = null;
+      }
     }
 
-    // 50-Züge-Regel
-    if (origPiece.type === 'p' || move.capture) {
+    if (origPiece.type === 'p' || chosenMove.capture) {
       next.halfmoveClock = 0;
     } else {
       next.halfmoveClock++;
     }
-
-    updateMoats(next);
 
     // Schach-Status für alle aktiven Spieler aktualisieren
     let checksGiven = false;
@@ -641,14 +790,18 @@
       if (p !== mover && next.inCheck[p]) checksGiven = true;
     }
 
-    // Nächsten aktiven Spieler bestimmen & prüfen, ob er zu Beginn seines Zuges matt/patt ist
+    // Nächsten aktiven Spieler bestimmen & zu Beginn seines Zuges auf Matt / Patt prüfen
     let nextTurn = nextActivePlayer(next, mover);
     let eliminatedThisTurn = null;
 
-    // In 3-Man Chess wird Matt/Patt erst geprüft, wenn der Spieler am Zug ist
     for (let guard = 0; guard < 2; guard++) {
       if (next.winner !== null || next.draw) break;
       next.turn = nextTurn;
+      // Sobald ein Spieler dran ist, verfällt sein eigener En-Passant-Status aus der Vorrunde,
+      // aber erst NACH seinem Zug? Nein: En Passant gegen `nextTurn` durften die beiden Gegner nutzen;
+      // jetzt ist `nextTurn` wieder selbst am Zug, also verfällt `enPassant[nextTurn]` sofort!
+      next.enPassant[nextTurn] = null;
+
       const candMoves = getAllLegalMoves(next, nextTurn);
       if (candMoves.length === 0) {
         const inChk = isInCheck(next, nextTurn);
@@ -656,10 +809,12 @@
         if (inChk) {
           eliminatedThisTurn = PLAYER_NAMES[nextTurn];
           eliminatePlayer(next, nextTurn, `${PLAYER_NAMES[nextTurn]} ist schachmatt!`);
+          // Schachstatus nach Entfernen der Figuren neu berechnen
+          for (const p of PLAYERS) {
+            next.inCheck[p] = !next.eliminated[p] && isInCheck(next, p);
+          }
           if (next.winner === null) {
             nextTurn = nextActivePlayer(next, nextTurn);
-            next.turn = nextTurn;
-            // Auch nach Eliminierung kann ein verbleibender Spieler direkt im Matt/Patt sein
             continue;
           }
         } else {
@@ -669,9 +824,11 @@
           } else {
             eliminatedThisTurn = PLAYER_NAMES[nextTurn];
             eliminatePlayer(next, nextTurn, `${PLAYER_NAMES[nextTurn]} ist patt und scheidet aus.`);
+            for (const p of PLAYERS) {
+              next.inCheck[p] = !next.eliminated[p] && isInCheck(next, p);
+            }
             if (next.winner === null) {
               nextTurn = nextActivePlayer(next, nextTurn);
-              next.turn = nextTurn;
               continue;
             }
           }
@@ -685,22 +842,24 @@
       next.endReason = 'Unentschieden durch 50-Züge-Regel.';
     }
 
-    if (nextTurn === 0) next.fullmoveNumber++;
+    if (nextTurn === 0 || (state.eliminated[0] && nextTurn === nextActivePlayer(next, 0))) {
+      if (mover !== nextTurn && ((mover > nextTurn) || PLAYERS.filter(p => !next.eliminated[p]).length === 1)) {
+        next.fullmoveNumber++;
+      }
+    }
 
-    const notation = formatMoveNotation(origPiece, move, checksGiven, eliminatedThisTurn);
-    next.lastMove = { fromR: move.fromR, fromF: move.fromF, toR: move.toR, toF: move.toF };
+    const notation = formatMoveNotation(origPiece, chosenMove, checksGiven, eliminatedThisTurn);
+    next.lastMove = { from: chosenMove.from, to: chosenMove.to };
     next.moveHistory.push({
       owner: mover,
       notation,
-      fromR: move.fromR,
-      fromF: move.fromF,
-      toR: move.toR,
-      toF: move.toF,
-      promo: move.promo || null,
+      from: chosenMove.from,
+      to: chosenMove.to,
+      promo: chosenMove.promo || null,
       eliminated: eliminatedThisTurn
     });
 
-    return { ok: true, state: next, move, notation };
+    return { ok: true, state: next, move: chosenMove, notation };
   }
 
   function resignPlayer(state, owner) {
@@ -709,8 +868,12 @@
     }
     const next = cloneState(state);
     eliminatePlayer(next, owner, `${PLAYER_NAMES[owner]} hat aufgegeben.`);
+    for (const p of PLAYERS) {
+      next.inCheck[p] = !next.eliminated[p] && isInCheck(next, p);
+    }
     if (next.winner === null && next.turn === owner) {
       next.turn = nextActivePlayer(next, owner);
+      next.enPassant[next.turn] = null;
     }
     next.moveHistory.push({
       owner,
@@ -721,18 +884,23 @@
   }
 
   global.ThreeManChessEngine = {
-    RANKS,
-    FILES,
+    NUM_CELLS,
+    CELLS,
+    COORD_TO_ID,
+    BACK_RANKS,
     PLAYERS,
     PLAYER_NAMES,
-    FILE_LABELS,
-    MOAT_PAIRS,
+    PLAYER_KEYS,
     newGame,
     coordLabel,
+    parseCoord,
+    getBoardGeometry,
+    getKnightElbow,
     getLegalMovesForSquare,
     getAllLegalMoves,
     applyMove,
     resignPlayer,
-    isInCheck
+    isInCheck,
+    isSquareAttacked
   };
 })(typeof window !== 'undefined' ? window : globalThis);
