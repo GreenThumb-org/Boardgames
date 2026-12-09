@@ -31,6 +31,7 @@
     main { flex: 1; padding-top: clamp(32px, 5vw, 56px); padding-bottom: clamp(32px, 5vw, 56px); }
     h2 { font-size: 24px; padding-bottom: 16px; margin-bottom: 24px; border-bottom: 1px solid var(--line); }
     .grid { display: grid; gap: clamp(20px, 3vw, 32px); grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+    .grid-status { color: var(--muted); font-size: 15px; padding: 12px 0; }
 
     /* ---------- Spielekarten: Farben kommen aus --c1, --c2 und --accent ---------- */
     .card {
@@ -92,6 +93,7 @@
 
   <main class="wrap">
     <h2>Spiele</h2>
+    <p id="grid-status" class="grid-status">Suche Spieleordner...</p>
     <div class="grid" id="games-grid"></div>
   </main>
 
@@ -106,32 +108,106 @@
     (function () {
       'use strict';
 
-      // Jeder Spieleordner bringt seine eigene card.js mit (Titel, Farben, Beschreibung, SVG-Cover).
-      // Um ein neues Spiel hinzuzufügen, einfach <Ordner>/card.js anlegen und den Ordnernamen hier eintragen.
-      const GAME_FOLDERS = [
-        'ChessVSCheckers',
-        'UltimateTTT',
-        'Battleship',
-        'ArchitectVsRunner',
-        'PrismDuel',
-        'Ubongo',
-        '3ManChess',
-        'SlowRoads',
-        'PaiSho',
-        'MenschAergereDichNicht',
-        'VoxelBlade',
-        'PlanetForge',
-        'PosePop',
-        'Flottenkampf'
-      ];
+      const IGNORE_DIRS = new Set(['shared', 'node_modules', '.git', '.github', '.vscode']);
+      const CACHE_KEY = 'gt_discovered_game_folders_v1';
+      const DEFAULT_REPO = { owner: 'GreenThumb-org', repo: 'Boardgames' };
 
       const grid = document.getElementById('games-grid');
+      const statusEl = document.getElementById('grid-status');
       const cardsByFolder = new Map();
 
       window.registerGameCard = function (card) {
         if (!card || !card.folder) return;
         cardsByFolder.set(card.folder, card);
       };
+
+      function detectGitHubRepo() {
+        const host = window.location.hostname || '';
+        const parts = (window.location.pathname || '').split('/').filter(Boolean);
+        if (host.endsWith('.github.io')) {
+          const owner = host.slice(0, -'.github.io'.length);
+          const repo = parts[0] || DEFAULT_REPO.repo;
+          if (owner) return { owner, repo };
+        }
+        return DEFAULT_REPO;
+      }
+
+      function filterFolders(names) {
+        const out = [];
+        const seen = new Set();
+        for (const raw of names || []) {
+          const name = String(raw || '').replace(/^\/+|\/+$/g, '');
+          if (!name || name.startsWith('.') || name.includes('/') || IGNORE_DIRS.has(name)) continue;
+          if (seen.has(name)) continue;
+          seen.add(name);
+          out.push(name);
+        }
+        return out;
+      }
+
+      async function discoverFromDirectoryListing() {
+        if (window.location.protocol === 'file:') return [];
+        try {
+          const res = await fetch('./', { cache: 'no-cache' });
+          if (!res.ok) return [];
+          const html = await res.text();
+          // Skip if server returned this index.html instead of a directory index
+          if (html.includes('id="games-grid"')) return [];
+          const doc = new DOMParser().parseFromString(html, 'text/html');
+          const links = Array.from(doc.querySelectorAll('a[href]')).map((a) => a.getAttribute('href') || '');
+          const dirs = links
+            .filter((href) => href.endsWith('/') && !href.startsWith('/') && !href.startsWith('..') && !href.includes('://'))
+            .map((href) => decodeURIComponent(href.slice(0, -1)));
+          return filterFolders(dirs);
+        } catch {
+          return [];
+        }
+      }
+
+      async function discoverFromGitHubApi() {
+        const { owner, repo } = detectGitHubRepo();
+        const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/`;
+        try {
+          const res = await fetch(url, { headers: { Accept: 'application/vnd.github+json' } });
+          if (!res.ok) return [];
+          const items = await res.json();
+          if (!Array.isArray(items)) return [];
+          const dirs = items.filter((item) => item && item.type === 'dir').map((item) => item.name);
+          return filterFolders(dirs);
+        } catch {
+          return [];
+        }
+      }
+
+      function readCachedFolders() {
+        try {
+          const raw = localStorage.getItem(CACHE_KEY);
+          return filterFolders(raw ? JSON.parse(raw) : []);
+        } catch {
+          return [];
+        }
+      }
+
+      function saveCachedFolders(folders) {
+        try {
+          if (folders.length > 0) localStorage.setItem(CACHE_KEY, JSON.stringify(folders));
+        } catch {}
+      }
+
+      async function discoverGameFolders() {
+        // 1. Try live directory listing (local dev servers without index override)
+        let folders = await discoverFromDirectoryListing();
+        // 2. Discover directly from GitHub repository contents (GitHub Pages & localhost)
+        if (folders.length === 0) {
+          folders = await discoverFromGitHubApi();
+        }
+        // 3. Fallback to cached folder list if offline / API rate-limited
+        if (folders.length > 0) {
+          saveCachedFolders(folders);
+          return folders;
+        }
+        return readCachedFolders();
+      }
 
       function buildCardElement(card) {
         const a = document.createElement('a');
@@ -191,13 +267,27 @@
         });
       }
 
-      Promise.all(GAME_FOLDERS.map((folder) => loadScript(folder + '/card.js'))).then(() => {
+      discoverGameFolders().then(async (folders) => {
+        if (folders.length === 0) {
+          statusEl.textContent = 'Keine Spieleordner gefunden (Internetverbindung oder Webserver benötigt).';
+          return;
+        }
+
+        await Promise.all(folders.map((folder) => loadScript(folder + '/card.js')));
+
+        const cards = Array.from(cardsByFolder.values()).sort((a, b) =>
+          String(a.title || a.folder).localeCompare(String(b.title || b.folder), 'de')
+        );
+
+        if (cards.length === 0) {
+          statusEl.textContent = 'Keine Spielekarten (card.js) in den Ordnern gefunden.';
+          return;
+        }
+
+        statusEl.remove();
         const frag = document.createDocumentFragment();
-        for (const folder of GAME_FOLDERS) {
-          const card = cardsByFolder.get(folder);
-          if (card) {
-            frag.appendChild(buildCardElement(card));
-          }
+        for (const card of cards) {
+          frag.appendChild(buildCardElement(card));
         }
         grid.appendChild(frag);
       });
