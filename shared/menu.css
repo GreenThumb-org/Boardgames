@@ -66,6 +66,7 @@ body {
   position: sticky;
   top: 0;
   z-index: 60;
+  width: 100%;
   height: 58px;
   display: flex;
   align-items: center;
@@ -116,15 +117,19 @@ body {
   white-space: nowrap;
 }
 
-/* Brand pip (standard rounded square) */
+/* Brand seedling icon box (matches Main Hub .logo) */
 .gt-topbar .gt-brand::before,
 .topbar .brand::before {
   content: '';
-  width: 14px;
-  height: 14px;
-  border-radius: 4px;
-  background: var(--gt-olive);
-  border: 1.5px solid var(--gt-gold);
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background-color: #1c4436;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236ee7b7' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20V11'/%3E%3Cpath d='M12 13C12 8.5 8.5 5 4 5c0 4.5 3.5 8 8 8Z'/%3E%3Cpath d='M12 11c0-4 3-7 7-7 0 4-3 7-7 7Z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 16px 16px;
+  border: 1px solid rgba(110, 231, 183, 0.34);
   flex: none;
 }
 
@@ -518,6 +523,202 @@ body {
   font-size: 13.5px;
   text-align: center;
   margin: 10px 0 0;
+}
+
+/* ============================================================================
+ * 4. Unified Lobby Customization, Options & Roster Styling (Scoped to Lobby!)
+ *    Overrides legacy per-game navy/purple/wii colors inside .gt-panel / .gt-shell
+ *    without touching in-game HUDs or boards.
+ * ============================================================================ */
+.gt-panel .seg-group,
+.gt-panel .mode-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gt-panel .seg-btn {
+  flex: 1 1 auto;
+  padding: 9px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--gt-line-strong);
+  background: var(--gt-surface-inset);
+  color: var(--gt-muted);
+  font: 600 13px/1.25 var(--gt-font-ui);
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.gt-panel .seg-btn:hover:not(:disabled) {
+  background: var(--gt-surface-raised);
+  color: var(--gt-text);
+  border-color: rgba(205, 226, 145, 0.45);
+}
+
+.gt-panel .seg-btn.active {
+  background: rgba(205, 226, 145, 0.18);
+  border-color: var(--gt-gold);
+  color: var(--gt-text);
+}
+
+.gt-panel .ability-config-box,
+.gt-panel .roster-box,
+.gt-panel .roster-panel,
+.gt-panel .settings-box,
+.gt-panel .config-box {
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--gt-surface-inset);
+  border: 1px solid var(--gt-line);
+}
+
+.gt-panel .ability-config-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 8px;
+}
+
+.gt-panel .ability-cfg-row,
+.gt-panel .roster-row,
+.gt-panel .roster-item {
+  background: var(--gt-surface);
+  border: 1px solid var(--gt-line);
+  border-radius: 10px;
+  color: var(--gt-text);
+}
+
+.gt-panel .step-btn,
+.gt-panel .mini-btn,
+.gt-panel .wearable-chip {
+  background: var(--gt-surface-raised);
+  border: 1px solid var(--gt-line-strong);
+  color: var(--gt-text);
+  border-radius: 8px;
+}
+
+.gt-panel .step-btn:hover:not(:disabled),
+.gt-panel .mini-btn:hover:not(:disabled),
+.gt-panel .wearable-chip:hover {
+  border-color: var(--gt-gold);
+  color: var(--gt-gold);
+  background: #274a38;
+}
+
+.gt-panel .wearable-chip.active,
+.gt-panel .mini-btn.active {
+  background: rgba(205, 226, 145, 0.2);
+  border-color: var(--gt-gold);
+  color: var(--gt-gold);
+}
+
+.gt-panel .step-val {
+  color: var(--gt-gold);
+}
+
+.gt-panel .mini-select {
+  background: var(--gt-surface);
+  border: 1px solid var(--gt-line-strong);
+  color: var(--gt-text);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+
+.gt-panel .status-pill,
+.gt-panel .status-text,
+.gt-panel .map-size-badge,
+.gt-panel .net-status-badge {
+  background: var(--gt-surface-inset);
+  border: 1px solid var(--gt-line);
+  color: var(--gt-muted);
+}
+
+.gt-panel .roster-head,
+.gt-panel .muted {
+  color: var(--gt-muted);
+}
+
+.gt-panel .rejoin-banner {
+  background: rgba(110, 231, 183, 0.12);
+  border: 1px solid rgba(110, 231, 183, 0.36);
+}
+
+/* Pai Sho rules + Harmony Wheel stacked cleanly inside 2-column menu */
+.gt-panel .rules-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.gt-panel .wheel-card {
+  width: 100%;
+  max-width: 300px;
+  margin: 0 auto;
+  background: var(--gt-surface-inset);
+  border: 1px solid var(--gt-line);
+  border-radius: 14px;
+  padding: 14px;
+}
+
+/* PlanetForge & custom-lobby inputs, selects, and saved-game rows */
+#screen-lobby.gt-pf-lobby.active {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  width: 100%;
+  padding: 0;
+  background: transparent;
+}
+
+#screen-lobby.gt-pf-lobby.hidden,
+#screen-lobby.gt-pf-lobby:not(.active) {
+  display: none !important;
+}
+
+.gt-panel input.gt-input,
+.gt-panel select.gt-select {
+  background: var(--gt-surface-inset);
+  color: var(--gt-text);
+  border: 1px solid var(--gt-line-strong);
+}
+
+.gt-panel .saved-game-item,
+.gt-panel .saved-games-list > div {
+  background: var(--gt-surface-inset);
+  border: 1px solid var(--gt-line);
+  border-radius: 12px;
+  color: var(--gt-text);
+}
+
+.gt-panel .saved-games-list .btn-primary,
+.gt-panel .saved-games-list button.primary {
+  background: var(--gt-gold);
+  color: var(--gt-gold-ink);
+  border: 1px solid var(--gt-gold);
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+.gt-panel .saved-games-list .btn-secondary {
+  background: var(--gt-surface-raised);
+  color: var(--gt-text);
+  border: 1px solid var(--gt-line-strong);
+  border-radius: 999px;
+}
+
+.gt-panel .saved-games-list .btn-danger {
+  background: var(--gt-danger-soft);
+  color: #f8c2b3;
+  border: 1px solid rgba(226, 134, 111, 0.42);
+  border-radius: 999px;
+}
+
+.gt-panel .saved-game-badge,
+.gt-panel .auto-badge,
+.gt-panel .badge-auto {
+  background: rgba(110, 231, 183, 0.14);
+  border: 1px solid rgba(110, 231, 183, 0.32);
+  color: var(--gt-emerald);
 }
 
 @media (prefers-reduced-motion: reduce) {

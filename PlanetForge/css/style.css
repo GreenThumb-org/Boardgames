@@ -46,13 +46,11 @@ body {
 #screen-lobby {
   overflow-y: auto;
   display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 28px 24px 40px;
-  background:
-    radial-gradient(circle at 20% 20%, rgba(56, 189, 248, 0.12), transparent 45%),
-    radial-gradient(circle at 80% 75%, rgba(245, 158, 11, 0.1), transparent 45%),
-    var(--bg-deep);
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 0;
+  background: transparent;
 }
 
 .lobby-shell {

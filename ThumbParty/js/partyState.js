@@ -94,9 +94,11 @@ export class PartyTournament {
     this.currentRound = 0;
     this.players = new Map(); // id -> { id, name, slot, isHost, isBot, totalPoints, wins }
     this.playedGameIds = new Set();
+    this.disabledGameIds = new Set(opts.disabledGameIds || []);
     this.voteOptions = [];    // array of game IDs (up to 3)
     this.votes = {};          // playerId -> gameId
     this.activeGameId = null;
+    this.roundGameCode = '';  // Room code of the currently embedded repo game
     this.lastVoteResult = null;
     this.roundRawScores = {}; // playerId -> rawScore
     this.lastRoundRanking = [];
@@ -119,13 +121,24 @@ export class PartyTournament {
     this.players = next;
   }
 
+  setDisabledGames(ids) {
+    this.disabledGameIds = new Set(ids || []);
+  }
+
+  toggleGameDisabled(gameId) {
+    if (this.disabledGameIds.has(gameId)) this.disabledGameIds.delete(gameId);
+    else this.disabledGameIds.add(gameId);
+  }
+
   startTournament(requestedRounds, rng = Math.random) {
     const playerCount = Math.max(1, this.players.size);
-    const maxEligible = getEligibleMinigames(playerCount, new Set()).length;
+    const maxEligible = getEligibleMinigames(playerCount, new Set(), this.disabledGameIds).length;
+    if (maxEligible === 0) return { finished: true, error: 'Keine passenden aktivierten Spiele für diese Spieleranzahl.' };
     this.totalRounds = Math.max(1, Math.min(maxEligible, Number(requestedRounds) || 5));
     this.currentRound = 0;
     this.playedGameIds = new Set();
     this.activeGameId = null;
+    this.roundGameCode = '';
     this.lastRoundRanking = [];
     for (const p of this.players.values()) {
       p.totalPoints = 0;
@@ -140,7 +153,7 @@ export class PartyTournament {
       return { finished: true };
     }
     this.currentRound += 1;
-    const opts = pickVoteOptions(Math.max(1, this.players.size), this.playedGameIds, 3, rng);
+    const opts = pickVoteOptions(Math.max(1, this.players.size), this.playedGameIds, 3, rng, this.disabledGameIds);
     if (opts.length === 0) {
       this.phase = 'podium';
       return { finished: true };
@@ -148,6 +161,7 @@ export class PartyTournament {
     this.voteOptions = opts.map((g) => g.id);
     this.votes = {};
     this.activeGameId = null;
+    this.roundGameCode = '';
     this.lastVoteResult = null;
     this.phase = 'voting';
     return { finished: false, options: this.voteOptions };

@@ -7,9 +7,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,700;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=20261209" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="style.css?v=20261209b" />
   <link rel="stylesheet" href="../shared/menu.css?v=20261209" />
-  <script src="https://unpkg.com/mqtt@5/dist/mqtt.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
   <script src="../shared/menu-helpers.js?v=20261209"></script>
 </head>
 <body>
@@ -32,7 +33,7 @@
           <span class="gt-pill">Online &middot; 1–4 Spieler</span>
         </div>
         <p class="gt-lead">
-          Wählt gemeinsam vor jeder Runde 1 aus 3 Minispielen, sammelt Platzierungspunkte und holt euch den Pokal!
+          Spielt eine zufällige Auswahl aus allen passenden Spielen im Repository als Turnier – ohne Spiel-Einstellungen, direkt ins Match!
         </p>
       </div>
 
@@ -49,7 +50,7 @@
 
           <div class="gt-btn-row" style="margin-bottom:14px">
             <button id="btn-create-room" class="gt-btn primary" type="button">Spiel erstellen</button>
-            <button id="btn-solo-party" class="gt-btn ghost" type="button">Solo gegen 3 Bots</button>
+            <button id="btn-solo-party" class="gt-btn ghost" type="button">Solo-Turnier</button>
           </div>
 
           <label class="gt-field" for="input-code">
@@ -65,10 +66,10 @@
         <div class="gt-panel">
           <h2>Regeln</h2>
           <ul class="gt-rules">
-            <li><b>10 Minispiele:</b> Vor jeder Runde stimmen alle Spieler für 1 aus 3 zufälligen Minispielen ab.</li>
-            <li><b>Punkte:</b> 1. Platz = <b>10</b>, 2. Platz = <b>6</b>, 3. Platz = <b>3</b>, 4. Platz = <b>1</b> Punkt.</li>
-            <li><b>Roulette:</b> Bei Gleichstand entscheidet das Zufalls-Roulette über den Sieger.</li>
-            <li><b>Bots optional:</b> Freie Plätze können in der Lobby auf 4 Spieler aufgefüllt werden.</li>
+            <li><b>Alle Repo-Spiele:</b> ThumbParty erkennt automatisch alle Spiele im Repository und filtert sie nach eurer aktuellen Spieleranzahl.</li>
+            <li><b>Keine Einstellungen:</b> Rollen und Optionen der einzelnen Spiele sind gesperrt – ihr startet direkt ins Match.</li>
+            <li><b>Spiele deaktivieren:</b> Der Host kann in der Lobby einzelne Spiele für das Turnier an- oder abschalten.</li>
+            <li><b>Abstimmung &amp; Punkte:</b> Vor jeder Runde wählt ihr 1 aus 3 Spielen (Roulette bei Gleichstand) und sammelt Turnierpunkte.</li>
           </ul>
         </div>
       </div>
@@ -91,21 +92,25 @@
         <div class="gt-panel stack">
           <div class="config-grid">
             <div>
-              <span class="gt-label">Anzahl Minispiele</span>
+              <span class="gt-label">Anzahl Runden</span>
               <div class="seg-group" id="rounds-group">
+                <button class="seg-btn" data-rounds="2" type="button">2</button>
                 <button class="seg-btn" data-rounds="3" type="button">3</button>
                 <button class="seg-btn active" data-rounds="5" type="button">5</button>
                 <button class="seg-btn" data-rounds="7" type="button">7</button>
-                <button class="seg-btn" data-rounds="10" type="button">10</button>
               </div>
             </div>
-            <div>
-              <span class="gt-label">Freie Plätze mit Bots füllen?</span>
-              <div class="seg-group" id="bots-group">
-                <button class="seg-btn active" data-bots="1" type="button">Ja (auf 4 auffüllen)</button>
-                <button class="seg-btn" data-bots="0" type="button">Nur Menschen</button>
+          </div>
+
+          <div class="roster-box">
+            <div class="roster-head">
+              <span>Spiele-Pool (<span id="pool-summary">lade…</span>)</span>
+              <div id="pool-bulk-actions" style="display:flex;gap:6px">
+                <button id="btn-pool-all" class="mini-btn" type="button">Alle an</button>
+                <button id="btn-pool-none" class="mini-btn" type="button">Alle aus</button>
               </div>
             </div>
+            <div id="game-pool-list" class="game-pool-list"></div>
           </div>
 
           <div class="roster-box">
@@ -155,8 +160,19 @@
         <div id="mg-scoreboard-strip" class="score-strip"></div>
       </div>
       <p id="mg-desc" class="muted"></p>
-      <div id="mg-stage" class="mg-stage"></div>
-      <div id="mg-wait-msg" class="wait-banner hidden">Ergebnis gesendet! Warte auf die anderen Spieler...</div>
+      <div id="mg-stage" class="mg-stage party-stage-frame"></div>
+      <div id="party-finish-bar" class="party-finish-bar hidden">
+        <div class="party-finish-head">
+          <strong>Runde beenden &amp; Sieger wählen (Host)</strong>
+          <button id="btn-reload-game" class="mini-btn" type="button">Spiel neu laden</button>
+        </div>
+        <div id="party-winner-picks" class="party-winner-picks"></div>
+        <div class="gt-btn-row" style="justify-content:flex-end;margin-top:10px">
+          <button id="btn-round-draw" class="gt-btn ghost sm" type="button">Unentschieden</button>
+          <button id="btn-confirm-round" class="gt-btn primary sm" type="button" disabled>Runde werten &amp; Weiter &rarr;</button>
+        </div>
+      </div>
+      <div id="mg-wait-msg" class="wait-banner hidden">Warte auf den Host, um das Runden-Ergebnis zu werten…</div>
     </section>
 
     <!-- 4. ROUND RESULTS VIEW -->
