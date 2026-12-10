@@ -3,6 +3,7 @@ import {
   STUD_SIZE,
   normalizeRot,
   getBrickDims,
+  rotateAnchorIndex,
   isInsideGrid,
   findDropY,
 } from './bricks.js';
@@ -241,10 +242,11 @@ export class BrickInteraction {
     if (!this.enabled) return false;
 
     if (this._drag && this._drag.activated) {
-      this._drag.rot = normalizeRot(this._drag.rot + delta);
+      const oldRot = this._drag.rot;
+      this._drag.anchorIdx = rotateAnchorIndex(this._drag.type, oldRot, this._drag.anchorIdx, delta);
+      this._drag.rot = normalizeRot(oldRot + delta);
       const { w, d } = getBrickDims(this._drag.type, this._drag.rot);
       const total = Math.max(1, w * d);
-      this._drag.anchorIdx = (this._drag.anchorIdx || 0) % total;
       this._updateGhostAt(this._lastClientX, this._lastClientY);
       this.onAnchorChange?.(this._drag.anchorIdx, total);
       this.onSfx?.('rotate');

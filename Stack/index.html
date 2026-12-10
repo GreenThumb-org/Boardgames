@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Stack – Tower Battle &amp; Team-Turm (1–6 Spieler)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,700;1,500&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../shared/menu.css?v=20261209" />
+  <link rel="stylesheet" href="style.css?v=20261210" />
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+  <script src="../shared/menu-helpers.js?v=20261209c"></script>
+</head>
+<body>
+  <!-- FULLSCREEN GAME STAGE -->
+  <div id="game-stage" class="game-stage">
+    <canvas id="stack-canvas"></canvas>
+
+    <!-- Minimal Ketchapp-style Top HUD -->
+    <div id="game-hud" class="game-hud hidden">
+      <div class="hud-left">
+        <button id="btn-menu" class="hud-pill" type="button">Menü</button>
+        <button id="btn-mute" class="hud-pill" type="button" title="Ton an/aus">🔊</button>
+        <span id="hud-room-code" class="hud-pill hidden">Code: -----</span>
+      </div>
+
+      <div class="hud-center">
+        <div id="hud-score" class="hud-score">0</div>
+        <div id="hud-combo" class="hud-combo hidden">Perfekt &times;1</div>
+        <div id="hud-best" class="hud-best hidden">Rekord: 0</div>
+      </div>
+
+      <div class="hud-right"></div>
+    </div>
+
+    <!-- Tap hint on first block / Team turn indicator -->
+    <div id="hud-turn-banner" class="turn-banner hidden">Tippen oder Leertaste zum Stapeln</div>
+
+    <!-- Waiting banner when eliminated early in Multiplayer -->
+    <div id="hud-wait-banner" class="wait-banner hidden">
+      <strong id="wait-banner-title">Turm fertig!</strong>
+      <span id="wait-banner-sub">Warte auf die anderen Spieler…</span>
+    </div>
+
+    <!-- Game Over / Match Results Overlay (compact, keeps zoomed-out tower visible) -->
+    <div id="gameover-overlay" class="gameover-overlay hidden">
+      <div class="gameover-card">
+        <span id="go-badge" class="go-badge">RUNDE BEENDET</span>
+        <h2 id="go-title">Turm-Höhe: 0</h2>
+        <p id="go-sub" class="go-sub"></p>
+        <div id="go-standings" class="go-standings hidden"></div>
+        <div class="go-actions">
+          <button id="btn-rematch" class="gt-btn primary" type="button">Nochmal spielen</button>
+          <button id="btn-go-lobby" class="gt-btn ghost" type="button">Zur Lobby</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LOBBY OVERLAY (Matte Botanical GreenThumb Menu) -->
+  <div id="lobby-overlay" class="gt-canvas-menu">
+    <header class="gt-topbar">
+      <a class="gt-back" href="../index.html">&larr; Spieleübersicht</a>
+      <span class="gt-brand">GreenThumb<span>Games</span></span>
+    </header>
+
+    <div class="gt-shell">
+      <div class="gt-hero">
+        <div class="gt-hero-head">
+          <h1 class="gt-title">Stack <span>Battle</span></h1>
+          <span class="gt-pill">Online &middot; 1–6 Spieler</span>
+        </div>
+        <p class="gt-lead">
+          Der klassische Stapel-Hit im 1-zu-1-Look: Triff exakt die Mitte für Perfekt-Combos, lass Überhänge abbrechen und tritt im Turm-Duell oder im Team-Modus gegeneinander an!
+        </p>
+      </div>
+
+      <!-- Connect Step -->
+      <div id="connect-step" class="gt-menu-grid">
+        <div class="gt-panel">
+          <h2>Spiel starten</h2>
+          <p class="gt-sub">Spiele allein auf Rekordjagd oder erstelle einen Raum für Turm-Duell &amp; Team-Turm.</p>
+
+          <label class="gt-field" for="input-name">
+            <span>Dein Name</span>
+            <input id="input-name" class="gt-input" type="text" maxlength="14" placeholder="z.B. StapelPro" />
+          </label>
+
+          <div class="gt-btn-row" style="margin-bottom:14px">
+            <button id="btn-create-room" class="gt-btn primary" type="button">Spiel erstellen</button>
+            <button id="btn-solo" class="gt-btn ghost" type="button">Solo spielen</button>
+          </div>
+
+          <label class="gt-field" for="input-code">
+            <span>Mit Raumcode beitreten</span>
+            <div style="display:flex;gap:10px">
+              <input id="input-code" class="gt-input" style="text-transform:uppercase;letter-spacing:.14em;font-weight:700" type="text" maxlength="5" placeholder="ABCDE" />
+              <button id="btn-join-room" class="gt-btn" type="button">Beitreten</button>
+            </div>
+          </label>
+
+          <p id="lobby-error" class="gt-error hidden"></p>
+        </div>
+
+        <div class="gt-panel">
+          <h2>Regeln &amp; Modi</h2>
+          <ul class="gt-rules">
+            <li><b>1-zu-1 Stack-Gefühl:</b> Tippe oder drücke <b>Leertaste</b>, wenn der Block exakt über dem Turm liegt. Überstehende Kanten brechen ab!</li>
+            <li><b>Perfekt-Serie:</b> Triffst du punktgenau, erklingt ein steigender Ton – ab <b>8 Perfekts in Folge</b> wächst dein Block sogar wieder!</li>
+            <li><b>Turm-Duell (FFA):</b> Alle bauen gleichzeitig ihren eigenen Turm. Rechts siehst du die Mini-Türme deiner Gegner live wachsen – der höchste Turm gewinnt!</li>
+            <li><b>Team-Turm (Co-op / Team-Duell):</b> Teammitglieder stapeln <b>abwechselnd am selben Turm</b>! Spielt Team Blau vs. Team Orange oder alle zusammen im Co-op-Turm.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Room Step -->
+      <div id="room-step" class="gt-menu-grid hidden">
+        <div class="gt-panel">
+          <div class="gt-code-hero">
+            <span class="gt-code-hero-label">Raumcode</span>
+            <div id="room-code-text" class="gt-code-value">-----</div>
+            <div class="gt-copy-row">
+              <button id="btn-copy-code" class="gt-btn sm" type="button">Code kopieren</button>
+              <button id="btn-copy-link" class="gt-btn sm" type="button">Link kopieren</button>
+            </div>
+          </div>
+          <p class="gt-status"><span id="net-status">Verbinde…</span></p>
+          <p id="room-hint" class="gt-status"></p>
+        </div>
+
+        <div class="gt-panel stack-panel">
+          <div id="mode-group">
+            <span class="gt-label">Spielmodus</span>
+            <div class="seg-group">
+              <button id="btn-mode-ffa" class="seg-btn active" type="button">Turm-Duell (FFA)</button>
+              <button id="btn-mode-team" class="seg-btn" type="button">Team-Turm (Co-op)</button>
+            </div>
+            <p id="mode-desc" class="mode-desc">Jeder baut seinen eigenen Turm – der höchste Turm gewinnt!</p>
+          </div>
+
+          <div class="roster-box">
+            <div class="roster-head">
+              <span>Spieler im Raum (<span id="roster-count">1</span>/6)</span>
+              <span id="team-help-hint" class="muted hidden">Team per Klick wählen</span>
+            </div>
+            <div id="roster-list" class="roster-list"></div>
+          </div>
+
+          <div class="gt-footer-bar">
+            <button id="btn-leave-room" class="gt-btn ghost" type="button">Verlassen</button>
+            <button id="btn-start-match" class="gt-btn primary" type="button">Spiel starten</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    window.addEventListener('DOMContentLoaded', function () {
+      if (!window.GTMenu) return;
+      GTMenu.bindCopyLink('btn-copy-link', function () { return (document.getElementById('room-code-text') || {}).textContent; });
+      GTMenu.prefillCodeFromUrl('input-code');
+    });
+  </script>
+  <script type="module" src="js/main.js?v=20261210"></script>
+</body>
+</html>

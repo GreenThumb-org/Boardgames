@@ -1537,14 +1537,16 @@ function onKeyDown(e) {
     }
   } else if (interaction.isHolding() && !e.ctrlKey && !e.metaKey && !e.altKey && (e.code === 'KeyW' || e.code === 'KeyS' || e.code === 'KeyA' || e.code === 'KeyD')) {
     // Mars First Logistics-style WASD brick control while holding a brick:
-    // W / S cycles through all lock-in studs; A / D rotates -90° / +90° around the locked stud!
+    // W / S cycles through all lock-in studs; A / D rotates -90° / +90° in all 4 directions around the locked stud!
     e.preventDefault();
+    if (e.repeat) return;
     if (e.code === 'KeyW') interaction.cycleAnchor(1);
     else if (e.code === 'KeyS') interaction.cycleAnchor(-1);
     else if (e.code === 'KeyA') interaction.rotateHeld(-90);
     else if (e.code === 'KeyD') interaction.rotateHeld(90);
   } else if (key === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey) {
     e.preventDefault();
+    if (e.repeat) return;
     interaction.rotateHeld(90);
   } else if (e.key === 'Delete' || e.key === 'Backspace') {
     e.preventDefault();
