@@ -474,12 +474,12 @@
       'use strict';
 
       const IGNORE_DIRS = new Set(['shared', 'node_modules', '.git', '.github', '.vscode', '.agents']);
-      const CACHE_KEY = 'gt_discovered_game_folders_v1';
+      const CACHE_KEY = 'gt_discovered_game_folders_v2';
       const DEFAULT_REPO = { owner: 'GreenThumb-org', repo: 'Boardgames' };
       const FALLBACK_FOLDERS = [
         '3ManChess', 'AmoungThumb', 'ArchitectVsRunner', 'Battleship',
         'ChessVSCheckers', 'Flottenkampf', 'MenschAergereDichNicht', 'PaiSho',
-        'PlanetForge', 'PosePop', 'PrismDuel', 'SlowRoads',
+        'PlanetForge', 'PosePop', 'PrismDuel', 'SacraficialChess', 'SlowRoads',
         'StickBrawl', 'ThumbParty', 'Ubongo', 'UltimateTTT', 'VoxelBlade'
       ];
 
@@ -492,6 +492,7 @@
         'MenschAergereDichNicht': 'board',
         'PaiSho': 'board',
         'PrismDuel': 'board',
+        'SacraficialChess': 'board',
         'Ubongo': 'board',
         'UltimateTTT': 'board',
         'PlanetForge': 'action',
