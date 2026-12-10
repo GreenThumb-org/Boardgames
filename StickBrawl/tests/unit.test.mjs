@@ -478,5 +478,128 @@ await test('10. Snappy ground traction (zero ice-slide), Coyote Time + Jump Buff
   assert.ok(drop.vy <= MAX_DROP_FALL_SPEED + 0.1, `Sky drop vy must stay <= ${MAX_DROP_FALL_SPEED}, got ${drop.vy}`);
 });
 
+await test('11. StickNetClient upgrades to direct WebRTC P2P DataChannel and avoids relay spam', async () => {
+  const subscribers = new Map();
+  let relayPublishesAfterP2P = 0;
+  let countingRelay = false;
+
+  function createMockTransport() {
+    const handlers = new Map();
+    const client = {
+      connected: false,
+      on(ev, fn) {
+        if (!handlers.has(ev)) handlers.set(ev, []);
+        handlers.get(ev).push(fn);
+      },
+      subscribe(topic, optsOrCb, maybeCb) {
+        const cb = typeof optsOrCb === 'function' ? optsOrCb : maybeCb;
+        if (!subscribers.has(topic)) subscribers.set(topic, new Set());
+        subscribers.get(topic).add(client);
+        if (typeof cb === 'function') cb(null);
+      },
+      publish(topic, payload) {
+        if (countingRelay) relayPublishesAfterP2P += 1;
+        const set = subscribers.get(topic);
+        if (!set) return;
+        for (const sub of set) {
+          queueMicrotask(() => {
+            for (const fn of (sub._handlers.get('message') || [])) {
+              fn(topic, Buffer.from(payload));
+            }
+          });
+        }
+      },
+      end() {
+        client.connected = false;
+        for (const set of subscribers.values()) set.delete(client);
+      },
+      _handlers: handlers
+    };
+    queueMicrotask(() => {
+      client.connected = true;
+      for (const fn of (handlers.get('connect') || [])) fn();
+    });
+    return client;
+  }
+
+  // Paired mock RTCPeerConnections that wire DataChannels directly together
+  let hostDc = null;
+  let guestPc = null;
+  function createMockPC() {
+    const pc = {
+      iceGatheringState: 'complete',
+      localDescription: null,
+      ondatachannel: null,
+      createDataChannel() {
+        hostDc = {
+          readyState: 'connecting',
+          onopen: null, onmessage: null, onclose: null, onerror: null,
+          send(data) { queueMicrotask(() => guestPc?._dc?.onmessage?.({ data })); },
+          close() { this.readyState = 'closed'; }
+        };
+        return hostDc;
+      },
+      async createOffer() { return { type: 'offer', sdp: 'mock-offer-sdp' }; },
+      async createAnswer() { return { type: 'answer', sdp: 'mock-answer-sdp' }; },
+      async setLocalDescription(d) { this.localDescription = d; },
+      async setRemoteDescription(d) {
+        if (d.type === 'offer') {
+          guestPc = this;
+          this._dc = {
+            readyState: 'open',
+            onopen: null, onmessage: null, onclose: null, onerror: null,
+            send(data) { queueMicrotask(() => hostDc?.onmessage?.({ data })); },
+            close() { this.readyState = 'closed'; }
+          };
+          queueMicrotask(() => {
+            this.ondatachannel?.({ channel: this._dc });
+            this._dc.onopen?.();
+            if (hostDc) {
+              hostDc.readyState = 'open';
+              hostDc.onopen?.();
+            }
+          });
+        }
+      },
+      close() {}
+    };
+    return pc;
+  }
+
+  const code = generateRoomCode();
+  let gotInp = null;
+  let gotSnap = null;
+  const host = new StickNetClient({
+    code, isHost: true, name: 'Host',
+    createTransport: createMockTransport,
+    createPeerConnection: createMockPC,
+    onGuestInput: (_id, inp) => { gotInp = inp; }
+  });
+  const guest = new StickNetClient({
+    code, isHost: false, name: 'Guest',
+    createTransport: createMockTransport,
+    createPeerConnection: createMockPC,
+    onSnapshot: (snap) => { gotSnap = snap; }
+  });
+
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(host.hasDirectP2P(), true, 'Host should upgrade to direct P2P');
+  assert.equal(guest.hasDirectP2P(), true, 'Guest should upgrade to direct P2P');
+  assert.equal(guest.isSlowTransport(), false);
+
+  // Send input & snapshot -> must go purely over WebRTC DataChannel (0 relay publishes!)
+  countingRelay = true;
+  guest.sendInput({ jump: true, right: true, aimAngle: 0 });
+  host.broadcastSnapshot({ seq: 1, phase: 'fighting', players: [] });
+  await new Promise((r) => setTimeout(r, 40));
+
+  assert.equal(gotInp?.jump, true, 'Host received guest jump over WebRTC');
+  assert.equal(gotSnap?.seq, 1, 'Guest received snapshot over WebRTC');
+  assert.equal(relayPublishesAfterP2P, 0, 'Zero relay traffic once WebRTC DataChannel is open');
+
+  host.close();
+  guest.close();
+});
+
 console.log(`\nResult: ${passed} passed, ${failed} failed.`);
 if (failed > 0) process.exit(1);

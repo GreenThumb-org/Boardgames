@@ -1,6 +1,22 @@
 import { WEAPONS } from './weapons.js';
 import { LEVELS } from './levels.js';
-import { STICK_COLORS, StickBrawlEngine } from './engine.js';
+import {
+  STICK_COLORS,
+  StickBrawlEngine,
+  GRAVITY,
+  MOVE_ACCEL,
+  AIR_ACCEL,
+  ICE_ACCEL,
+  GROUND_FRICTION,
+  MAX_RUN_SPEED,
+  JUMP_VY,
+  WALL_JUMP_VX,
+  WALL_JUMP_VY,
+  COYOTE_TIME,
+  JUMP_BUFFER_TIME,
+  PLAYER_W,
+  PLAYER_H
+} from './engine.js';
 import { StickNetClient, generateRoomCode } from './net.js';
 import { StickBrawlRenderer } from './renderer.js';
 import { StickAudio } from './audio.js';
@@ -354,16 +370,45 @@ function applyGuestSnapshot(snap) {
     const prev = engine.players.get(sp.id);
     const ammo = sp.ammo === -1 ? Infinity : sp.ammo;
     const blockingUntil = sp.blockMs > 0 ? now + sp.blockMs : 0;
-    const shouldSnap = levelChanged || !prev || prev.alive !== sp.alive || Math.hypot(sp.x - prev.x, sp.y - prev.y) > 160;
-    nextPlayers.set(sp.id, {
-      ...sp,
-      ammo,
-      blockingUntil,
-      x: shouldSnap ? sp.x : prev.x,
-      y: shouldSnap ? sp.y : prev.y,
-      targetX: sp.x,
-      targetY: sp.y
-    });
+    const isMe = sp.id === localId;
+    const dist = prev ? Math.hypot(sp.x - prev.x, sp.y - prev.y) : 999;
+    const gotHit = prev && sp.hp < prev.hp;
+    const shouldSnap = levelChanged || !prev || prev.alive !== sp.alive || dist > 160;
+
+    if (isMe && !shouldSnap && prev) {
+      // Local guest prediction: keep instant local position/velocity unless host strongly disagrees or we took knockback!
+      const blend = gotHit ? 0.55 : (dist > 28 ? 0.25 : 0.08);
+      nextPlayers.set(sp.id, {
+        ...prev,
+        ...sp,
+        ammo,
+        blockingUntil,
+        x: prev.x + (sp.x - prev.x) * blend,
+        y: prev.y + (sp.y - prev.y) * blend,
+        vx: gotHit ? sp.vx : prev.vx,
+        vy: gotHit ? sp.vy : prev.vy,
+        grounded: prev.grounded,
+        onIce: prev.onIce,
+        wallDir: prev.wallDir,
+        jumpsLeft: gotHit ? sp.jumpsLeft : prev.jumpsLeft,
+        coyoteTimer: prev.coyoteTimer || 0,
+        jumpBufferTimer: prev.jumpBufferTimer || 0,
+        targetX: sp.x,
+        targetY: sp.y
+      });
+    } else {
+      nextPlayers.set(sp.id, {
+        ...sp,
+        ammo,
+        blockingUntil,
+        x: shouldSnap ? sp.x : prev.x,
+        y: shouldSnap ? sp.y : prev.y,
+        coyoteTimer: sp.grounded ? COYOTE_TIME : 0,
+        jumpBufferTimer: 0,
+        targetX: sp.x,
+        targetY: sp.y
+      });
+    }
   }
   engine.players = nextPlayers;
 
@@ -382,20 +427,138 @@ function applyGuestSnapshot(snap) {
 }
 
 /**
- * Silky 60 FPS visual interpolation & extrapolation on online guests between 30Hz host snapshots.
+ * Instant 60 FPS client-side physics prediction for the local guest stickman
+ * so jumping, double-jumping, and running feel 100% as responsive as single-player!
+ */
+function predictLocalGuestPlayer(dt, inp) {
+  if (engine.phase !== 'fighting') return;
+  const p = engine.players.get(localId);
+  if (!p || !p.alive) return;
+
+  if (typeof inp.aimAngle === 'number' && !Number.isNaN(inp.aimAngle)) {
+    p.aimAngle = inp.aimAngle;
+    p.facing = Math.cos(p.aimAngle) >= 0 ? 1 : -1;
+  }
+
+  const moveDir = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
+  const accel = p.onIce ? ICE_ACCEL : (p.grounded ? MOVE_ACCEL : AIR_ACCEL);
+  if (moveDir !== 0) {
+    if (p.grounded && !p.onIce && Math.sign(p.vx) === -moveDir && Math.abs(p.vx) <= MAX_RUN_SPEED * 1.15) {
+      p.vx *= Math.max(0, 1 - 24 * dt);
+    }
+    p.vx += moveDir * accel * dt;
+    if (Math.abs(p.vx) > MAX_RUN_SPEED && Math.sign(p.vx) === moveDir) {
+      const damp = p.grounded && !p.onIce ? 14 : 6;
+      p.vx += (moveDir * MAX_RUN_SPEED - p.vx) * Math.min(1, dt * damp);
+    }
+    p.walkPhase = (p.walkPhase || 0) + dt * 16;
+  } else if (p.grounded) {
+    const friction = p.onIce ? 1.5 : GROUND_FRICTION;
+    p.vx *= Math.exp(-friction * dt);
+    if (Math.abs(p.vx) < (p.onIce ? 5 : 14)) p.vx = 0;
+  } else {
+    p.vx *= Math.exp(-2.4 * dt);
+    if (Math.abs(p.vx) < 6) p.vx = 0;
+  }
+
+  if (p.grounded) {
+    p.coyoteTimer = COYOTE_TIME;
+  } else if (p.coyoteTimer > 0) {
+    p.coyoteTimer = Math.max(0, p.coyoteTimer - dt);
+    if (p.coyoteTimer === 0 && p.jumpsLeft > 1) p.jumpsLeft = 1;
+  }
+  if (inp.jump) {
+    p.jumpBufferTimer = JUMP_BUFFER_TIME;
+  } else if (p.jumpBufferTimer > 0) {
+    p.jumpBufferTimer = Math.max(0, p.jumpBufferTimer - dt);
+  }
+
+  if (p.jumpBufferTimer > 0) {
+    if (p.grounded || p.coyoteTimer > 0) {
+      p.vy = JUMP_VY;
+      p.grounded = false;
+      p.coyoteTimer = 0;
+      p.jumpBufferTimer = 0;
+      p.jumpsLeft = 1;
+      audio.play('jump');
+    } else if (p.wallDir !== 0) {
+      p.vx = -p.wallDir * WALL_JUMP_VX;
+      p.vy = WALL_JUMP_VY;
+      p.wallDir = 0;
+      p.jumpBufferTimer = 0;
+      p.jumpsLeft = 1;
+      audio.play('jump');
+    } else if (inp.jump && p.jumpsLeft > 0) {
+      p.vy = JUMP_VY * 0.94;
+      p.jumpsLeft -= 1;
+      p.jumpBufferTimer = 0;
+      audio.play('jump');
+      engine.beams.push({
+        kind: 'jump_ring',
+        x: p.x,
+        y: p.y + PLAYER_H * 0.45,
+        color: p.color,
+        life: 0.24,
+        maxLife: 0.24
+      });
+    }
+  }
+
+  p.vy += GRAVITY * dt;
+  if (p.wallDir !== 0 && p.vy > 180) p.vy = 180;
+
+  const prevY = p.y;
+  p.x += p.vx * dt;
+  p.y += p.vy * dt;
+
+  p.grounded = false;
+  p.onIce = false;
+  p.wallDir = 0;
+  const halfW = PLAYER_W * 0.5;
+  const halfH = PLAYER_H * 0.5;
+
+  for (const plat of engine.platforms) {
+    if (plat.destroyed) continue;
+    if (p.x + halfW > plat.x && p.x - halfW < plat.x + plat.w &&
+        p.y + halfH > plat.y && p.y - halfH < plat.y + plat.h) {
+      const prevBot = prevY + halfH;
+      if (p.vy >= 0 && prevBot <= plat.y + 18) {
+        p.y = plat.y - halfH;
+        p.vy = 0;
+        p.grounded = true;
+        p.onIce = !!plat.ice;
+        p.jumpsLeft = 2;
+      } else if (p.vy < 0 && prevY - halfH >= plat.y + plat.h - 16) {
+        p.y = plat.y + plat.h + halfH;
+        p.vy = 0;
+      } else if (p.x < plat.x + plat.w * 0.5) {
+        p.x = plat.x - halfW;
+        p.vx = Math.min(0, p.vx);
+        p.wallDir = 1;
+      } else {
+        p.x = plat.x + plat.w + halfW;
+        p.vx = Math.max(0, p.vx);
+        p.wallDir = -1;
+      }
+    }
+  }
+}
+
+/**
+ * Silky 60 FPS visual interpolation & extrapolation on online guests between host snapshots.
  */
 function stepGuestSmoothing(dt) {
   const alpha = 1 - Math.exp(-22 * dt);
   for (const p of engine.players.values()) {
     if (!p.alive) continue;
-    if (typeof p.targetX === 'number' && typeof p.targetY === 'number') {
-      // Gently advance target by velocity (clamped) and smoothly blend rendered position
+    if (p.id !== localId && typeof p.targetX === 'number' && typeof p.targetY === 'number') {
+      // Gently advance remote players by velocity and smoothly blend rendered position
       p.targetX += (p.vx || 0) * dt * 0.55;
       p.targetY += (p.vy || 0) * dt * 0.55;
       p.x += (p.targetX - p.x) * alpha;
       p.y += (p.targetY - p.y) * alpha;
+      if (Math.abs(p.vx || 0) > 25 && p.grounded) p.walkPhase = (p.walkPhase || 0) + dt * 16;
     }
-    if (Math.abs(p.vx || 0) > 25 && p.grounded) p.walkPhase = (p.walkPhase || 0) + dt * 16;
     if (p.hitFlash > 0) p.hitFlash = Math.max(0, p.hitFlash - dt);
     if (p.meleeAnim > 0) p.meleeAnim = Math.max(0, p.meleeAnim - dt);
   }
@@ -645,18 +808,26 @@ function loop(nowMs) {
 
   if (inGame) {
     if (mode === 'online' && !isHost) {
-      // Guest: NEVER drop one-shot inputs on skipped frames! Send immediately on action or at 30Hz.
+      // Guest: run instant local prediction for own stickman + never drop one-shot inputs!
       const p1Inp = buildLocalP1Input(false);
+      const slow = !!net?.isSlowTransport?.();
+      const sendIntervalMs = slow ? 220 : 30;
       const hasUrgent = p1Inp.jump || p1Inp.block || p1Inp.throwW;
       const moveSig = `${p1Inp.left ? 1 : 0}${p1Inp.right ? 1 : 0}${p1Inp.fire ? 1 : 0}`;
       const stateChanged = moveSig !== lastGuestInputSig;
-      if (hasUrgent || stateChanged || now - lastNetSentAt >= 33) {
+
+      // Predict own stickman immediately on this frame
+      predictLocalGuestPlayer(dt, p1Inp);
+
+      if (hasUrgent || (stateChanged && (!slow || now - lastNetSentAt >= 90)) || (!slow && now - lastNetSentAt >= sendIntervalMs)) {
         lastNetSentAt = now;
         lastGuestInputSig = moveSig;
         pendingJumpP1 = false;
         pendingBlockP1 = false;
         pendingThrowP1 = false;
         net?.sendInput(p1Inp);
+      } else if (hasUrgent) {
+        // Keep pending flags armed until transmitted
       }
       stepGuestSmoothing(dt);
     } else {
@@ -681,7 +852,8 @@ function loop(nowMs) {
       }
       updateHUD();
 
-      if (mode === 'online' && net && now - lastNetSentAt >= 33) {
+      const hostIntervalMs = net?.isSlowTransport?.() ? 240 : 30;
+      if (mode === 'online' && net && now - lastNetSentAt >= hostIntervalMs) {
         lastNetSentAt = now;
         const evBatch = pendingNetEvents;
         pendingNetEvents = [];

@@ -1,20 +1,30 @@
-// StickBrawl – 2–4 Player Online Multiplayer over MQTT/WSS (Zero Backend)
+// StickBrawl – 2–4 Player Online Multiplayer
+// Signaling & fallback over MQTT/WSS (and ntfy.sh HTTPS), with automatic upgrade to
+// direct Peer-to-Peer WebRTC DataChannel (UDP-style, unordered, 0 retransmits) for
+// ultra-low-latency 60Hz action without ever hitting ntfy.sh rate limits!
 
 import { MAX_PLAYERS } from './engine.js';
 
 export const TOPIC_PREFIX = 'greenthumb-stickbrawl-v1-';
 const MAX_SEEN = 800;
 const JOIN_RETRY_MS = 1500;
-const JOIN_TIMEOUT_MS = 9000;
+const JOIN_TIMEOUT_MS = 10000;
 const HEARTBEAT_INTERVAL_MS = 2500;
 const HEARTBEAT_IDLE_MS = 2000;
-const STALE_PLAYER_MS = 10000;
+const STALE_PLAYER_MS = 12000;
 
 export const MQTT_BROKERS = [
   { id: 'emqx', url: 'wss://broker.emqx.io:8084/mqtt' },
   { id: 'hivemq', url: 'wss://broker.hivemq.com:8884/mqtt' },
   { id: 'mosquitto', url: 'wss://test.mosquitto.org:8081' }
 ];
+
+const RTC_CONFIG = {
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' }
+  ]
+};
 
 function uid(len = 8) {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -32,6 +42,25 @@ function uid(len = 8) {
 
 export function generateRoomCode() {
   return uid(5);
+}
+
+function waitIceComplete(pc, timeoutMs = 800) {
+  return new Promise((resolve) => {
+    if (pc.iceGatheringState === 'complete') { resolve(); return; }
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      pc.removeEventListener?.('icegatheringstatechange', onState);
+      resolve();
+    };
+    const onState = () => {
+      if (pc.iceGatheringState === 'complete') finish();
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    pc.addEventListener?.('icegatheringstatechange', onState);
+  });
 }
 
 export class StickNetClient {
@@ -59,10 +88,16 @@ export class StickNetClient {
           return mqttGlobal ? mqttGlobal.connect(url, mqttOpts) : null;
         });
 
+    this.createPeerConnection = typeof opts.createPeerConnection === 'function'
+      ? opts.createPeerConnection
+      : (typeof RTCPeerConnection !== 'undefined' ? (() => new RTCPeerConnection(RTC_CONFIG)) : null);
+
     this.topic = TOPIC_PREFIX + this.code;
     this.clients = new Map();
     this.connectedBrokers = new Set();
-    this.activeBrokerId = null;
+    this.activeBrokerId = null; // Guest's locked broker
+    this.guestBrokers = new Map(); // Host: guestId -> brokerId
+    this.rtcPeers = new Map(); // peerId -> { pc, dc, open }
     this.closed = false;
 
     this._seq = 0;
@@ -89,8 +124,48 @@ export class StickNetClient {
     this._joinRetryTimer = null;
     this._joinTimeoutTimer = null;
     this._connectTimeoutTimer = null;
+    this._ntfyDelayTimer = null;
 
     this._connect();
+  }
+
+  /**
+   * Returns true if realtime gameplay packets must traverse slow HTTP ntfy.sh
+   * (i.e. WebRTC P2P is not open AND we are relying on ntfy).
+   */
+  isSlowTransport() {
+    if (this.isHost) {
+      for (const p of this.players.values()) {
+        if (p.id === this.myId || p.isBot) continue;
+        const rtc = this.rtcPeers.get(p.id);
+        if (rtc && rtc.open) continue;
+        if (this.guestBrokers.get(p.id) === 'ntfy') return true;
+      }
+      return false;
+    }
+    const hostRtc = this._getOpenGuestRtc();
+    if (hostRtc) return false;
+    return this.activeBrokerId === 'ntfy';
+  }
+
+  hasDirectP2P() {
+    if (this.isHost) {
+      let anyGuest = false;
+      for (const p of this.players.values()) {
+        if (p.id === this.myId || p.isBot) continue;
+        anyGuest = true;
+        if (this.rtcPeers.get(p.id)?.open) return true;
+      }
+      return !anyGuest ? false : false;
+    }
+    return !!this._getOpenGuestRtc();
+  }
+
+  _getOpenGuestRtc() {
+    for (const entry of this.rtcPeers.values()) {
+      if (entry.open && entry.dc && entry.dc.readyState === 'open') return entry;
+    }
+    return null;
   }
 
   _nextMsgId() {
@@ -120,9 +195,12 @@ export class StickNetClient {
       }
     };
     if (this.isHost || !startedAny) {
-      startNtfy();
+      // Delay host ntfy slightly so MQTT connects first when available
+      this._ntfyDelayTimer = setTimeout(startNtfy, startedAny ? 1200 : 0);
     } else {
-      setTimeout(() => { if (!this.closed && this.connectedBrokers.size === 0) startNtfy(); }, 2500);
+      this._ntfyDelayTimer = setTimeout(() => {
+        if (!this.closed && !this._welcomed) startNtfy();
+      }, 2500);
     }
     if (!startedAny) {
       this.onError('MQTT-Bibliothek konnte nicht geladen werden.');
@@ -187,6 +265,106 @@ export class StickNetClient {
     }
   }
 
+  // ---------- WebRTC Direct P2P DataChannel Upgrade (Bundled ICE = 1 Offer + 1 Answer!) ----------
+  _closeRtcPeer(peerId) {
+    const entry = this.rtcPeers.get(peerId);
+    if (!entry) return;
+    this.rtcPeers.delete(peerId);
+    try { entry.dc?.close(); } catch {}
+    try { entry.pc?.close(); } catch {}
+  }
+
+  _bindDataChannel(peerId, dc, entry) {
+    dc.onopen = () => {
+      if (this.closed) { try { dc.close(); } catch {} return; }
+      entry.open = true;
+      if (!this.isHost) {
+        this.onStatus('Verbunden (Direkt P2P ⚡)');
+      } else {
+        this.onStatus('Host (Direkt P2P ⚡)');
+      }
+    };
+    dc.onclose = () => { entry.open = false; };
+    dc.onerror = () => { entry.open = false; };
+    dc.onmessage = (ev) => {
+      if (this.closed) return;
+      let msg;
+      try { msg = JSON.parse(typeof ev.data === 'string' ? ev.data : String(ev.data)); } catch { return; }
+      if (!msg || !msg.type) return;
+      const now = Date.now();
+      if (this.players.has(peerId)) this.players.get(peerId).lastSeen = now;
+      if (msg.type === 'inp' && this.isHost && msg.inp) {
+        this.onGuestInput(peerId, msg.inp);
+      } else if (msg.type === 'snap' && !this.isHost && msg.snap) {
+        this.onSnapshot(msg.snap);
+      }
+    };
+  }
+
+  async _startHostRtcOffer(guestId, brokerId) {
+    if (!this.isHost || !this.createPeerConnection || this.closed) return;
+    if (this.rtcPeers.has(guestId)) return;
+    try {
+      const pc = this.createPeerConnection();
+      if (!pc || typeof pc.createDataChannel !== 'function') return;
+      const dc = pc.createDataChannel('sb', { ordered: false, maxRetransmits: 0 });
+      const entry = { pc, dc, open: false };
+      this.rtcPeers.set(guestId, entry);
+      this._bindDataChannel(guestId, dc, entry);
+
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await waitIceComplete(pc, 800);
+      if (this.closed || !this.rtcPeers.has(guestId)) return;
+
+      this._send({
+        type: 'rtc_offer',
+        to: guestId,
+        sdp: pc.localDescription?.sdp || offer.sdp
+      }, { brokerId });
+    } catch {
+      this._closeRtcPeer(guestId);
+    }
+  }
+
+  async _handleGuestRtcOffer(hostId, sdp, brokerId) {
+    if (this.isHost || !this.createPeerConnection || !sdp || this.closed) return;
+    this._closeRtcPeer(hostId);
+    try {
+      const pc = this.createPeerConnection();
+      if (!pc) return;
+      const entry = { pc, dc: null, open: false };
+      this.rtcPeers.set(hostId, entry);
+      pc.ondatachannel = (ev) => {
+        entry.dc = ev.channel;
+        this._bindDataChannel(hostId, ev.channel, entry);
+      };
+
+      await pc.setRemoteDescription({ type: 'offer', sdp });
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      await waitIceComplete(pc, 800);
+      if (this.closed || !this.rtcPeers.has(hostId)) return;
+
+      this._send({
+        type: 'rtc_answer',
+        to: hostId,
+        sdp: pc.localDescription?.sdp || answer.sdp
+      }, { brokerId });
+    } catch {
+      this._closeRtcPeer(hostId);
+    }
+  }
+
+  async _handleHostRtcAnswer(guestId, sdp) {
+    if (!this.isHost || !sdp || this.closed) return;
+    const entry = this.rtcPeers.get(guestId);
+    if (!entry || !entry.pc) return;
+    try {
+      await entry.pc.setRemoteDescription({ type: 'answer', sdp });
+    } catch {}
+  }
+
   _startGuestJoinTimers() {
     clearInterval(this._joinRetryTimer);
     clearTimeout(this._joinTimeoutTimer);
@@ -221,10 +399,20 @@ export class StickNetClient {
     let targets = [];
     if (opts.brokerId) {
       if (this.connectedBrokers.has(opts.brokerId)) targets = [opts.brokerId];
+    } else if (opts.brokerIds) {
+      targets = opts.brokerIds.filter((id) => this.connectedBrokers.has(id));
     } else if (!this.isHost && this.activeBrokerId) {
       targets = this.connectedBrokers.has(this.activeBrokerId) ? [this.activeBrokerId] : [];
     } else {
-      targets = Array.from(this.connectedBrokers);
+      // Host default: send only on brokers where guests actually live (never spam ntfy if no guest uses it!)
+      if (this.isHost && this.guestBrokers.size > 0) {
+        const needed = new Set(this.guestBrokers.values());
+        targets = Array.from(needed).filter((id) => this.connectedBrokers.has(id));
+      }
+      if (targets.length === 0) {
+        targets = Array.from(this.connectedBrokers).filter((id) => id !== 'ntfy');
+        if (targets.length === 0 && this.connectedBrokers.has('ntfy')) targets = ['ntfy'];
+      }
     }
     let sent = false;
     for (const bId of targets) {
@@ -238,6 +426,8 @@ export class StickNetClient {
   _sendHeartbeat() {
     if (this.closed) return;
     if (!this.isHost && !this._welcomed) return;
+    // Skip relay heartbeat if direct P2P is already carrying live traffic
+    if (!this.isHost && this._getOpenGuestRtc()) return;
     if (Date.now() - this._lastOutboundAt > HEARTBEAT_IDLE_MS) this._send({ type: 'hb' });
   }
 
@@ -269,10 +459,25 @@ export class StickNetClient {
           isBot: false,
           lastSeen: now
         });
+        // Remember which broker this guest uses (prefer non-ntfy if already set)
+        if (!this.guestBrokers.has(msg.from) || this.guestBrokers.get(msg.from) === 'ntfy') {
+          this.guestBrokers.set(msg.from, brokerId);
+        }
         const list = Array.from(this.players.values());
         this._send({ type: 'welcome', to: msg.from, players: list }, { brokerId });
         this._send({ type: 'roster', players: list });
         this.onRoster(list);
+
+        // Immediately initiate direct WebRTC DataChannel upgrade!
+        this._startHostRtcOffer(msg.from, brokerId);
+        break;
+      }
+      case 'rtc_offer': {
+        this._handleGuestRtcOffer(msg.from, msg.sdp, brokerId);
+        break;
+      }
+      case 'rtc_answer': {
+        this._handleHostRtcAnswer(msg.from, msg.sdp);
         break;
       }
       case 'full': {
@@ -316,6 +521,8 @@ export class StickNetClient {
         break;
       }
       case 'leave': {
+        this.guestBrokers.delete(msg.from);
+        this._closeRtcPeer(msg.from);
         if (this.players.delete(msg.from)) {
           this.onPlayerLeave(msg.from);
           const list = Array.from(this.players.values());
@@ -334,6 +541,8 @@ export class StickNetClient {
       if (id === this.myId || p.isBot) continue;
       if (now - (p.lastSeen || 0) > STALE_PLAYER_MS) {
         this.players.delete(id);
+        this.guestBrokers.delete(id);
+        this._closeRtcPeer(id);
         this.onPlayerLeave(id);
         const list = Array.from(this.players.values());
         if (this.isHost) this._send({ type: 'roster', players: list });
@@ -343,14 +552,38 @@ export class StickNetClient {
   }
 
   sendInput(inp) {
-    if (!this.closed && !this.isHost && this._welcomed) {
-      this._send({ type: 'inp', inp });
+    if (this.closed || this.isHost || !this._welcomed) return;
+    const rtc = this._getOpenGuestRtc();
+    if (rtc) {
+      try {
+        rtc.dc.send(JSON.stringify({ type: 'inp', inp }));
+        this._lastOutboundAt = Date.now();
+        return;
+      } catch {}
     }
+    this._send({ type: 'inp', inp });
   }
 
   broadcastSnapshot(snap) {
-    if (this.isHost && !this.closed) {
-      this._send({ type: 'snap', snap });
+    if (!this.isHost || this.closed) return;
+    const rtcStr = JSON.stringify({ type: 'snap', snap });
+    const fallbackBrokers = new Set();
+
+    for (const p of this.players.values()) {
+      if (p.id === this.myId || p.isBot) continue;
+      const rtc = this.rtcPeers.get(p.id);
+      if (rtc && rtc.open && rtc.dc && rtc.dc.readyState === 'open') {
+        try {
+          rtc.dc.send(rtcStr);
+          continue;
+        } catch {}
+      }
+      const bId = this.guestBrokers.get(p.id);
+      if (bId) fallbackBrokers.add(bId);
+    }
+
+    if (fallbackBrokers.size > 0) {
+      this._send({ type: 'snap', snap }, { brokerIds: Array.from(fallbackBrokers) });
     }
   }
 
@@ -363,6 +596,8 @@ export class StickNetClient {
     clearInterval(this._joinRetryTimer);
     clearTimeout(this._joinTimeoutTimer);
     clearTimeout(this._connectTimeoutTimer);
+    clearTimeout(this._ntfyDelayTimer);
+    for (const id of Array.from(this.rtcPeers.keys())) this._closeRtcPeer(id);
     for (const id of Array.from(this.clients.keys())) this._closeBroker(id);
   }
 }
