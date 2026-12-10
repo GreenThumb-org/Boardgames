@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Bausteine – 3D Blueprint-Bauwettkampf (1–4 Spieler)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css?v=20261210" />
+  <link rel="stylesheet" href="../shared/menu.css?v=20261209" />
+  <script src="../shared/menu-helpers.js?v=20261209"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+  <script src="../shared/room.js?v=20261210b"></script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- In-Game Blueprint HUD -->
+  <div id="hud" class="hud hidden">
+    <div class="hud-top">
+      <div class="hud-group hud-left">
+        <button id="btn-menu" class="bp-btn" type="button" title="Zurück zur Lobby">Lobby</button>
+        <button id="btn-mute" class="bp-btn bp-icon-btn" type="button" title="Ton an/aus">🔊</button>
+        <div class="bp-chip bp-title-chip">
+          <span class="bp-chip-label">BAUPLAN</span>
+          <span id="hud-blueprint-name" class="bp-chip-value">Karotte</span>
+        </div>
+      </div>
+
+      <div class="hud-group hud-center">
+        <div class="bp-metric">
+          <span class="bp-metric-label">ZEIT</span>
+          <span id="hud-timer" class="bp-metric-value mono">00:00.0</span>
+        </div>
+        <div class="bp-metric bp-metric-accent">
+          <span class="bp-metric-label">FORTSCHRITT</span>
+          <span id="hud-progress" class="bp-metric-value mono">0%</span>
+        </div>
+      </div>
+
+      <div class="hud-group hud-right">
+        <div id="hud-leaderboard" class="hud-leaderboard" aria-label="Rangliste"></div>
+      </div>
+    </div>
+
+    <!-- Synchronized 3-2-1 Countdown Banner -->
+    <div id="countdown-banner" class="countdown-banner hidden" aria-live="assertive">3</div>
+
+    <!-- Right-side Compact Tool Controls -->
+    <div class="hud-tools" aria-label="Bauwerkzeuge">
+      <button id="btn-undo" class="bp-tool-btn" type="button" title="Rückgängig (Z)">
+        <span class="tool-icon">↶</span>
+        <span class="tool-label">Undo</span>
+        <kbd>Z</kbd>
+      </button>
+      <button id="btn-redo" class="bp-tool-btn" type="button" title="Wiederholen (Y)">
+        <span class="tool-icon">↷</span>
+        <span class="tool-label">Redo</span>
+        <kbd>Y</kbd>
+      </button>
+      <button id="btn-rotate" class="bp-tool-btn" type="button" title="Stein drehen (R / Rechtsklick)">
+        <span class="tool-icon">⟳</span>
+        <span class="tool-label">Drehen</span>
+        <kbd>R</kbd>
+      </button>
+      <button id="btn-guide-mode" class="bp-tool-btn" type="button" title="Bauplan-Ansicht umschalten">
+        <span class="tool-icon">⊞</span>
+        <span class="tool-label">Plan: Voll</span>
+      </button>
+      <button id="btn-reset-cam" class="bp-tool-btn" type="button" title="Kamera zurücksetzen (Leertaste)">
+        <span class="tool-icon">⌖</span>
+        <span class="tool-label">Kamera</span>
+        <kbd>␣</kbd>
+      </button>
+    </div>
+
+    <!-- Bottom Parts Tray (visible during building) -->
+    <div class="hud-bottom">
+      <div class="controls-strip">
+        <span><b>Linksklick:</b> Stein greifen &amp; setzen</span>
+        <span>&middot;</span>
+        <span><b>Rechtsklick-Zug:</b> Kamera drehen</span>
+        <span>&middot;</span>
+        <span><b>Rechtsklick-Tipp / R:</b> Stein drehen</span>
+        <span>&middot;</span>
+        <span><b>Mausrad:</b> Zoom</span>
+        <span>&middot;</span>
+        <span><b>Entf:</b> Löschen</span>
+      </div>
+      <div id="parts-tray" class="parts-tray" aria-label="Verfügbare Bausteine"></div>
+    </div>
+
+    <!-- Post-Build Inspection Bar (shown after 100% completion) -->
+    <div id="inspect-bar" class="inspect-bar hidden" aria-label="Inspektionsmodus">
+      <div class="inspect-head">
+        <span class="inspect-badge">INSPEKTION</span>
+        <h2 id="inspect-title" class="inspect-title">Modell fertiggestellt!</h2>
+      </div>
+
+      <div class="inspect-controls">
+        <label class="inspect-control" for="inspect-explode">
+          <span>Explosionsansicht</span>
+          <input id="inspect-explode" type="range" min="0" max="100" value="0" />
+        </label>
+
+        <label class="inspect-control" for="inspect-layer">
+          <span>Ebenen-Schnitt</span>
+          <input id="inspect-layer" type="range" min="1" max="10" value="10" />
+        </label>
+
+        <label class="inspect-control inspect-select-wrap" for="inspect-viewer-select">
+          <span>Ansicht</span>
+          <select id="inspect-viewer-select" class="bp-select">
+            <option value="self">Mein Modell</option>
+            <option value="solution">Bauplan-Lösung</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="inspect-actions">
+        <button id="btn-next-round" class="bp-btn bp-btn-primary" type="button">Nächste Runde</button>
+        <button id="btn-back-lobby" class="bp-btn" type="button">Zur Lobby</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GreenThumbGames Shared Lobby Overlay -->
+  <div id="lobby-overlay" class="gt-canvas-menu">
+    <header class="gt-topbar">
+      <a class="gt-back" href="../index.html">&larr; Spieleübersicht</a>
+      <span class="gt-brand">GreenThumb<span>Games</span></span>
+    </header>
+
+    <div class="gt-shell">
+      <div class="gt-hero">
+        <div class="gt-hero-head">
+          <h1 class="gt-title">Bau<span>steine</span></h1>
+          <span class="gt-pill">3D &middot; 1–4 Spieler</span>
+        </div>
+        <p class="gt-lead">Baue 3D-Modelle nach Blueprint-Vorlage auf Zeit – alleine im Zeitfahren oder live im Bauwettkampf mit bis zu 4 Spielern.</p>
+      </div>
+
+      <!-- Step 1: Connect / Solo -->
+      <div id="connect-step" class="gt-menu-grid">
+        <div class="gt-panel">
+          <h2>Spielen</h2>
+          <p class="gt-sub">Starte sofort ein Solo-Zeitfahren oder erstelle einen Online-Raum für Freunde.</p>
+
+          <label class="gt-field" for="input-name">
+            <span>Dein Baumeister-Name</span>
+            <input id="input-name" class="gt-input" type="text" maxlength="14" placeholder="z.B. Architekt" />
+          </label>
+
+          <div class="gt-btn-row" style="margin-bottom:14px">
+            <button id="btn-solo" class="gt-btn primary" type="button">Solo-Zeitfahren</button>
+            <button id="btn-create" class="gt-btn" type="button">Online-Raum erstellen</button>
+          </div>
+
+          <label class="gt-field" for="input-code">
+            <span>Mit Raumcode beitreten</span>
+            <div style="display:flex;gap:10px">
+              <input id="input-code" class="gt-input" style="text-transform:uppercase;letter-spacing:.14em;font-weight:700" type="text" maxlength="6" placeholder="ABCDE" />
+              <button id="btn-join" class="gt-btn" type="button">Beitreten</button>
+            </div>
+          </label>
+
+          <p id="lobby-error" class="gt-error hidden"></p>
+        </div>
+
+        <div class="gt-panel">
+          <h2>Steuerung &amp; Ablauf</h2>
+          <ul class="gt-rules">
+            <li><b>Steine setzen:</b> Baustein aus der unteren Leiste ziehen oder gesetzte Steine einfach von oben greifen.</li>
+            <li><b>Drehen &amp; Korrigieren:</b> Taste <b>R</b> oder kurzer Rechtsklick dreht um 90°; <b>Z / Y</b> für Undo &amp; Redo.</li>
+            <li><b>3D-Kamera:</b> Rechtsklick-Zug dreht die Ansicht, WASD/Mittelklick schwenkt, Mausrad zoomt, <b>Leertaste</b> setzt zurück.</li>
+            <li><b>Inspektion:</b> Nach 100% kannst du dein fertiges Modell (und das deiner Freunde) schichtweise &amp; explodiert begutachten.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Step 2: Room Lobby -->
+      <div id="room-step" class="gt-menu-grid hidden">
+        <div class="gt-panel">
+          <div class="gt-code-hero">
+            <span class="gt-code-hero-label">Raumcode</span>
+            <div id="room-code" class="gt-code-value">-----</div>
+            <div class="gt-copy-row">
+              <button id="btn-copy-code" class="gt-btn sm" type="button">Code kopieren</button>
+              <button id="btn-copy-link" class="gt-btn sm" type="button">Link kopieren</button>
+            </div>
+          </div>
+          <p class="gt-status"><span id="conn-status" class="status-pill">Verbinde...</span></p>
+          <p id="room-hint" class="gt-status"></p>
+        </div>
+
+        <div class="gt-panel stack">
+          <label class="gt-field" for="blueprint-select">
+            <span>Bauplan auswählen</span>
+            <select id="blueprint-select" class="gt-input">
+              <option value="carrot">Karotte (Leicht)</option>
+              <option value="letter_a">Buchstabe A (Leicht)</option>
+              <option value="letter_b">Buchstabe B (Mittel)</option>
+              <option value="tree">Kleiner Baum (Mittel)</option>
+              <option value="house">Häuschen (Mittel)</option>
+              <option value="cup">Tasse (Knifflig)</option>
+            </select>
+          </label>
+
+          <div class="roster-box">
+            <div class="roster-head">
+              <span>Baumeister im Raum (<span id="roster-count">1</span>/4)</span>
+              <span class="muted">Ziel: 100% Bauplan-Treffer</span>
+            </div>
+            <div id="roster-list" class="roster-list"></div>
+          </div>
+
+          <div class="gt-footer-bar">
+            <button id="btn-leave" class="gt-btn ghost" type="button">Verlassen</button>
+            <div class="gt-btn-row">
+              <button id="btn-start" class="gt-btn primary" type="button">Bauwettkampf starten</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    window.addEventListener('DOMContentLoaded', function () {
+      if (!window.GTMenu) return;
+      GTMenu.bindCopyLink('btn-copy-link', function () {
+        return (document.getElementById('room-code') || {}).textContent;
+      });
+      GTMenu.prefillCodeFromUrl('input-code');
+    });
+  </script>
+
+  <script type="module" src="js/main.js?v=20261210"></script>
+</body>
+</html>
