@@ -28,13 +28,14 @@ function getWorldNormal(hit, target) {
 }
 
 export class BrickInteraction {
-  constructor({ camera, domElement, engine, scene, onMutate, onSfx }) {
+  constructor({ camera, domElement, engine, scene, onMutate, onSfx, onAnchorChange }) {
     this.camera = camera;
     this.domElement = domElement;
     this.engine = engine;
     this.scene = scene;
     this.onMutate = onMutate || null;
     this.onSfx = onSfx || null;
+    this.onAnchorChange = onAnchorChange || null;
 
     this.enabled = true;
     this.selectedId = null;
@@ -78,6 +79,7 @@ export class BrickInteraction {
           type: brick.type,
           color: brick.color,
           rot: brick.rot,
+          anchorIdx: 0,
           ghost: null,
           valid: false,
           pointerId: e.pointerId,
@@ -122,6 +124,7 @@ export class BrickInteraction {
       const drag = this._drag;
       this._drag = null;
       this.scene.setGhost?.(null);
+      this.onAnchorChange?.(0, 0);
 
       if (!this.enabled) return;
 
@@ -202,6 +205,7 @@ export class BrickInteraction {
       type,
       color,
       rot: 0,
+      anchorIdx: 0,
       ghost: null,
       valid: false,
       pointerId: pointerEvent?.pointerId ?? null,
@@ -210,24 +214,45 @@ export class BrickInteraction {
       activated: true,
     };
 
+    const { w, d } = getBrickDims(type, 0);
+    this.onAnchorChange?.(0, w * d);
     this.onSfx?.('pickup');
     if (pointerEvent) {
       this._updateGhostAt(clientX, clientY);
     }
   }
 
-  rotateHeld() {
+  isHolding() {
+    return Boolean(this._drag && this._drag.activated);
+  }
+
+  cycleAnchor(delta = 1) {
+    if (!this.enabled || !this._drag || !this._drag.activated) return false;
+    const { w, d } = getBrickDims(this._drag.type, this._drag.rot);
+    const total = Math.max(1, w * d);
+    this._drag.anchorIdx = ((this._drag.anchorIdx || 0) + delta + total * 4) % total;
+    this._updateGhostAt(this._lastClientX, this._lastClientY);
+    this.onAnchorChange?.(this._drag.anchorIdx, total);
+    this.onSfx?.('rotate');
+    return true;
+  }
+
+  rotateHeld(delta = 90) {
     if (!this.enabled) return false;
 
     if (this._drag && this._drag.activated) {
-      this._drag.rot = normalizeRot(this._drag.rot + 90);
+      this._drag.rot = normalizeRot(this._drag.rot + delta);
+      const { w, d } = getBrickDims(this._drag.type, this._drag.rot);
+      const total = Math.max(1, w * d);
+      this._drag.anchorIdx = (this._drag.anchorIdx || 0) % total;
       this._updateGhostAt(this._lastClientX, this._lastClientY);
+      this.onAnchorChange?.(this._drag.anchorIdx, total);
       this.onSfx?.('rotate');
       return true;
     }
 
     if (this.selectedId) {
-      const res = this.engine.rotateBrick(this.selectedId, 90);
+      const res = this.engine.rotateBrick(this.selectedId, delta);
       if (res.ok) {
         this.onSfx?.('rotate');
         this.onMutate?.();
@@ -247,6 +272,7 @@ export class BrickInteraction {
       const drag = this._drag;
       this._drag = null;
       this.scene.setGhost?.(null);
+      this.onAnchorChange?.(0, 0);
 
       if (drag.mode === 'move' && drag.id) {
         const res = this.engine.removeBrick(drag.id);
@@ -340,7 +366,7 @@ export class BrickInteraction {
   _updateGhostAt(clientX, clientY) {
     if (!this._drag) return;
     this._updateGhostForDrag(this._drag, clientX, clientY);
-    this.scene.setGhost?.(this._drag.ghost, this._drag.valid);
+    this.scene.setGhost?.(this._drag.ghost, this._drag.valid, this._drag.anchorStud || null);
   }
 
   _updateGhostForDrag(drag, clientX, clientY) {
@@ -413,8 +439,16 @@ export class BrickInteraction {
     }
 
     const { w, d } = getBrickDims(drag.type, drag.rot);
-    const gx = Math.round(wx / STUD_SIZE - w * 0.5);
-    const gz = Math.round(wz / STUD_SIZE - d * 0.5);
+    const totalStuds = Math.max(1, w * d);
+    const aIdx = ((drag.anchorIdx || 0) % totalStuds + totalStuds) % totalStuds;
+    const ax = aIdx % w;
+    const az = Math.floor(aIdx / w);
+
+    // Lock the brick's active anchor stud directly onto the hovered stud cell!
+    const targetStudX = Math.floor(wx / STUD_SIZE);
+    const targetStudZ = Math.floor(wz / STUD_SIZE);
+    const gx = targetStudX - ax;
+    const gz = targetStudZ - az;
 
     const occupied = this.engine.getOccupiedSet(excludeId);
     const gy = findDropY(drag.type, gx, gz, drag.rot, occupied, minY);
@@ -429,6 +463,7 @@ export class BrickInteraction {
     };
 
     drag.ghost = ghost;
+    drag.anchorStud = { x: targetStudX, z: targetStudZ, idx: aIdx, total: totalStuds };
     drag.valid = this.engine.canPlace(ghost, excludeId);
   }
 

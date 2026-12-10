@@ -101,10 +101,17 @@ const dom = {
   countdownBanner: $('countdown-banner'),
   btnUndo: $('btn-undo'),
   btnRedo: $('btn-redo'),
+  btnCycleStud: $('btn-cycle-stud'),
+  cycleStudLabel: $('cycle-stud-label'),
   btnRotate: $('btn-rotate'),
   btnGuideMode: $('btn-guide-mode'),
   btnResetCam: $('btn-reset-cam'),
   partsTray: $('parts-tray'),
+
+  refPreviewWidget: $('ref-preview-widget'),
+  refPreviewCanvas: $('ref-preview-canvas'),
+  btnPreviewExplode: $('btn-preview-explode'),
+  btnPreviewExpand: $('btn-preview-expand'),
 
   inspectBar: $('inspect-bar'),
   inspectTitle: $('inspect-title'),
@@ -145,9 +152,10 @@ const engine = new BausteineEngine();
 const audio = new BausteineAudio();
 const scene = new BausteineScene(dom.canvas);
 const cameraCtrl = new PolyBridgeCamera(scene.camera, dom.canvas, {
+  canKeyboardPan: () => !interaction.isHolding(),
   onQuickRightClick: () => {
     if (engine.phase === 'building') {
-      interaction.rotateHeld();
+      interaction.rotateHeld(90);
     }
   },
 });
@@ -159,8 +167,57 @@ const interaction = new BrickInteraction({
   scene,
   onMutate: () => handleBuildMutation(),
   onSfx: (kind) => playSfx(kind),
+  onAnchorChange: (idx, total) => {
+    if (!dom.cycleStudLabel) return;
+    dom.cycleStudLabel.textContent = total > 1 ? `Noppe ${idx + 1}/${total}` : 'Noppe';
+  },
 });
 interaction.setEnabled(false);
+
+// Top-left expandable 3D Reference Preview (same Poly Bridge controls + smooth click-to-explode!)
+const previewScene = dom.refPreviewCanvas ? new BausteineScene(dom.refPreviewCanvas) : null;
+const previewCam = previewScene
+  ? new PolyBridgeCamera(previewScene.camera, dom.refPreviewCanvas, {
+      enableKeyboard: false,
+      allowLeftOrbit: true,
+      onQuickLeftClick: () => {
+        if (!previewExpanded) togglePreviewExpand();
+        else togglePreviewExplode();
+      },
+    })
+  : null;
+let previewSolutionBricks = [];
+let previewExplodeTarget = 0;
+let previewExplodeCurrent = 0;
+let previewExpanded = false;
+
+function loadPreviewBlueprint(bp) {
+  if (!previewScene || !bp) return;
+  previewSolutionBricks = blueprintToRenderBricks(bp);
+  previewExplodeTarget = 0;
+  previewExplodeCurrent = 0;
+  dom.btnPreviewExplode?.classList.remove('active');
+  previewScene.setBlueprintGuide(null);
+  previewScene.syncBricks(previewSolutionBricks, { explode: 0, maxLayer: 99 });
+  const maxY = getMaxLayerIndex(previewSolutionBricks);
+  previewCam?.frameBounds(0, (maxY + 1) * BRICK_H);
+  previewScene.resize();
+}
+
+function togglePreviewExplode() {
+  previewExplodeTarget = previewExplodeTarget > 0.5 ? 0 : 1;
+  dom.btnPreviewExplode?.classList.toggle('active', previewExplodeTarget > 0.5);
+  playSfx(previewExplodeTarget > 0.5 ? 'pickup' : 'snap');
+}
+
+function togglePreviewExpand() {
+  if (!dom.refPreviewWidget) return;
+  previewExpanded = !previewExpanded;
+  dom.refPreviewWidget.classList.toggle('expanded', previewExpanded);
+  if (dom.btnPreviewExpand) dom.btnPreviewExpand.textContent = previewExpanded ? '⤡' : '⤢';
+  previewScene?.resize();
+  setTimeout(() => previewScene?.resize(), 260);
+}
 
 // ---------------------------------------------------------------------------
 // Application State
@@ -173,7 +230,7 @@ const state = {
   mySeat: 0,
   welcomed: false,
   selectedBlueprintId: BLUEPRINTS[0].id,
-  guideMode: 'full', // 'full' | 'layer' | 'off'
+  guideMode: 'layer', // Layer-by-layer mode active by default ('layer' | 'full' | 'off')
 
   // Roster & scores
   // Host maintains full roster; guests receive compact roster/lb updates
@@ -877,6 +934,7 @@ function startRaceSequence(blueprintId, startAtMs) {
   scene.setGhost(null);
   scene.setSelectedBrick(null);
   updateBlueprintGuideVisual();
+  loadPreviewBlueprint(bp);
   cameraCtrl.reset();
   renderPartsTray();
   updateHistoryButtons();
@@ -1406,11 +1464,22 @@ dom.btnMute?.addEventListener('click', () => {
 
 dom.btnUndo?.addEventListener('click', () => doUndo());
 dom.btnRedo?.addEventListener('click', () => doRedo());
+dom.btnCycleStud?.addEventListener('click', () => {
+  if (engine.phase === 'building') interaction.cycleAnchor(1);
+});
 dom.btnRotate?.addEventListener('click', () => {
-  if (engine.phase === 'building') interaction.rotateHeld();
+  if (engine.phase === 'building') interaction.rotateHeld(90);
 });
 dom.btnGuideMode?.addEventListener('click', () => cycleGuideMode());
 dom.btnResetCam?.addEventListener('click', () => cameraCtrl.reset());
+dom.btnPreviewExplode?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  togglePreviewExplode();
+});
+dom.btnPreviewExpand?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  togglePreviewExpand();
+});
 
 // Inspection controls
 dom.inspectExplode?.addEventListener('input', () => {
@@ -1461,14 +1530,29 @@ function onKeyDown(e) {
   } else if (key === 'y' && !e.ctrlKey && !e.metaKey && !e.altKey) {
     e.preventDefault();
     doRedo();
+  } else if (e.key === 'Tab') {
+    if (interaction.isHolding()) {
+      e.preventDefault();
+      interaction.cycleAnchor(e.shiftKey ? -1 : 1);
+    }
+  } else if (interaction.isHolding() && !e.ctrlKey && !e.metaKey && !e.altKey && (e.code === 'KeyW' || e.code === 'KeyS' || e.code === 'KeyA' || e.code === 'KeyD')) {
+    // Mars First Logistics-style WASD brick control while holding a brick:
+    // W / S cycles through all lock-in studs; A / D rotates -90° / +90° around the locked stud!
+    e.preventDefault();
+    if (e.code === 'KeyW') interaction.cycleAnchor(1);
+    else if (e.code === 'KeyS') interaction.cycleAnchor(-1);
+    else if (e.code === 'KeyA') interaction.rotateHeld(-90);
+    else if (e.code === 'KeyD') interaction.rotateHeld(90);
   } else if (key === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey) {
     e.preventDefault();
-    interaction.rotateHeld();
+    interaction.rotateHeld(90);
   } else if (e.key === 'Delete' || e.key === 'Backspace') {
     e.preventDefault();
     interaction.cancelOrDeleteHeld();
   } else if (e.key === 'Escape') {
-    if (interaction._drag) {
+    if (previewExpanded) {
+      togglePreviewExpand();
+    } else if (interaction._drag) {
       interaction._drag = null;
       scene.setGhost(null);
     }
@@ -1480,6 +1564,7 @@ window.addEventListener('keydown', onKeyDown);
 // Resize & clean pagehide disposal
 function onResize() {
   scene.resize();
+  previewScene?.resize();
 }
 
 function disposeAll() {
@@ -1492,6 +1577,8 @@ function disposeAll() {
   interaction.dispose();
   cameraCtrl.dispose();
   scene.dispose();
+  previewCam?.dispose();
+  previewScene?.dispose();
 }
 
 window.addEventListener('resize', onResize);
@@ -1513,6 +1600,18 @@ function animate(now) {
 
   cameraCtrl.update(dt);
   scene.render();
+
+  if (previewScene && dom.hud && !dom.hud.classList.contains('hidden')) {
+    if (Math.abs(previewExplodeTarget - previewExplodeCurrent) > 0.002) {
+      previewExplodeCurrent += (previewExplodeTarget - previewExplodeCurrent) * Math.min(1, dt * 7.5);
+      if (Math.abs(previewExplodeTarget - previewExplodeCurrent) <= 0.003) {
+        previewExplodeCurrent = previewExplodeTarget;
+      }
+      previewScene.syncBricks(previewSolutionBricks, { explode: previewExplodeCurrent, maxLayer: 99 });
+    }
+    previewCam?.update(dt);
+    previewScene.render();
+  }
 }
 
 populateBlueprintSelect();

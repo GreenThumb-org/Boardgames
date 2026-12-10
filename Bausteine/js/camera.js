@@ -23,6 +23,10 @@ export class PolyBridgeCamera {
     this.camera = camera;
     this.domElement = domElement;
     this.onQuickRightClick = options.onQuickRightClick || null;
+    this.onQuickLeftClick = options.onQuickLeftClick || null;
+    this.enableKeyboard = options.enableKeyboard !== false;
+    this.allowLeftOrbit = Boolean(options.allowLeftOrbit);
+    this.canKeyboardPan = typeof options.canKeyboardPan === 'function' ? options.canKeyboardPan : null;
 
     // Desired (target) spherical state
     this.desiredYaw = DEFAULT_YAW;
@@ -44,12 +48,16 @@ export class PolyBridgeCamera {
     this._lastX = 0;
     this._lastY = 0;
 
-    // Right-click quick tap detection
+    // Right-click & Left-click quick tap detection
     this._rightDownTime = 0;
     this._rightStartX = 0;
     this._rightStartY = 0;
     this._rightMovedDist = 0;
     this._rightWasShift = false;
+    this._leftDownTime = 0;
+    this._leftStartX = 0;
+    this._leftStartY = 0;
+    this._leftMovedDist = 0;
 
     // Multi-touch state
     this._touches = new Map();
@@ -101,8 +109,12 @@ export class PolyBridgeCamera {
         this._lastX = e.clientX;
         this._lastY = e.clientY;
         this.domElement.setPointerCapture?.(e.pointerId);
-      } else if (e.button === 0 && e.altKey) {
-        // Alt + Left drag: orbit
+      } else if (e.button === 0 && (e.altKey || this.allowLeftOrbit)) {
+        // Alt + Left drag (or Left drag in preview): orbit (+ quick left tap callback)
+        this._leftDownTime = performance.now();
+        this._leftStartX = e.clientX;
+        this._leftStartY = e.clientY;
+        this._leftMovedDist = 0;
         this._dragMode = 'orbit';
         this._activePointerId = e.pointerId;
         this._lastX = e.clientX;
@@ -132,6 +144,12 @@ export class PolyBridgeCamera {
         this._rightMovedDist = Math.hypot(
           e.clientX - this._rightStartX,
           e.clientY - this._rightStartY
+        );
+      }
+      if (this._leftDownTime > 0) {
+        this._leftMovedDist = Math.hypot(
+          e.clientX - this._leftStartX,
+          e.clientY - this._leftStartY
         );
       }
 
@@ -164,9 +182,16 @@ export class PolyBridgeCamera {
             this.onQuickRightClick?.(e);
           }
         }
+        if (e.button === 0 && this._leftDownTime > 0 && this.allowLeftOrbit) {
+          const elapsed = performance.now() - this._leftDownTime;
+          if (elapsed < 220 && this._leftMovedDist < 6) {
+            this.onQuickLeftClick?.(e);
+          }
+        }
         this._dragMode = null;
         this._activePointerId = null;
         this._rightDownTime = 0;
+        this._leftDownTime = 0;
         this.domElement.releasePointerCapture?.(e.pointerId);
       }
     };
@@ -225,8 +250,10 @@ export class PolyBridgeCamera {
     window.addEventListener('pointerup', this._onPointerUp);
     window.addEventListener('pointercancel', this._onPointerUp);
     this.domElement.addEventListener('wheel', this._onWheel, { passive: false });
-    window.addEventListener('keydown', this._onKeyDown);
-    window.addEventListener('keyup', this._onKeyUp);
+    if (this.enableKeyboard) {
+      window.addEventListener('keydown', this._onKeyDown);
+      window.addEventListener('keyup', this._onKeyUp);
+    }
     window.addEventListener('blur', this._onBlur);
   }
 
@@ -312,20 +339,23 @@ export class PolyBridgeCamera {
       if (this._keys.has('KeyQ')) this.desiredYaw -= orbitSpeed;
       if (this._keys.has('KeyE')) this.desiredYaw += orbitSpeed;
 
-      this._right.set(Math.cos(this.desiredYaw), 0, -Math.sin(this.desiredYaw));
-      this._forward.set(-Math.sin(this.desiredYaw), 0, -Math.cos(this.desiredYaw));
+      const allowPan = this.canKeyboardPan ? this.canKeyboardPan() : true;
+      if (allowPan) {
+        this._right.set(Math.cos(this.desiredYaw), 0, -Math.sin(this.desiredYaw));
+        this._forward.set(-Math.sin(this.desiredYaw), 0, -Math.cos(this.desiredYaw));
 
-      if (this._keys.has('KeyW') || this._keys.has('ArrowUp')) {
-        this.desiredTarget.addScaledVector(this._forward, panSpeed);
-      }
-      if (this._keys.has('KeyS') || this._keys.has('ArrowDown')) {
-        this.desiredTarget.addScaledVector(this._forward, -panSpeed);
-      }
-      if (this._keys.has('KeyA') || this._keys.has('ArrowLeft')) {
-        this.desiredTarget.addScaledVector(this._right, -panSpeed);
-      }
-      if (this._keys.has('KeyD') || this._keys.has('ArrowRight')) {
-        this.desiredTarget.addScaledVector(this._right, panSpeed);
+        if (this._keys.has('KeyW') || this._keys.has('ArrowUp')) {
+          this.desiredTarget.addScaledVector(this._forward, panSpeed);
+        }
+        if (this._keys.has('KeyS') || this._keys.has('ArrowDown')) {
+          this.desiredTarget.addScaledVector(this._forward, -panSpeed);
+        }
+        if (this._keys.has('KeyA') || this._keys.has('ArrowLeft')) {
+          this.desiredTarget.addScaledVector(this._right, -panSpeed);
+        }
+        if (this._keys.has('KeyD') || this._keys.has('ArrowRight')) {
+          this.desiredTarget.addScaledVector(this._right, panSpeed);
+        }
       }
       this._clampTarget();
     }

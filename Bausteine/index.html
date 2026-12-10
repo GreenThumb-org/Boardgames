@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=20261210" />
+  <link rel="stylesheet" href="style.css?v=20261210c" />
   <link rel="stylesheet" href="../shared/menu.css?v=20261209" />
   <script src="../shared/menu-helpers.js?v=20261209"></script>
   <script type="importmap">
@@ -54,6 +54,21 @@
     <!-- Synchronized 3-2-1 Countdown Banner -->
     <div id="countdown-banner" class="countdown-banner hidden" aria-live="assertive">3</div>
 
+    <!-- Top-Left Expandable 3D Target Preview (click model to smoothly toggle Explosion!) -->
+    <div id="ref-preview-widget" class="ref-preview-widget" aria-label="3D-Modellvorschau">
+      <div class="ref-preview-head">
+        <span class="ref-preview-title">Vorschau</span>
+        <div class="ref-preview-actions">
+          <button id="btn-preview-explode" class="ref-mini-btn" type="button" title="Explosionsdarstellung umschalten">💥</button>
+          <button id="btn-preview-expand" class="ref-mini-btn" type="button" title="Vorschau vergrößern / verkleinern">⤢</button>
+        </div>
+      </div>
+      <div class="ref-preview-canvas-wrap">
+        <canvas id="ref-preview-canvas"></canvas>
+      </div>
+      <div class="ref-preview-hint">Klick: Explosion &middot; Ziehen: Drehen</div>
+    </div>
+
     <!-- Right-side Compact Tool Controls -->
     <div class="hud-tools" aria-label="Bauwerkzeuge">
       <button id="btn-undo" class="bp-tool-btn" type="button" title="Rückgängig (Z)">
@@ -66,14 +81,19 @@
         <span class="tool-label">Redo</span>
         <kbd>Y</kbd>
       </button>
-      <button id="btn-rotate" class="bp-tool-btn" type="button" title="Stein drehen (R / Rechtsklick)">
+      <button id="btn-cycle-stud" class="bp-tool-btn" type="button" title="Einrast-Noppe wechseln (W / S / Tab)">
+        <span class="tool-icon">📌</span>
+        <span id="cycle-stud-label" class="tool-label">Noppe</span>
+        <kbd>W/S</kbd>
+      </button>
+      <button id="btn-rotate" class="bp-tool-btn" type="button" title="Stein drehen (A / D / R / Rechtsklick)">
         <span class="tool-icon">⟳</span>
         <span class="tool-label">Drehen</span>
-        <kbd>R</kbd>
+        <kbd>A/D</kbd>
       </button>
       <button id="btn-guide-mode" class="bp-tool-btn" type="button" title="Bauplan-Ansicht umschalten">
         <span class="tool-icon">⊞</span>
-        <span class="tool-label">Plan: Voll</span>
+        <span class="tool-label">Plan: Schicht</span>
       </button>
       <button id="btn-reset-cam" class="bp-tool-btn" type="button" title="Kamera zurücksetzen (Leertaste)">
         <span class="tool-icon">⌖</span>
@@ -87,11 +107,11 @@
       <div class="controls-strip">
         <span><b>Linksklick:</b> Stein greifen &amp; setzen</span>
         <span>&middot;</span>
-        <span><b>Rechtsklick-Zug:</b> Kamera drehen</span>
+        <span><b>Halten + W/S:</b> Einrast-Noppe</span>
         <span>&middot;</span>
-        <span><b>Rechtsklick-Tipp / R:</b> Stein drehen</span>
+        <span><b>Halten + A/D / R:</b> Drehen</span>
         <span>&middot;</span>
-        <span><b>Mausrad:</b> Zoom</span>
+        <span><b>Rechtsklick-Zug:</b> Kamera</span>
         <span>&middot;</span>
         <span><b>Entf:</b> Löschen</span>
       </div>
@@ -243,6 +263,6 @@
     });
   </script>
 
-  <script type="module" src="js/main.js?v=20261210"></script>
+  <script type="module" src="js/main.js?v=20261210c"></script>
 </body>
 </html>

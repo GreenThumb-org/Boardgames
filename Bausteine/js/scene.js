@@ -582,11 +582,13 @@ export class BausteineScene {
   }
 
   /**
-   * Renders translucent snapping ghost preview (green-white valid, coral-red invalid).
+   * Renders translucent snapping ghost preview (green-white valid, coral-red invalid)
+   * plus a crisp anchor-stud ring showing which stud is currently locking in!
    */
-  setGhost(brickOrNull, isValid = true) {
+  setGhost(brickOrNull, isValid = true, anchorStud = null) {
     if (!brickOrNull) {
       this._ghostRoot.visible = false;
+      if (this._anchorRing) this._anchorRing.visible = false;
       return;
     }
 
@@ -616,6 +618,32 @@ export class BausteineScene {
     this._ghostRoot.position.set(pos.x, pos.y + 0.015, pos.z);
     this._ghostRoot.rotation.set(0, pos.rotY, 0);
     this._ghostRoot.visible = true;
+
+    // Glowing anchor-stud indicator ring so player clearly sees which stud locks in
+    if (anchorStud && Number.isFinite(anchorStud.x) && Number.isFinite(anchorStud.z)) {
+      if (!this._anchorRing) {
+        const ringGeo = new THREE.RingGeometry(0.28, 0.45, 24);
+        ringGeo.rotateX(-Math.PI * 0.5);
+        const ringMat = new THREE.MeshBasicMaterial({
+          color: 0xfde047,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.95,
+          depthTest: false
+        });
+        this._anchorRing = new THREE.Mesh(ringGeo, ringMat);
+        this._anchorRing.renderOrder = 10;
+        this.scene.add(this._anchorRing);
+      }
+      this._anchorRing.position.set(
+        (anchorStud.x + 0.5) * STUD_SIZE,
+        (brickOrNull.y + 1.0) * BRICK_H + 0.22,
+        (anchorStud.z + 0.5) * STUD_SIZE
+      );
+      this._anchorRing.visible = true;
+    } else if (this._anchorRing) {
+      this._anchorRing.visible = false;
+    }
   }
 
   /**
