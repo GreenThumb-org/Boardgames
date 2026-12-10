@@ -172,6 +172,18 @@
   <!-- Bottom Battle Popup (Hits & Sinks pop up at the BOTTOM, never at the top!) -->
   <div id="sink-toast" class="sink-toast hidden" role="status" aria-live="polite"></div>
 
+  <!-- Fullscreen Winner / Loser Endgame Celebration & Defeat Animation -->
+  <div id="endgame-fx" class="endgame-fx hidden" role="dialog" aria-modal="true">
+    <canvas id="endgame-canvas" class="endgame-canvas"></canvas>
+    <div id="endgame-card" class="endgame-card">
+      <div id="endgame-icon" class="endgame-icon"></div>
+      <h2 id="endgame-title" class="endgame-title">SIEG!</h2>
+      <p id="endgame-sub" class="endgame-sub"></p>
+      <div id="endgame-stats" class="endgame-stats"></div>
+      <button id="btn-endgame-close" class="btn primary endgame-btn" type="button">Schlachtfeld ansehen</button>
+    </div>
+  </div>
+
   <script type="module" src="js/app.js?v=20261210"></script>
 </body>
 </html>

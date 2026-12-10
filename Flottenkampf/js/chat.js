@@ -6,7 +6,7 @@
 //   - /msg <Name> <msg> -> Private whisper to one player
 // Zero DOM dependencies so Node can unit-test directly.
 
-import { MODES, areAllies } from './engine.js';
+import { MODES, areAllies, getTeamForSeat } from './engine.js';
 
 export const MAX_CHAT_LEN = 220;
 
@@ -99,13 +99,14 @@ export function routeChatMessage(raw, senderSeat, players, mode) {
         error: 'Team-Chat (/team, /party) ist nur im 2v2-Modus verfügbar. Nutze /msg <Name> <Text>.'
       };
     }
-    const allies = players.filter((p) => areAllies(sender.seat, p.seat, mode)).map((p) => p.seat);
+    const allies = players.filter((p) => areAllies(sender.seat, p.seat, mode, players)).map((p) => p.seat);
     return {
       ok: true,
       recipients: allies,
       entry: {
         channel: 'team',
         fromSeat: sender.seat,
+        fromTeam: getTeamForSeat(sender.seat, mode, players),
         fromName: sender.name,
         text: parsed.text
       }

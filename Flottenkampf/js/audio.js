@@ -97,18 +97,40 @@ export class NavalAudio {
     const ctx = this._ensure();
     if (!ctx) return;
     const now = ctx.currentTime;
-    [392, 523.25, 659.25, 783.99].forEach((f, i) => {
-      const t = now + i * 0.1;
+    [392, 523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      const t = now + i * 0.095;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(f, t);
-      gain.gain.setValueAtTime(0.13, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+      gain.gain.setValueAtTime(0.14, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start(t);
-      osc.stop(t + 0.36);
+      osc.stop(t + 0.44);
+    });
+  }
+
+  playDefeat() {
+    const ctx = this._ensure();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    // Dramatic descending foghorn / defeat brass
+    [220, 196, 174.61, 130.81].forEach((f, i) => {
+      const t = now + i * 0.19;
+      const dur = i === 3 ? 0.72 : 0.24;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f, t);
+      if (i === 3) osc.frequency.exponentialRampToValueAtTime(92, t + dur);
+      gain.gain.setValueAtTime(0.1, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + dur + 0.02);
     });
   }
 }

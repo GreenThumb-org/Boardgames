@@ -54,11 +54,14 @@ export function resolveGuestHello(roster, { peerId, token, name }, matchRunning)
   }
 
   const seat = roster.length;
+  const t0 = roster.filter((r) => (r.team === 0 || r.team === 1 ? r.team : r.seat % 2) === 0).length;
+  const t1 = roster.length - t0;
   const entry = {
     peerId,
     token: cleanToken,
     name: cleanName || `Kapitän ${seat + 1}`,
     seat,
+    team: t0 <= t1 ? 0 : 1,
     connected: true
   };
   roster.push(entry);

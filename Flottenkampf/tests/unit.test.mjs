@@ -14,13 +14,16 @@ import {
   normalizeAbilityConfig,
   getClusterCells,
   getAirstrikeCells,
+  areTeamsBalanced,
   getDisplayTheme,
   getTargetBoardIndex,
   generateSharedFleets,
   createMatch,
   applyAction,
   applyAutoTurnShot,
-  toPublicView
+  toPublicView,
+  packPublicView,
+  unpackPublicView
 } from '../js/engine.js';
 
 import {
@@ -342,6 +345,66 @@ test('Rejoin keeps disconnected guest seat mid-match and restores by token or na
   assertEqual(rej2.action, 'rejoin');
   assertEqual(rej2.entry.seat, 1);
   assertEqual(rej2.entry.connected, true);
+});
+
+test('Custom 2v2 team selection routes boards, colors and /team chat accurately', () => {
+  // Custom teams: Seats 0 & 1 = Team Blau (0), Seats 2 & 3 = Team Orange (1)
+  const customPlayers = [
+    { seat: 0, name: 'Anna', team: 0 },
+    { seat: 1, name: 'Ben', team: 0 },
+    { seat: 2, name: 'Clara', team: 1 },
+    { seat: 3, name: 'David', team: 1 }
+  ];
+  assertEqual(areTeamsBalanced(customPlayers), true, '2v2 balanced');
+  assertEqual(areTeamsBalanced([
+    { seat: 0, team: 0 }, { seat: 1, team: 0 }, { seat: 2, team: 0 }, { seat: 3, team: 1 }
+  ]), false, '3v1 unbalanced');
+
+  const state = createMatch({ players: customPlayers, mode: MODES.TEAMS, tactical: true });
+  // Board 0 ships must belong strictly to seats 0 & 1
+  assert(state.boards[0].ships.every((s) => s.owner === 0 || s.owner === 1), 'Board 0 has seats 0 & 1');
+  // Board 1 ships must belong strictly to seats 2 & 3
+  assert(state.boards[1].ships.every((s) => s.owner === 2 || s.owner === 3), 'Board 1 has seats 2 & 3');
+
+  // Target boards & display colors follow custom teams
+  assertEqual(getTargetBoardIndex(state, 0), 1);
+  assertEqual(getTargetBoardIndex(state, 1), 1);
+  assertEqual(getTargetBoardIndex(state, 2), 0);
+  assertEqual(getTargetBoardIndex(state, 3), 0);
+  assertEqual(getDisplayTheme(1, MODES.TEAMS, state).color, TEAM_THEMES[0].color);
+  assertEqual(getDisplayTheme(2, MODES.TEAMS, state).color, TEAM_THEMES[1].color);
+
+  // /team chat from seat 0 goes strictly to [0, 1] (NOT [0, 2]!)
+  const tm = routeChatMessage('/team Angriff!', 0, state.players, MODES.TEAMS);
+  assertEqual(tm.ok, true);
+  assertEqual(JSON.stringify(tm.recipients), JSON.stringify([0, 1]));
+});
+
+test('packPublicView / unpackPublicView round-trips losslessly and stays well under 4096-byte ntfy limit', () => {
+  const state = createMatch({
+    players: [{ name: 'Alpha' }, { name: 'Bravo' }, { name: 'Charlie' }, { name: 'Delta' }],
+    mode: MODES.TEAMS,
+    tactical: true
+  });
+  // Fire 80 random shots to simulate a busy mid/late-game 2v2 match
+  for (let i = 0; i < 80 && state.phase === 'play'; i++) {
+    applyAutoTurnShot(state, () => ((i * 73) % 100) / 100);
+  }
+  const orig = toPublicView(state, 1);
+  orig.connectedSeats = [true, true, true, false];
+  const packed = packPublicView(orig);
+  const wireStr = JSON.stringify({ type: 'state', seat: 1, view: packed, turnRemainingMs: 25000, sfx: 'hit' });
+  assert(wireStr.length < 3600, `packed 2v2 wire payload must stay < 3600 bytes, got ${wireStr.length}`);
+
+  const unpacked = unpackPublicView(packed);
+  assertEqual(unpacked.mode, orig.mode);
+  assertEqual(unpacked.phase, orig.phase);
+  assertEqual(unpacked.turn, orig.turn);
+  assertEqual(unpacked.boards.length, orig.boards.length);
+  assertEqual(JSON.stringify(unpacked.boards[0].shots), JSON.stringify(orig.boards[0].shots), 'board 0 shots identical');
+  assertEqual(JSON.stringify(unpacked.boards[1].shots), JSON.stringify(orig.boards[1].shots), 'board 1 shots identical');
+  assertEqual(JSON.stringify(unpacked.players), JSON.stringify(orig.players), 'players identical');
+  assertEqual(JSON.stringify(unpacked.connectedSeats), JSON.stringify(orig.connectedSeats), 'connectedSeats identical');
 });
 
 console.log(`\nAll ${passed} Flottenkampf tests passed!`);

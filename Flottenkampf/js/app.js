@@ -9,6 +9,7 @@ import {
   normalizeAbilityConfig,
   coordLabel,
   getTeamForSeat,
+  areTeamsBalanced,
   getDisplayTheme,
   areAllies,
   getTargetBoardIndex,
@@ -19,9 +20,12 @@ import {
   createMatch,
   applyAction,
   applyAutoTurnShot,
-  toPublicView
+  toPublicView,
+  packPublicView,
+  unpackPublicView
 } from './engine.js';
 import { resolveGuestHello, resolveGuestLeave } from './rejoin.js';
+import { EndgameFX } from './endgame-fx.js';
 import { NavalAudio } from './audio.js';
 import { routeChatMessage } from './chat.js';
 
@@ -75,6 +79,10 @@ const btnRematch = document.getElementById('btn-rematch');
 const btnBackLobby = document.getElementById('btn-back-lobby');
 
 const sinkToast = document.getElementById('sink-toast');
+const endgameFxEl = document.getElementById('endgame-fx');
+const endgameCanvas = document.getElementById('endgame-canvas');
+const endgameCard = document.getElementById('endgame-card');
+const btnEndgameClose = document.getElementById('btn-endgame-close');
 const oceanBoardsEl = document.getElementById('ocean-boards');
 const chatMessagesEl = document.getElementById('chat-messages');
 const chatForm = document.getElementById('chat-form');
@@ -82,14 +90,18 @@ const chatInput = document.getElementById('chat-input');
 const chatPrefixTeam = document.getElementById('chat-prefix-team');
 const chatPrefixMsg = document.getElementById('chat-prefix-msg');
 
-// ---------- Persistent Identity & Session (for Rejoin!) ----------
+// ---------- Per-Tab Persistent Identity & Session (for Rejoin without multi-tab collisions!) ----------
 function getOrCreatePlayerToken() {
-  let tok = localStorage.getItem('flottenkampf_token');
-  if (!tok) {
-    tok = 'fk_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
-    localStorage.setItem('flottenkampf_token', tok);
+  try {
+    let tok = sessionStorage.getItem('flottenkampf_token');
+    if (!tok) {
+      tok = 'fk_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
+      sessionStorage.setItem('flottenkampf_token', tok);
+    }
+    return tok;
+  } catch {
+    return 'fk_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
   }
-  return tok;
 }
 
 const playerToken = getOrCreatePlayerToken();
@@ -116,6 +128,7 @@ function clearActiveSession() {
 
 // ---------- State ----------
 const audio = new NavalAudio();
+const endgameFx = new EndgameFX(endgameFxEl, endgameCanvas, endgameCard);
 let room = null;
 let isHost = false;
 let roomCode = '';
@@ -133,12 +146,14 @@ let turnDeadlineAt = 0;
 let lastTrackedTurnSeq = -1;
 let hostTurnTickInterval = null;
 let uiTimerInterval = null;
+let guestJoinInterval = null;
 
 let selectedTool = 'fire'; // 'fire' | 'sonar' | 'torpedo' | 'cluster' | 'airstrike'
 let toolVertical = false;
 let hoveredCell = -1;
 let lastAnimatedSunkId = null;
 let lastShownHitId = null;
+let endgameFxPlayed = false;
 let toastTimer = null;
 
 // Rendered board DOM cache: boardIdx -> { frame, headerTitle, headerSub, cellEls }
@@ -302,7 +317,7 @@ function ensureBoardsDOM(view) {
   oceanBoardsEl.innerHTML = '';
   oceanBoardsEl.classList.toggle('dual-boards', isTeams);
 
-  const myTeam = getTeamForSeat(mySeat, view.mode);
+  const myTeam = getTeamForSeat(mySeat, view.mode, view);
   const targetBoardIdx = getTargetBoardIndex(view, mySeat);
 
   const order = isTeams ? [myTeam, targetBoardIdx] : [0];
@@ -400,16 +415,18 @@ function renderLobby() {
   lobbyPresetsEl.classList.toggle('hidden', !isHost);
   renderAbilityConfigGrid(lobbyAbilityConfigEl, isHost);
 
+  const isTeams = lobbyMode === MODES.TEAMS;
   rosterList.innerHTML = '';
   roster.forEach((p, idx) => {
     const row = document.createElement('div');
     row.className = 'roster-row';
-    const theme = getDisplayTheme(idx, lobbyMode);
+    const curTeam = getTeamForSeat(idx, MODES.TEAMS, roster);
+    const theme = getDisplayTheme(idx, lobbyMode, roster);
     const left = document.createElement('span');
     const dot = document.createElement('span');
     dot.className = 'dot';
     dot.style.background = theme.color;
-    left.append(dot, document.createTextNode(p.name + (idx === mySeat ? ' (Du)' : '')));
+    left.append(dot, document.createTextNode(p.name + (idx === mySeat ? ' (Du)' : '') + (idx === 0 ? ' · Leader' : '')));
     if (p.connected === false) {
       const off = document.createElement('span');
       off.className = 'disconnected-tag';
@@ -418,24 +435,56 @@ function renderLobby() {
     }
 
     const right = document.createElement('span');
-    right.className = 'muted';
-    right.textContent = `${theme.name}${idx === 0 ? ' · Leader' : ''}`;
+    if (isTeams) {
+      right.className = 'team-picker';
+      const canEditRow = isHost || idx === mySeat;
+      for (const tIdx of [0, 1]) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `team-pick-btn team-${tIdx}` + (curTeam === tIdx ? ' active' : '');
+        btn.textContent = tIdx === 0 ? 'Blau' : 'Orange';
+        btn.disabled = !canEditRow;
+        btn.addEventListener('click', () => {
+          if (isHost) {
+            roster[idx].team = tIdx;
+            hostBroadcastLobby();
+          } else if (idx === mySeat && room) {
+            room.send({ type: 'set_team', team: tIdx });
+          }
+        });
+        right.appendChild(btn);
+      }
+    } else {
+      right.className = 'muted';
+      right.textContent = theme.name;
+    }
+
     row.append(left, right);
     rosterList.appendChild(row);
   });
 
+  const t0Count = roster.filter((r, i) => getTeamForSeat(i, MODES.TEAMS, roster) === 0).length;
+  const t1Count = roster.length - t0Count;
+  const balanced = areTeamsBalanced(roster);
+
   btnStart.classList.toggle('hidden', !isHost);
-  const canStart = lobbyMode === MODES.TEAMS ? roster.length === 4 : roster.length >= 2;
+  const canStart = isTeams ? (roster.length === 4 && balanced) : roster.length >= 2;
   btnStart.disabled = !canStart;
 
   if (isHost) {
-    roomHint.textContent = lobbyMode === MODES.TEAMS && roster.length !== 4
-      ? 'Für 2v2 Teams werden genau 4 Spieler benötigt (oder wechsle auf Free-For-All).'
-      : roster.length < 2
+    roomHint.textContent = isTeams
+      ? (roster.length !== 4
+        ? `Für 2v2 Teams werden 4 Spieler benötigt (aktuell ${roster.length}/4). Klicke Blau/Orange zum Team-Wechsel!`
+        : (!balanced
+          ? `Teams müssen 2 gegen 2 sein (aktuell Blau: ${t0Count}, Orange: ${t1Count})!`
+          : '2v2 Teams bereit (Blau 2 vs. Orange 2)! Klicke auf „Schlacht starten“.'))
+      : (roster.length < 2
         ? 'Teile den Raumcode – ab 2 Spielern kannst du die Schlacht starten!'
-        : 'Alle bereit! Passe oben deine Fähigkeiten an und starte die Schlacht.';
+        : 'Alle bereit! Passe oben deine Fähigkeiten an und starte die Schlacht.');
   } else {
-    roomHint.textContent = 'Warte darauf, dass der Leader die Schlacht startet...';
+    roomHint.textContent = isTeams
+      ? `Wähle dein Team (Blau: ${t0Count}/2 · Orange: ${t1Count}/2) – warte auf den Leader...`
+      : 'Warte darauf, dass der Leader die Schlacht startet...';
   }
 }
 
@@ -445,6 +494,7 @@ function hostBroadcastLobby() {
   const cleanRoster = roster.map((r, i) => ({
     name: r.name,
     seat: i,
+    team: (r.team === 0 || r.team === 1) ? r.team : (i % 2),
     connected: r.connected !== false
   }));
   for (const r of roster) {
@@ -461,7 +511,7 @@ function hostBroadcastLobby() {
   renderLobby();
 }
 
-function hostBroadcastState(sfxEvent = null) {
+function hostBroadcastState(sfxEvent = null, rejoinSeat = -1) {
   if (!isHost || !hostState || !room) return;
 
   if (hostState.phase === 'play' && hostState.turnSeq !== lastTrackedTurnSeq) {
@@ -482,9 +532,10 @@ function hostBroadcastState(sfxEvent = null) {
       room.send({
         type: 'state',
         seat: r.seat,
-        view,
+        view: packPublicView(view),
         turnRemainingMs,
-        sfx: sfxEvent
+        isRejoin: r.seat === rejoinSeat,
+        sfx: r.seat === rejoinSeat ? null : sfxEvent
       }, r.peerId);
     }
   }
@@ -492,9 +543,20 @@ function hostBroadcastState(sfxEvent = null) {
   renderGame();
 }
 
+function isLocalPlayerWinner(view) {
+  if (!view || !view.winner) return false;
+  if (view.winner.type === 'team') {
+    return view.winner.team === getTeamForSeat(mySeat, MODES.TEAMS, view);
+  }
+  return view.winner.seat === mySeat;
+}
+
 function playSfxEvent(ev) {
   if (!ev) return;
-  if (ev === 'victory') audio.playVictory();
+  if (ev === 'victory') {
+    if (publicView && !isLocalPlayerWinner(publicView)) audio.playDefeat();
+    else audio.playVictory();
+  }
   else if (ev === 'sunk') audio.playSunk();
   else if (ev === 'hit') audio.playHit();
   else if (ev === 'sonar') audio.playSonar();
@@ -516,6 +578,8 @@ function connectRoom(hostFlag, code) {
   localStorage.setItem('flottenkampf_name', name);
 
   if (room) { room.close(); room = null; }
+  clearInterval(guestJoinInterval);
+  guestJoinInterval = null;
   stopTurnTimers();
 
   isHost = hostFlag;
@@ -525,11 +589,13 @@ function connectRoom(hostFlag, code) {
   publicView = null;
   lastAnimatedSunkId = null;
   lastShownHitId = null;
+  endgameFxPlayed = false;
+  endgameFx.stop();
   lastTrackedTurnSeq = -1;
   turnDeadlineAt = 0;
   builtBoardSignature = '';
   chatMessagesEl.innerHTML = '';
-  roster = isHost ? [{ peerId: null, token: playerToken, name, seat: 0, connected: true }] : [];
+  roster = isHost ? [{ peerId: null, token: playerToken, name, seat: 0, team: 0, connected: true }] : [];
 
   saveActiveSession(roomCode, name, isHost);
   rejoinBanner.classList.add('hidden');
@@ -539,7 +605,7 @@ function connectRoom(hostFlag, code) {
   connStatus.textContent = 'Verbinde...';
   renderLobby();
 
-  let joinInterval = null;
+  let wasLost = false;
   const sendHello = () => room?.send({ type: 'hello', name, token: playerToken });
 
   room = window.GTRoom.create({
@@ -551,27 +617,33 @@ function connectRoom(hostFlag, code) {
         connStatus.textContent = isHost ? 'Bereit (Leader)' : 'Suche Leader...';
         if (!isHost) {
           sendHello();
-          clearInterval(joinInterval);
-          joinInterval = setInterval(() => {
-            if (!room || room.isLinked()) { clearInterval(joinInterval); return; }
+          clearInterval(guestJoinInterval);
+          guestJoinInterval = setInterval(() => {
+            if (!room || room.isLinked()) { clearInterval(guestJoinInterval); guestJoinInterval = null; return; }
             sendHello();
           }, 1800);
         }
       } else if (st === 'linked') {
-        clearInterval(joinInterval);
+        clearInterval(guestJoinInterval);
+        guestJoinInterval = null;
         connStatus.textContent = 'Verbunden';
-        if (!isHost && !publicView) sendHello();
+        if (!isHost && wasLost) {
+          wasLost = false;
+          sendHello();
+        }
       } else if (st === 'lost') {
+        wasLost = true;
         connStatus.textContent = 'Verbindung getrennt – Rejoin läuft...';
         if (!isHost) {
-          clearInterval(joinInterval);
-          joinInterval = setInterval(() => {
-            if (!room) { clearInterval(joinInterval); return; }
+          clearInterval(guestJoinInterval);
+          guestJoinInterval = setInterval(() => {
+            if (!room) { clearInterval(guestJoinInterval); guestJoinInterval = null; return; }
             sendHello();
           }, 2200);
         }
       } else if (st === 'failed') {
-        clearInterval(joinInterval);
+        clearInterval(guestJoinInterval);
+        guestJoinInterval = null;
         leaveRoom(false);
         showError('Kein Host im Raum gefunden oder Verbindung fehlgeschlagen. Du kannst jederzeit neu beitreten.');
       }
@@ -609,11 +681,7 @@ function handleHostMessage(msg) {
     if (res.action === 'rejoin') {
       if (hostState) {
         broadcastSystemChat(`🔄 ${res.entry.name} ist der Schlacht wieder beigetreten!`);
-        const view = toPublicView(hostState, res.entry.seat);
-        view.connectedSeats = roster.map((r) => r.connected !== false);
-        const remMs = hostState.phase === 'play' ? Math.max(0, turnDeadlineAt - Date.now()) : 0;
-        room.send({ type: 'state', seat: res.entry.seat, view, turnRemainingMs: remMs, isRejoin: true }, res.entry.peerId);
-        hostBroadcastState();
+        hostBroadcastState(null, res.entry.seat);
       } else {
         hostBroadcastLobby();
       }
@@ -621,6 +689,14 @@ function handleHostMessage(msg) {
     }
 
     // New join in lobby
+    hostBroadcastLobby();
+    return;
+  }
+
+  if (msg.type === 'set_team' && !hostState) {
+    const sender = roster.find((r) => r.peerId === msg.from);
+    if (!sender) return;
+    sender.team = msg.team === 1 ? 1 : 0;
     hostBroadcastLobby();
     return;
   }
@@ -669,6 +745,9 @@ function handleGuestMessage(msg) {
     lobbyAbilities = normalizeAbilityConfig(msg.abilities, true);
     roster = msg.roster || [];
     stopTurnTimers();
+    endgameFx.stop();
+    endgameFxPlayed = false;
+    document.body.classList.remove('in-game');
     gameView.classList.add('hidden');
     lobbyView.classList.remove('hidden');
     renderLobby();
@@ -687,10 +766,14 @@ function handleGuestMessage(msg) {
 
   if (msg.type === 'state' && msg.view) {
     if (typeof msg.seat === 'number') mySeat = msg.seat;
-    publicView = msg.view;
+    publicView = unpackPublicView(msg.view);
     if (msg.isRejoin) {
       lastShownHitId = publicView.lastHit?.id || null;
       lastAnimatedSunkId = publicView.lastSunk?.id || null;
+      if (publicView.phase === 'over') endgameFxPlayed = true;
+    } else if (publicView.phase === 'play') {
+      endgameFxPlayed = false;
+      endgameFx.stop();
     }
     if (typeof msg.turnRemainingMs === 'number' && publicView.phase === 'play') {
       resetTurnDeadline(msg.turnRemainingMs);
@@ -699,6 +782,7 @@ function handleGuestMessage(msg) {
       stopTurnTimers();
       turnDeadlineAt = 0;
     }
+    document.body.classList.add('in-game');
     lobbyView.classList.add('hidden');
     gameView.classList.remove('hidden');
     if (msg.sfx) playSfxEvent(msg.sfx);
@@ -707,7 +791,11 @@ function handleGuestMessage(msg) {
 }
 
 function leaveRoom(clearSession = true) {
+  clearInterval(guestJoinInterval);
+  guestJoinInterval = null;
   stopTurnTimers();
+  endgameFx.stop();
+  endgameFxPlayed = false;
   if (room) {
     try { room.send({ type: 'leave' }); } catch {}
     room.close();
@@ -719,6 +807,7 @@ function leaveRoom(clearSession = true) {
   roster = [];
   builtBoardSignature = '';
   turnDeadlineAt = 0;
+  document.body.classList.remove('in-game');
   gameView.classList.add('hidden');
   lobbyView.classList.remove('hidden');
   roomStep.classList.add('hidden');
@@ -815,7 +904,7 @@ function handleCellClick(cellIdx) {
 function showBottomBattleToast(hitInfo, view) {
   const shooter = view.players[hitInfo.by]?.name || 'Kapitän';
   const targetName = view.mode === MODES.TEAMS
-    ? TEAM_THEMES[getTeamForSeat(hitInfo.owner, MODES.TEAMS)].name
+    ? TEAM_THEMES[getTeamForSeat(hitInfo.owner, MODES.TEAMS, view)].name
     : (view.players[hitInfo.owner]?.name || 'Gegner');
   const boardSize = view.boards[hitInfo.boardIdx]?.size || view.boardSize;
   const coord = coordLabel(hitInfo.cell, boardSize);
@@ -917,7 +1006,7 @@ function renderGame() {
   // Players cards (in 2v2: strictly 2 team colors!)
   playersCards.innerHTML = '';
   v.players.forEach((p) => {
-    const theme = getDisplayTheme(p.seat, v.mode);
+    const theme = getDisplayTheme(p.seat, v.mode, v);
     const card = document.createElement('div');
     card.className = 'p-card';
     if (v.phase === 'play' && v.turn === p.seat) card.classList.add('active-turn');
@@ -949,13 +1038,28 @@ function renderGame() {
     battleLog.appendChild(div);
   }
 
-  // Game Over + Leader Next-Round Ability Customizer
+  // Game Over + Leader Next-Round Ability Customizer + Winner/Loser Fullscreen FX
   gameoverBar.classList.toggle('hidden', v.phase !== 'over');
   if (v.phase === 'over') {
     winnerTitle.textContent = v.winner ? `🏆 ${v.winner.label} gewinnt!` : 'Schlacht beendet!';
     btnRematch.classList.toggle('hidden', !isHost);
     rematchConfigWrap.classList.toggle('hidden', !isHost);
     if (isHost) renderAbilityConfigGrid(rematchAbilityConfigEl, true);
+
+    if (!endgameFxPlayed && v.winner) {
+      endgameFxPlayed = true;
+      const won = isLocalPlayerWinner(v);
+      const myHits = me ? me.hitsScored : 0;
+      const myShipsLeft = me ? Math.max(0, SHIPS.length - me.sunkShips) : 0;
+      endgameFx.play({
+        isWinner: won,
+        title: won ? 'SIEG!' : 'NIEDERLAGE!',
+        subtitle: won
+          ? (v.winner.type === 'team' ? `${v.winner.label} beherrscht die Meere!` : 'Deine Flotte hat die Schlacht gewonnen!')
+          : `${v.winner.label} hat deine Flotte versenkt!`,
+        statsText: `Deine Treffer: ${myHits} · Eigene Schiffe übrig: ${myShipsLeft}/${SHIPS.length}`
+      });
+    }
   }
 
   // Detect newly hit or sunk ship -> Bottom popup + sink burst animation!
@@ -999,6 +1103,26 @@ function renderGame() {
 
     const radarSet = new Set((board.radarReveals || []).map((r) => r.cell));
 
+    // Precompute connected-hull classes for every completely sunk ship!
+    const sunkConn = new Map(); // cellIdx -> ['sunk-l', 'sunk-r', 'sunk-t', 'sunk-b', 'sunk-mid']
+    for (const ship of board.ships) {
+      if (!ship.sunk || !Array.isArray(ship.cells) || ship.cells.length === 0) continue;
+      const sorted = ship.cells.slice().sort((a, b) => a - b);
+      const cellSet = new Set(sorted);
+      const midCell = sorted[Math.floor(sorted.length / 2)];
+      for (const c of sorted) {
+        const r = Math.floor(c / board.size);
+        const col = c % board.size;
+        const cls = [];
+        if (col > 0 && cellSet.has(c - 1)) cls.push('sunk-l');
+        if (col + 1 < board.size && cellSet.has(c + 1)) cls.push('sunk-r');
+        if (r > 0 && cellSet.has(c - board.size)) cls.push('sunk-t');
+        if (r + 1 < board.size && cellSet.has(c + board.size)) cls.push('sunk-b');
+        if (c === midCell) cls.push('sunk-mid');
+        sunkConn.set(c, cls);
+      }
+    }
+
     const justSunkSet = (triggerSunkAnim && v.lastSunk.boardIdx === bIdx)
       ? new Set(v.lastSunk.cells)
       : null;
@@ -1014,9 +1138,9 @@ function renderGame() {
       const owner = visibleShipOwner[i];
 
       if (owner !== -1) {
-        const theme = getDisplayTheme(owner, v.mode);
+        const theme = getDisplayTheme(owner, v.mode, v);
         el.style.setProperty('--ship-color', theme.color);
-        if (areAllies(mySeat, owner, v.mode)) {
+        if (areAllies(mySeat, owner, v.mode, v)) {
           el.classList.add('ally-ship');
         } else if (!shot) {
           el.classList.add('revealed-ship');
@@ -1027,10 +1151,14 @@ function renderGame() {
         if (shot.type === 'miss') {
           el.classList.add('miss', 'disabled');
         } else if (shot.type === 'hit') {
-          const theme = getDisplayTheme(shot.owner, v.mode);
+          const theme = getDisplayTheme(shot.owner, v.mode, v);
           el.style.setProperty('--hit-color', theme.color);
           el.classList.add('hit', 'disabled');
-          if (shot.sunk) el.classList.add('sunk');
+          if (shot.sunk) {
+            el.classList.add('sunk');
+            const connClasses = sunkConn.get(i);
+            if (connClasses && connClasses.length > 0) el.classList.add(...connClasses);
+          }
         }
       } else if (radarSet.has(i)) {
         el.classList.add('radar-revealed');
@@ -1064,6 +1192,8 @@ function renderGame() {
 function hostStartNewRound() {
   lastAnimatedSunkId = null;
   lastShownHitId = null;
+  endgameFxPlayed = false;
+  endgameFx.stop();
   lastTrackedTurnSeq = -1;
   builtBoardSignature = '';
   hostState = createMatch({
@@ -1071,6 +1201,7 @@ function hostStartNewRound() {
     mode: lobbyMode,
     abilities: { ...lobbyAbilities }
   });
+  document.body.classList.add('in-game');
   lobbyView.classList.add('hidden');
   gameView.classList.remove('hidden');
   selectTool('fire');
@@ -1121,7 +1252,7 @@ for (const presetBtn of document.querySelectorAll('#lobby-presets [data-preset],
 
 btnStart.addEventListener('click', () => {
   if (!isHost) return;
-  if (lobbyMode === MODES.TEAMS && roster.length !== 4) return;
+  if (lobbyMode === MODES.TEAMS && (roster.length !== 4 || !areTeamsBalanced(roster))) return;
   if (roster.length < 2) return;
   hostStartNewRound();
 });
@@ -1134,14 +1265,22 @@ btnRematch.addEventListener('click', () => {
 btnBackLobby.addEventListener('click', () => {
   if (isHost) {
     stopTurnTimers();
+    endgameFx.stop();
+    endgameFxPlayed = false;
     hostState = null;
     publicView = null;
+    document.body.classList.remove('in-game');
     gameView.classList.add('hidden');
     lobbyView.classList.remove('hidden');
     hostBroadcastLobby();
   } else {
     leaveRoom(true);
   }
+});
+
+btnEndgameClose.addEventListener('click', () => endgameFx.stop());
+endgameFxEl.addEventListener('click', (e) => {
+  if (e.target === endgameFxEl) endgameFx.stop();
 });
 
 btnLeave.addEventListener('click', () => leaveRoom(true));
@@ -1183,7 +1322,10 @@ function appendChatEntry(entry) {
   tag.className = 'chat-tag';
 
   if (entry.channel === 'team') {
-    const theme = getDisplayTheme(entry.fromSeat, MODES.TEAMS);
+    const teamIdx = (entry.fromTeam === 0 || entry.fromTeam === 1)
+      ? entry.fromTeam
+      : getTeamForSeat(entry.fromSeat, MODES.TEAMS, publicView || roster);
+    const theme = TEAM_THEMES[teamIdx % 2];
     div.style.setProperty('--team-color', theme.color);
     tag.textContent = `[Team] ${entry.fromName}:`;
   } else if (entry.channel === 'whisper') {
@@ -1206,7 +1348,7 @@ function hostHandleChat(senderSeat, raw) {
   const activeMode = hostState ? hostState.mode : lobbyMode;
   const activePlayers = hostState
     ? hostState.players
-    : roster.map((r, i) => ({ seat: i, name: r.name }));
+    : roster.map((r, i) => ({ seat: i, name: r.name, team: (r.team === 0 || r.team === 1) ? r.team : (i % 2) }));
 
   const routed = routeChatMessage(raw, senderSeat, activePlayers, activeMode);
   if (!routed.ok) {
