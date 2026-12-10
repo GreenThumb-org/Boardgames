@@ -208,6 +208,28 @@ export class StickBrawlRenderer {
       ctx.fillRect(-16, -35, 32 * Math.max(0, p.hp / 100), 4.5);
     }
 
+    // Double-jump pip dots right below feet (clearly shows 0, 1 or 2 jumps ready!)
+    const jLeft = typeof p.jumpsLeft === 'number' ? p.jumpsLeft : 0;
+    for (let j = 0; j < 2; j++) {
+      const px = j === 0 ? -5 : 5;
+      const py = 31;
+      ctx.beginPath();
+      ctx.arc(px, py, 2.7, 0, Math.PI * 2);
+      if (j < jLeft) {
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 0.9;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+
     ctx.restore();
   }
 
@@ -332,13 +354,35 @@ export class StickBrawlRenderer {
       ctx.fillRect(las.x1 - 12, las.y1 - 10, 24, 12);
     }
 
-    // 6. Weapon drops
+    // 6. Weapon drops (with gentle parachute & glow aura while floating down!)
     for (const dr of engine.drops) {
       const w = WEAPONS[dr.weaponId];
       ctx.save();
       ctx.translate(dr.x, dr.y);
+
+      if (dr.isSkyDrop && !dr.grounded) {
+        // Parachute strings
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.72)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(-14, -24); ctx.lineTo(-4, -7);
+        ctx.moveTo(0, -26);   ctx.lineTo(0, -7);
+        ctx.moveTo(14, -24);  ctx.lineTo(4, -7);
+        ctx.stroke();
+        // Parachute canopy
+        ctx.fillStyle = w?.color || '#38bdf8';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, -23, 15, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      const pulse = 1 + Math.sin(nowMs * 0.008) * 0.12;
       ctx.fillStyle = 'rgba(255,255,255,0.16)';
-      ctx.beginPath(); ctx.arc(0, 0, 17, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 0, 17 * pulse, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = w?.color || '#ffffff';
       ctx.strokeStyle = '#0f172a';
       ctx.lineWidth = 2;
@@ -346,7 +390,7 @@ export class StickBrawlRenderer {
       ctx.fillStyle = '#ffffff';
       ctx.font = '800 10px Inter, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(w?.name || '', 0, -14);
+      ctx.fillText(w?.name || '', 0, dr.isSkyDrop && !dr.grounded ? -42 : -14);
       ctx.restore();
     }
 
@@ -412,6 +456,13 @@ export class StickBrawlRenderer {
         ctx.lineWidth = 6 * a;
         ctx.beginPath();
         ctx.arc(b.x, b.y, b.range * 0.72, b.angle - 0.85, b.angle + 0.85);
+        ctx.stroke();
+      } else if (b.kind === 'jump_ring') {
+        const t = 1 - a;
+        ctx.strokeStyle = b.color || '#ffffff';
+        ctx.lineWidth = 3.5 * a;
+        ctx.beginPath();
+        ctx.ellipse(b.x, b.y, 10 + t * 22, 4 + t * 7, 0, 0, Math.PI * 2);
         ctx.stroke();
       }
       ctx.restore();

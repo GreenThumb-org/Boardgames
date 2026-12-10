@@ -76,6 +76,10 @@ let pendingThrowP2 = false;
 
 const guestInputs = new Map();
 let lastNetSentAt = 0;
+let lastGuestInputSig = '';
+let hostSnapSeq = 0;
+let lastAppliedSnapSeq = 0;
+let pendingNetEvents = [];
 
 inputName.value = localStorage.getItem('stickbrawl_name') || '';
 
@@ -224,36 +228,112 @@ function renderOnlineRoster() {
     : 'Warte darauf, dass der Host den Kampf startet...';
 }
 
-// ---------- Snapshot Serialization for Online Guests ----------
-function serializeSnapshot(events) {
+// ---------- Compact, Clock-Skew-Free Snapshot Serialization for Online Guests ----------
+function serializeSnapshot(events, nowMs) {
+  hostSnapSeq += 1;
   return {
+    seq: hostSnapSeq,
     phase: engine.phase,
     roundNumber: engine.roundNumber,
     winTarget: engine.winTarget,
     levelId: engine.levelDef.id,
-    roundTimer: engine.roundTimer,
+    roundTimer: Math.round(engine.roundTimer * 100) / 100,
     lastRoundWinnerId: engine.lastRoundWinnerId,
     matchWinnerId: engine.matchWinnerId,
-    players: Array.from(engine.players.values()),
-    platforms: engine.platforms.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y), hp: p.hp, destroyed: p.destroyed })),
-    projectiles: engine.projectiles,
-    beams: engine.beams,
-    explosions: engine.explosions,
-    drops: engine.drops,
-    ragdolls: engine.ragdolls,
-    debris: engine.debris,
+    players: Array.from(engine.players.values()).map((p) => ({
+      id: p.id,
+      name: p.name,
+      slot: p.slot,
+      color: p.color,
+      isBot: p.isBot,
+      wins: p.wins,
+      kills: p.kills,
+      deflects: p.deflects,
+      x: Math.round(p.x * 10) / 10,
+      y: Math.round(p.y * 10) / 10,
+      vx: Math.round(p.vx),
+      vy: Math.round(p.vy),
+      aimAngle: Math.round(p.aimAngle * 100) / 100,
+      facing: p.facing,
+      hp: Math.round(p.hp),
+      alive: p.alive,
+      grounded: p.grounded,
+      jumpsLeft: p.jumpsLeft,
+      weaponId: p.weaponId,
+      ammo: Number.isFinite(p.ammo) ? p.ammo : -1,
+      blockMs: Math.max(0, Math.round((p.blockingUntil || 0) - nowMs)),
+      hitFlash: Math.round((p.hitFlash || 0) * 100) / 100,
+      meleeAnim: Math.round((p.meleeAnim || 0) * 100) / 100,
+      walkPhase: Math.round((p.walkPhase || 0) * 100) / 100
+    })),
+    platforms: engine.platforms.map((p) => ({
+      x: Math.round(p.x),
+      y: Math.round(p.y),
+      hp: Math.round(p.hp || 0),
+      destroyed: !!p.destroyed
+    })),
+    projectiles: engine.projectiles.map((pr) => ({
+      id: pr.id,
+      kind: pr.kind,
+      ownerId: pr.ownerId,
+      x: Math.round(pr.x),
+      y: Math.round(pr.y),
+      vx: Math.round(pr.vx),
+      vy: Math.round(pr.vy),
+      radius: pr.radius,
+      color: pr.color,
+      phase: pr.phase ? Math.round(pr.phase * 10) / 10 : 0
+    })),
+    beams: engine.beams.map((b) => ({ ...b })),
+    explosions: engine.explosions.map((e) => ({ ...e })),
+    drops: engine.drops.map((d) => ({
+      id: d.id,
+      weaponId: d.weaponId,
+      x: Math.round(d.x),
+      y: Math.round(d.y),
+      vx: Math.round(d.vx || 0),
+      vy: Math.round(d.vy || 0),
+      grounded: !!d.grounded,
+      isSkyDrop: !!d.isSkyDrop
+    })),
+    ragdolls: engine.ragdolls.map((r) => ({
+      x: Math.round(r.x),
+      y: Math.round(r.y),
+      vx: Math.round(r.vx),
+      vy: Math.round(r.vy),
+      angle: Math.round(r.angle * 100) / 100,
+      vAngle: Math.round(r.vAngle * 10) / 10,
+      color: r.color,
+      life: Math.round(r.life * 100) / 100
+    })),
+    debris: engine.debris.slice(-16).map((d) => ({
+      x: Math.round(d.x),
+      y: Math.round(d.y),
+      vx: Math.round(d.vx),
+      vy: Math.round(d.vy),
+      size: d.size,
+      color: d.color,
+      life: Math.round(d.life * 100) / 100
+    })),
     events
   };
 }
 
 function applyGuestSnapshot(snap) {
   if (!snap) return;
+  if (typeof snap.seq === 'number') {
+    if (snap.seq <= lastAppliedSnapSeq && snap.roundNumber === engine.roundNumber) return;
+    lastAppliedSnapSeq = snap.seq;
+  }
+
+  const now = Date.now();
   const lvl = LEVELS.find((l) => l.id === snap.levelId) || LEVELS[0];
-  if (engine.levelDef.id !== lvl.id || engine.platforms.length !== snap.platforms.length) {
+  const levelChanged = engine.levelDef.id !== lvl.id || engine.roundNumber !== snap.roundNumber || engine.platforms.length !== (snap.platforms || []).length;
+  if (levelChanged) {
     engine.levelDef = lvl;
     engine.platforms = lvl.platforms.map((p, idx) => ({ ...p, id: `plat_${idx}`, maxHp: p.hp || 0, hp: p.hp || 0, destroyed: false }));
   }
-  snap.platforms.forEach((sp, i) => {
+  (snap.platforms || []).forEach((sp, i) => {
     if (engine.platforms[i]) {
       engine.platforms[i].x = sp.x;
       engine.platforms[i].y = sp.y;
@@ -261,25 +341,96 @@ function applyGuestSnapshot(snap) {
       engine.platforms[i].destroyed = sp.destroyed;
     }
   });
+
   engine.phase = snap.phase;
   engine.roundNumber = snap.roundNumber;
   engine.winTarget = snap.winTarget;
   engine.roundTimer = snap.roundTimer;
   engine.lastRoundWinnerId = snap.lastRoundWinnerId;
   engine.matchWinnerId = snap.matchWinnerId;
-  engine.players = new Map((snap.players || []).map((p) => [p.id, p]));
-  engine.projectiles = snap.projectiles || [];
-  engine.beams = snap.beams || [];
-  engine.explosions = snap.explosions || [];
-  engine.drops = snap.drops || [];
-  engine.ragdolls = snap.ragdolls || [];
-  engine.debris = snap.debris || [];
+
+  const nextPlayers = new Map();
+  for (const sp of snap.players || []) {
+    const prev = engine.players.get(sp.id);
+    const ammo = sp.ammo === -1 ? Infinity : sp.ammo;
+    const blockingUntil = sp.blockMs > 0 ? now + sp.blockMs : 0;
+    const shouldSnap = levelChanged || !prev || prev.alive !== sp.alive || Math.hypot(sp.x - prev.x, sp.y - prev.y) > 160;
+    nextPlayers.set(sp.id, {
+      ...sp,
+      ammo,
+      blockingUntil,
+      x: shouldSnap ? sp.x : prev.x,
+      y: shouldSnap ? sp.y : prev.y,
+      targetX: sp.x,
+      targetY: sp.y
+    });
+  }
+  engine.players = nextPlayers;
+
+  engine.projectiles = (snap.projectiles || []).map((pr) => ({ ...pr }));
+  engine.beams = (snap.beams || []).map((b) => ({ ...b }));
+  engine.explosions = (snap.explosions || []).map((e) => ({ ...e }));
+  engine.drops = (snap.drops || []).map((d) => ({ ...d }));
+  engine.ragdolls = (snap.ragdolls || []).map((r) => ({ ...r }));
+  engine.debris = (snap.debris || []).map((d) => ({ ...d }));
 
   if (!inGame && (snap.phase === 'fighting' || snap.phase === 'round_over')) {
     enterGame();
   }
   handleSoundAndShake(snap.events || []);
   updateHUD();
+}
+
+/**
+ * Silky 60 FPS visual interpolation & extrapolation on online guests between 30Hz host snapshots.
+ */
+function stepGuestSmoothing(dt) {
+  const alpha = 1 - Math.exp(-22 * dt);
+  for (const p of engine.players.values()) {
+    if (!p.alive) continue;
+    if (typeof p.targetX === 'number' && typeof p.targetY === 'number') {
+      // Gently advance target by velocity (clamped) and smoothly blend rendered position
+      p.targetX += (p.vx || 0) * dt * 0.55;
+      p.targetY += (p.vy || 0) * dt * 0.55;
+      p.x += (p.targetX - p.x) * alpha;
+      p.y += (p.targetY - p.y) * alpha;
+    }
+    if (Math.abs(p.vx || 0) > 25 && p.grounded) p.walkPhase = (p.walkPhase || 0) + dt * 16;
+    if (p.hitFlash > 0) p.hitFlash = Math.max(0, p.hitFlash - dt);
+    if (p.meleeAnim > 0) p.meleeAnim = Math.max(0, p.meleeAnim - dt);
+  }
+  for (const pr of engine.projectiles) {
+    pr.x += (pr.vx || 0) * dt;
+    pr.y += (pr.vy || 0) * dt;
+    if (pr.kind === 'snake') pr.phase = (pr.phase || 0) + dt * 16;
+  }
+  for (const d of engine.drops) {
+    if (!d.grounded) {
+      d.x += (d.vx || 0) * dt;
+      d.y += (d.vy || 0) * dt;
+    }
+  }
+  for (const r of engine.ragdolls) {
+    r.x += (r.vx || 0) * dt;
+    r.y += (r.vy || 0) * dt;
+    r.angle += (r.vAngle || 0) * dt;
+    r.life = Math.max(0, r.life - dt);
+  }
+  for (let i = engine.beams.length - 1; i >= 0; i--) {
+    engine.beams[i].life -= dt;
+    if (engine.beams[i].life <= 0) engine.beams.splice(i, 1);
+  }
+  for (let i = engine.explosions.length - 1; i >= 0; i--) {
+    engine.explosions[i].life -= dt;
+    if (engine.explosions[i].life <= 0) engine.explosions.splice(i, 1);
+  }
+  for (let i = engine.debris.length - 1; i >= 0; i--) {
+    const d = engine.debris[i];
+    d.x += (d.vx || 0) * dt;
+    d.y += (d.vy || 0) * dt;
+    d.life -= dt;
+    if (d.life <= 0) engine.debris.splice(i, 1);
+  }
 }
 
 function handleSoundAndShake(events) {
@@ -347,6 +498,10 @@ function connectOnline(hostFlag, code) {
 
   mode = 'online';
   isHost = hostFlag;
+  hostSnapSeq = 0;
+  lastAppliedSnapSeq = 0;
+  pendingNetEvents = [];
+  lastGuestInputSig = '';
   connectView.classList.add('hidden');
   roomView.classList.remove('hidden');
   netStatus.textContent = 'Verbinde...';
@@ -364,7 +519,19 @@ function connectOnline(hostFlag, code) {
     },
     onWelcome: () => renderOnlineRoster(),
     onRoster: () => renderOnlineRoster(),
-    onGuestInput: (fromId, inp) => guestInputs.set(fromId, inp),
+    onGuestInput: (fromId, inp) => {
+      // OR-merge one-shot triggers so rapid packets never drop a guest's jump, parry, or throw!
+      const prev = guestInputs.get(fromId);
+      guestInputs.set(fromId, {
+        left: !!inp.left,
+        right: !!inp.right,
+        fire: !!inp.fire,
+        aimAngle: typeof inp.aimAngle === 'number' ? inp.aimAngle : (prev?.aimAngle || 0),
+        jump: !!(prev?.jump || inp.jump),
+        block: !!(prev?.block || inp.block),
+        throwW: !!(prev?.throwW || inp.throwW)
+      });
+    },
     onSnapshot: (snap) => applyGuestSnapshot(snap),
     onPlayerLeave: (id) => {
       guestInputs.delete(id);
@@ -420,7 +587,7 @@ window.addEventListener('pagehide', () => { try { net?.close(); } catch {} });
 // ---------- Main Simulation & Render Loop ----------
 let prevTime = performance.now();
 
-function buildLocalP1Input() {
+function buildLocalP1Input(consumeOneShots = true) {
   const me = engine.players.get(localId);
   let aimAngle = me ? me.aimAngle : 0;
   if (me && mode !== 'local2p') {
@@ -439,11 +606,13 @@ function buildLocalP1Input() {
     fire: mouseDownLeft || keys.has('KeyF'),
     block: pendingBlockP1,
     throwW: pendingThrowP1,
-    aimAngle
+    aimAngle: Math.round(aimAngle * 100) / 100
   };
-  pendingJumpP1 = false;
-  pendingBlockP1 = false;
-  pendingThrowP1 = false;
+  if (consumeOneShots) {
+    pendingJumpP1 = false;
+    pendingBlockP1 = false;
+    pendingThrowP1 = false;
+  }
   return inp;
 }
 
@@ -475,20 +644,29 @@ function loop(nowMs) {
   const now = Date.now();
 
   if (inGame) {
-    const p1Inp = buildLocalP1Input();
-
     if (mode === 'online' && !isHost) {
-      if (now - lastNetSentAt >= 33) {
+      // Guest: NEVER drop one-shot inputs on skipped frames! Send immediately on action or at 30Hz.
+      const p1Inp = buildLocalP1Input(false);
+      const hasUrgent = p1Inp.jump || p1Inp.block || p1Inp.throwW;
+      const moveSig = `${p1Inp.left ? 1 : 0}${p1Inp.right ? 1 : 0}${p1Inp.fire ? 1 : 0}`;
+      const stateChanged = moveSig !== lastGuestInputSig;
+      if (hasUrgent || stateChanged || now - lastNetSentAt >= 33) {
         lastNetSentAt = now;
+        lastGuestInputSig = moveSig;
+        pendingJumpP1 = false;
+        pendingBlockP1 = false;
+        pendingThrowP1 = false;
         net?.sendInput(p1Inp);
       }
+      stepGuestSmoothing(dt);
     } else {
+      const p1Inp = buildLocalP1Input(true);
       const inputs = { [localId]: p1Inp };
       if (mode === 'local2p') inputs.P2 = buildLocalP2Input();
       if (mode === 'online') {
         for (const [gid, ginp] of guestInputs.entries()) {
-          inputs[gid] = ginp;
-          // Clear one-shot triggers after consuming
+          inputs[gid] = { ...ginp };
+          // Clear one-shot triggers only after host consumes them
           ginp.jump = false;
           ginp.block = false;
           ginp.throwW = false;
@@ -498,11 +676,16 @@ function loop(nowMs) {
       engine.step(dt, inputs, now);
       const events = engine.consumeEvents();
       handleSoundAndShake(events);
+      if (mode === 'online' && events.length > 0) {
+        pendingNetEvents.push(...events);
+      }
       updateHUD();
 
-      if (mode === 'online' && net && now - lastNetSentAt >= 45) {
+      if (mode === 'online' && net && now - lastNetSentAt >= 33) {
         lastNetSentAt = now;
-        net.broadcastSnapshot(serializeSnapshot(events));
+        const evBatch = pendingNetEvents;
+        pendingNetEvents = [];
+        net.broadcastSnapshot(serializeSnapshot(evBatch, now));
       }
     }
   }

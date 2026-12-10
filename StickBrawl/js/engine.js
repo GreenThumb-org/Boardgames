@@ -5,12 +5,17 @@ import { WEAPONS, pickRandomDropWeapon } from './weapons.js';
 import { LEVELS, WORLD_W, VOID_Y, cloneLevelPlatforms } from './levels.js';
 
 export const GRAVITY = 1520;
-export const MOVE_ACCEL = 2600;
+export const MOVE_ACCEL = 5200;
+export const AIR_ACCEL = 2800;
 export const ICE_ACCEL = 780;
+export const GROUND_FRICTION = 34;
 export const MAX_RUN_SPEED = 360;
 export const JUMP_VY = -610;
 export const WALL_JUMP_VX = 390;
 export const WALL_JUMP_VY = -570;
+export const COYOTE_TIME = 0.11;
+export const JUMP_BUFFER_TIME = 0.11;
+export const MAX_DROP_FALL_SPEED = 95;
 export const PLAYER_W = 24;
 export const PLAYER_H = 48;
 export const MAX_HP = 100;
@@ -76,6 +81,8 @@ export class StickBrawlEngine {
         onIce: false,
         wallDir: 0, // -1 left wall, +1 right wall
         jumpsLeft: 2,
+        coyoteTimer: 0,
+        jumpBufferTimer: 0,
         weaponId: 'fists',
         ammo: Infinity,
         lastFireAt: 0,
@@ -136,6 +143,8 @@ export class StickBrawlEngine {
       p.onIce = false;
       p.wallDir = 0;
       p.jumpsLeft = 2;
+      p.coyoteTimer = 0;
+      p.jumpBufferTimer = 0;
       p.weaponId = 'fists';
       p.ammo = Infinity;
       p.lastFireAt = 0;
@@ -166,10 +175,12 @@ export class StickBrawlEngine {
       x,
       y: 36,
       vx: 0,
-      vy: 45,
+      vy: 35,
       grounded: false,
+      isSkyDrop: true,
+      swayPhase: this.rng() * Math.PI * 2,
       thrownBy: null,
-      life: 18
+      life: 24
     };
     this.drops.push(drop);
     return drop;
@@ -647,36 +658,73 @@ export class StickBrawlEngine {
       }
 
       const moveDir = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
-      const accel = p.onIce ? ICE_ACCEL : MOVE_ACCEL;
+      const accel = p.onIce ? ICE_ACCEL : (p.grounded ? MOVE_ACCEL : AIR_ACCEL);
       if (moveDir !== 0) {
+        // Snappy turn-around braking on normal ground (preserves strong recoil kicks above run speed)
+        if (p.grounded && !p.onIce && Math.sign(p.vx) === -moveDir && Math.abs(p.vx) <= MAX_RUN_SPEED * 1.15) {
+          p.vx *= Math.max(0, 1 - 24 * dt);
+        }
         p.vx += moveDir * accel * dt;
         if (Math.abs(p.vx) > MAX_RUN_SPEED && Math.sign(p.vx) === moveDir) {
-          p.vx += (moveDir * MAX_RUN_SPEED - p.vx) * Math.min(1, dt * 8);
+          const damp = p.grounded && !p.onIce ? 14 : 6;
+          p.vx += (moveDir * MAX_RUN_SPEED - p.vx) * Math.min(1, dt * damp);
         }
         p.walkPhase += dt * 16;
       } else {
-        const friction = p.grounded ? (p.onIce ? 1.6 : 11.5) : 1.2;
-        p.vx *= Math.max(0, 1 - friction * dt);
-        if (Math.abs(p.vx) < 6) p.vx = 0;
+        if (p.grounded) {
+          const friction = p.onIce ? 1.5 : GROUND_FRICTION;
+          p.vx *= Math.exp(-friction * dt);
+          if (Math.abs(p.vx) < (p.onIce ? 5 : 14)) p.vx = 0;
+        } else {
+          p.vx *= Math.exp(-2.4 * dt);
+          if (Math.abs(p.vx) < 6) p.vx = 0;
+        }
+      }
+
+      // Coyote Time & Jump Buffering for rock-solid Double-Jump feel
+      if (p.grounded) {
+        p.coyoteTimer = COYOTE_TIME;
+      } else if (p.coyoteTimer > 0) {
+        p.coyoteTimer = Math.max(0, p.coyoteTimer - dt);
+        if (p.coyoteTimer === 0 && p.jumpsLeft > 1) {
+          p.jumpsLeft = 1; // Walked off ledge without jumping -> still have 1 air double-jump!
+        }
+      }
+      if (inp.jump) {
+        p.jumpBufferTimer = JUMP_BUFFER_TIME;
+      } else if (p.jumpBufferTimer > 0) {
+        p.jumpBufferTimer = Math.max(0, p.jumpBufferTimer - dt);
       }
 
       // Jump / Wall-Jump / Double-Jump
-      if (inp.jump) {
-        if (p.grounded) {
+      if (p.jumpBufferTimer > 0) {
+        if (p.grounded || p.coyoteTimer > 0) {
           p.vy = JUMP_VY;
           p.grounded = false;
+          p.coyoteTimer = 0;
+          p.jumpBufferTimer = 0;
           p.jumpsLeft = 1;
           this._emit('jump', { x: p.x, y: p.y });
         } else if (p.wallDir !== 0) {
           p.vx = -p.wallDir * WALL_JUMP_VX;
           p.vy = WALL_JUMP_VY;
           p.wallDir = 0;
+          p.jumpBufferTimer = 0;
           p.jumpsLeft = 1;
           this._emit('jump', { x: p.x, y: p.y });
-        } else if (p.jumpsLeft > 0) {
-          p.vy = JUMP_VY * 0.92;
+        } else if (inp.jump && p.jumpsLeft > 0) {
+          p.vy = JUMP_VY * 0.94;
           p.jumpsLeft -= 1;
+          p.jumpBufferTimer = 0;
           this._emit('jump', { x: p.x, y: p.y });
+          this.beams.push({
+            kind: 'jump_ring',
+            x: p.x,
+            y: p.y + PLAYER_H * 0.45,
+            color: p.color,
+            life: 0.24,
+            maxLife: 0.24
+          });
         }
       }
 
@@ -765,10 +813,17 @@ export class StickBrawlEngine {
         this.drops.splice(i, 1);
         continue;
       }
-      dr.vy += GRAVITY * 0.45 * dt;
+      if (dr.isSkyDrop && !dr.grounded && !dr.thrownBy) {
+        // Gentle slow parachute float for sky-dropped weapons!
+        dr.vy = Math.min(MAX_DROP_FALL_SPEED, dr.vy + GRAVITY * 0.16 * dt);
+        dr.swayPhase = (dr.swayPhase || 0) + dt * 2.8;
+        dr.vx = Math.sin(dr.swayPhase) * 28;
+      } else {
+        dr.vy += GRAVITY * 0.52 * dt;
+        dr.vx *= Math.max(0, 1 - 2.5 * dt);
+      }
       dr.x += dr.vx * dt;
       dr.y += dr.vy * dt;
-      dr.vx *= Math.max(0, 1 - 2.5 * dt);
 
       for (const plat of this.platforms) {
         if (plat.destroyed) continue;
@@ -777,6 +832,7 @@ export class StickBrawlEngine {
           dr.vy = 0;
           dr.vx *= 0.6;
           dr.grounded = true;
+          dr.isSkyDrop = false;
           dr.thrownBy = null;
         }
       }

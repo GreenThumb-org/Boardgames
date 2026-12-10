@@ -8,6 +8,7 @@ import {
   StickBrawlEngine,
   MAX_HP,
   MAX_PLAYERS,
+  MAX_DROP_FALL_SPEED,
   JUMP_VY,
   WALL_JUMP_VX,
   WALL_JUMP_VY
@@ -425,6 +426,56 @@ await test('9. StickNetClient mock-transport: 4-player room, 5th rejected, input
   host.close();
   fifth.close();
   guests.forEach((g) => g.close());
+});
+
+await test('10. Snappy ground traction (zero ice-slide), Coyote Time + Jump Buffer + air puff, and slow parachute drops', () => {
+  // 1) Normal ground stops crisply when releasing movement; Ice arena stays slippery
+  const eng = makeTwoPlayerEngine(0); // pillars (normal ground)
+  const p1 = eng.players.get('p1');
+  let now = 1000;
+  for (let i = 0; i < 30; i++) { now += 16; eng.step(0.016, {}, now); }
+  assert.equal(p1.grounded, true);
+
+  // Run right to full speed
+  for (let i = 0; i < 15; i++) { now += 16; eng.step(0.016, { p1: { right: true } }, now); }
+  assert.ok(p1.vx > 300, 'p1 should reach run speed');
+
+  // Release movement -> should stop almost immediately (~100ms)
+  for (let i = 0; i < 7; i++) { now += 16; eng.step(0.016, {}, now); }
+  assert.ok(Math.abs(p1.vx) < 25, `Normal ground should stop crisply without ice slide, got vx=${p1.vx}`);
+
+  // Compare with Ice arena -> still slides!
+  const iceIdx = LEVELS.findIndex((l) => l.id === 'ice');
+  const engIce = makeTwoPlayerEngine(iceIdx);
+  const ip = engIce.players.get('p1');
+  for (let i = 0; i < 30; i++) { now += 16; engIce.step(0.016, {}, now); }
+  for (let i = 0; i < 20; i++) { now += 16; engIce.step(0.016, { p1: { right: true } }, now); }
+  const vxBeforeRelease = ip.vx;
+  for (let i = 0; i < 7; i++) { now += 16; engIce.step(0.016, {}, now); }
+  assert.ok(ip.vx > vxBeforeRelease * 0.7, 'Ice arena should remain slippery');
+
+  // 2) Coyote time: walk off ledge and jump within 100ms -> still keeps 1 air double-jump!
+  p1.grounded = false;
+  p1.coyoteTimer = 0.08;
+  p1.jumpsLeft = 2;
+  now += 16;
+  eng.step(0.016, { p1: { jump: true } }, now);
+  assert.equal(p1.jumpsLeft, 1, 'Coyote jump must leave 1 double-jump ready');
+
+  // Double-jump in mid-air spawns jump_ring air puff and spends last jump
+  now += 16;
+  eng.step(0.016, { p1: { jump: true } }, now);
+  assert.equal(p1.jumpsLeft, 0);
+  assert.ok(eng.beams.some((b) => b.kind === 'jump_ring'), 'Double jump should spawn jump_ring air puff');
+
+  // 3) Sky-dropped weapon floats gently (terminal speed <= MAX_DROP_FALL_SPEED)
+  const drop = eng.spawnWeaponDrop('pistol', 600);
+  assert.equal(drop.isSkyDrop, true);
+  for (let i = 0; i < 60; i++) {
+    now += 16;
+    eng.step(0.016, {}, now);
+  }
+  assert.ok(drop.vy <= MAX_DROP_FALL_SPEED + 0.1, `Sky drop vy must stay <= ${MAX_DROP_FALL_SPEED}, got ${drop.vy}`);
 });
 
 console.log(`\nResult: ${passed} passed, ${failed} failed.`);
