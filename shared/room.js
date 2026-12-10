@@ -88,6 +88,12 @@
 
     function startMqtt() {
       if (typeof global.mqtt === 'undefined' || !global.mqtt.connect) return false;
+      const dirTopic = isHost ? ('greenthumb-dir-v1-' + opts.code) : '';
+      const dirFolder = (location.pathname || '').split('/').filter(Boolean);
+      const gameFolder = dirFolder.length >= 2 ? dirFolder[dirFolder.length - 2] : '';
+      const dirPayload = (isHost && gameFolder)
+        ? JSON.stringify({ folder: gameFolder, href: gameFolder + '/index.html', ts: Date.now() })
+        : '';
       MQTT_URLS.forEach(url => {
         const t = { slow: false, ready: false, dead: false, client: null };
         try {
@@ -97,6 +103,9 @@
           });
         } catch (e) { return; }
         t.client.on('connect', () => {
+          if (dirTopic && dirPayload) {
+            try { t.client.publish(dirTopic, dirPayload, { qos: 0, retain: true }); } catch (e) {}
+          }
           t.client.subscribe(topic, { qos: 0 }, err => {
             if (err || t.dead) return;
             t.ready = true; onReady(t);
@@ -106,7 +115,13 @@
         t.client.on('close', () => { if (t.ready) { t.ready = false; onDown(t); } });
         t.client.on('error', () => {});
         t.send = s => { try { t.client.publish(topic, s, { qos: 0 }); } catch (e) {} };
-        t.close = () => { t.dead = true; try { t.client.end(false); } catch (e) {} };
+        t.close = () => {
+          t.dead = true;
+          try {
+            if (dirTopic && t.client.connected) t.client.publish(dirTopic, '', { qos: 0, retain: true });
+            t.client.end(false);
+          } catch (e) {}
+        };
         transports.push(t);
       });
       return true;

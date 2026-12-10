@@ -4,69 +4,103 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Flottenkampf – Schiffe versenken (2–4 Spieler)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,700;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css?v=20261210" />
+  <link rel="stylesheet" href="../shared/menu.css?v=20261209" />
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
   <script src="../shared/room.js?v=20261204"></script>
+  <script src="../shared/menu-helpers.js?v=20261209"></script>
 </head>
 <body>
-  <header class="topbar">
-    <a class="back-link" href="../index.html">&larr; GreenThumbGames</a>
-    <div class="topbar-title">Flotten<span>kampf</span> <small id="topbar-mode-label">2–4 Spieler</small></div>
-    <div class="topbar-actions">
+  <header class="topbar gt-topbar">
+    <a class="back-link gt-back" href="../index.html">&larr; Spieleübersicht</a>
+    <div class="topbar-actions gt-topbar-right">
       <button id="btn-mute" class="pill-btn" type="button" title="Ton an/aus">🔊</button>
       <button id="btn-leave" class="pill-btn danger hidden" type="button">Raum verlassen</button>
+      <span class="gt-brand">GreenThumb<span>Games</span></span>
     </div>
   </header>
 
   <!-- LOBBY VIEW -->
-  <main id="lobby-view" class="lobby-wrap">
-    <section class="panel lobby-panel">
-      <span class="badge">Online &middot; 2–4 Spieler &middot; 30s Zug-Timer &middot; Rejoin</span>
-      <h1>Flotten<span>kampf</span></h1>
-      <p class="subtitle">
+  <main id="lobby-view" class="gt-shell">
+    <div class="gt-hero">
+      <div class="gt-hero-head">
+        <h1 class="gt-title">Flotten<span>kampf</span></h1>
+        <span class="gt-pill">Online &middot; 2–4 Spieler</span>
+      </div>
+      <p class="gt-lead">
         Im <b>Free-For-All</b> verstecken sich alle Flotten auf einem 16&times;16-Ozean.
-        Im <b>2v2 Team-Kampf</b> spielt ihr auf zwei 12&times;12-Meeren – Schiffe dürfen sich jetzt auch direkt berühren!
+        Im <b>2v2 Team-Kampf</b> spielt ihr auf zwei 12&times;12-Meeren – mit Spezialwaffen und 30s Zug-Timer.
       </p>
+    </div>
 
-      <!-- Step 1: Connect -->
-      <div id="connect-step" class="stack">
+    <!-- Step 1: Connect -->
+    <div id="connect-step" class="gt-menu-grid">
+      <section class="gt-panel">
+        <h2>Spiel starten</h2>
+        <p class="gt-sub">Erstelle einen Raum und teile Code oder Link, oder tritt einem bestehenden Raum bei.</p>
+
         <div id="rejoin-banner" class="rejoin-banner hidden">
           <div>
             <strong id="rejoin-title">Vorheriger Raum gefunden</strong>
             <div id="rejoin-sub" class="muted">Rausgeflogen? Tritt direkt wieder deinem alten Platz bei!</div>
           </div>
           <div class="rejoin-actions">
-            <button id="btn-rejoin" class="btn accent" type="button">🔄 Wieder beitreten</button>
-            <button id="btn-rejoin-dismiss" class="mini-btn" type="button" title="Verwerfen">&times;</button>
+            <button id="btn-rejoin" class="gt-btn primary sm" type="button">Wieder beitreten</button>
+            <button id="btn-rejoin-dismiss" class="gt-btn ghost sm" type="button" title="Verwerfen">&times;</button>
           </div>
         </div>
 
-        <label class="label" for="input-name">Dein Kapitäns-Name</label>
-        <input id="input-name" class="input" type="text" maxlength="14" placeholder="z.B. Admiral Ben" />
+        <label class="gt-field" for="input-name">
+          <span>Dein Kapitäns-Name</span>
+          <input id="input-name" class="gt-input" type="text" maxlength="14" placeholder="z.B. Admiral Ben" />
+        </label>
 
-        <div class="connect-row">
-          <button id="btn-create" class="btn primary" type="button">Neuen Raum erstellen</button>
-          <div class="join-group">
-            <input id="input-code" class="input code-input" type="text" maxlength="5" placeholder="CODE" />
-            <button id="btn-join" class="btn accent" type="button">Beitreten</button>
-          </div>
-        </div>
-        <p id="lobby-error" class="error-text hidden"></p>
-      </div>
-
-      <!-- Step 2: Room -->
-      <div id="room-step" class="stack hidden">
-        <div class="room-header">
-          <div>
-            <span class="muted">Raumcode:</span>
-            <strong id="room-code" class="room-code">-----</strong>
-            <button id="btn-copy-code" class="mini-btn" type="button">Kopieren</button>
-          </div>
-          <span id="conn-status" class="status-pill">Verbinde...</span>
+        <div class="gt-btn-row" style="margin-bottom:14px">
+          <button id="btn-create" class="gt-btn primary" type="button">Spiel erstellen</button>
         </div>
 
+        <label class="gt-field" for="input-code">
+          <span>Mit Raumcode beitreten</span>
+          <div class="join-group" style="display:flex;gap:10px">
+            <input id="input-code" class="gt-input" style="text-transform:uppercase;letter-spacing:.14em;font-weight:700" type="text" maxlength="5" placeholder="ABCDE" />
+            <button id="btn-join" class="gt-btn" type="button">Beitreten</button>
+          </div>
+        </label>
+        <p id="lobby-error" class="gt-error hidden"></p>
+      </section>
+
+      <section class="gt-panel">
+        <h2>Regeln</h2>
+        <ul class="gt-rules">
+          <li><b>Modi:</b> Free-For-All (2–4 Spieler auf 16&times;16) oder 2v2 Team-Kampf auf zwei 12&times;12-Meeren.</li>
+          <li><b>Treffer = Nochmal:</b> Solange du triffst, bleibst du am Zug (30s Zug-Timer).</li>
+          <li><b>Spezialwaffen:</b> Sonar, Kreuzschuss, Teppichbombe &amp; mehr – vom Host in der Lobby konfigurierbar.</li>
+          <li><b>Rejoin:</b> Bei Verbindungsabbruch kannst du direkt wieder auf deinen Platz zurückkehren.</li>
+        </ul>
+      </section>
+    </div>
+
+    <!-- Step 2: Room -->
+    <div id="room-step" class="gt-menu-grid hidden">
+      <section class="gt-panel">
+        <div class="gt-code-hero">
+          <span class="gt-code-hero-label">Raumcode</span>
+          <div id="room-code" class="gt-code-value">-----</div>
+          <div class="gt-copy-row">
+            <button id="btn-copy-code" class="gt-btn sm" type="button">Code kopieren</button>
+            <button id="btn-copy-link" class="gt-btn sm" type="button">Link kopieren</button>
+          </div>
+        </div>
+        <p class="gt-status"><span id="conn-status" class="status-pill">Verbinde...</span></p>
+        <p id="room-hint" class="gt-status"></p>
+      </section>
+
+      <section class="gt-panel stack">
         <div>
-          <span class="label">Spielmodus</span>
+          <span class="gt-label">Spielmodus</span>
           <div class="seg-group" id="mode-group">
             <button class="seg-btn active" data-mode="ffa" type="button">Free-For-All (16&times;16)</button>
             <button class="seg-btn" data-mode="teams" type="button">2v2 Teams (2 Felder)</button>
@@ -75,7 +109,7 @@
 
         <div class="ability-config-box">
           <div class="ability-config-head">
-            <span class="label" style="margin:0">Fähigkeiten dieser Runde (Leader)</span>
+            <span class="gt-label" style="margin:0">Fähigkeiten dieser Runde (Leader)</span>
             <div class="preset-group" id="lobby-presets">
               <button class="mini-btn" data-preset="standard" type="button">Standard</button>
               <button class="mini-btn" data-preset="chaos" type="button">Chaos (2&times;)</button>
@@ -93,13 +127,20 @@
           <div id="roster-list" class="roster-list"></div>
         </div>
 
-        <div class="btn-row">
-          <button id="btn-start" class="btn primary" type="button">Schlacht starten</button>
+        <div class="gt-footer-bar">
+          <button type="button" class="gt-btn ghost" onclick="document.getElementById('btn-leave').click()">Verlassen</button>
+          <button id="btn-start" class="gt-btn primary" type="button">Schlacht starten</button>
         </div>
-        <p id="room-hint" class="muted center-text"></p>
-      </div>
-    </section>
+      </section>
+    </div>
   </main>
+  <script>
+    window.addEventListener('DOMContentLoaded', function () {
+      if (!window.GTMenu) return;
+      GTMenu.bindCopyLink('btn-copy-link', function () { return (document.getElementById('room-code') || {}).textContent; });
+      GTMenu.prefillCodeFromUrl('input-code');
+    });
+  </script>
 
   <!-- GAME VIEW -->
   <main id="game-view" class="game-layout hidden">

@@ -4,7 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>VoxelBlade – 3D Voxel-Schwertkampf (2–6 Spieler)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,700;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css?v=20261207" />
+  <link rel="stylesheet" href="../shared/menu.css?v=20261209" />
+  <script src="../shared/menu-helpers.js?v=20261209"></script>
   <script type="importmap">
     {
       "imports": {
@@ -12,7 +17,7 @@
       }
     }
   </script>
-  <script src="https://unpkg.com/mqtt@5/dist/mqtt.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -103,87 +108,123 @@
   </div>
 
   <!-- Lobby Overlay -->
-  <div id="lobby-overlay" class="overlay">
-    <div class="card lobby-card">
-      <div class="lobby-header">
-        <a class="back-link" href="../index.html">&larr; GreenThumbGames</a>
-        <span class="safe-pill">100% Harmlos &middot; Nur Pixel &amp; Voxel</span>
-      </div>
+  <div id="lobby-overlay" class="gt-canvas-menu">
+    <header class="gt-topbar">
+      <a class="gt-back" href="../index.html">&larr; Spieleübersicht</a>
+      <span class="gt-brand">GreenThumb<span>Games</span></span>
+    </header>
 
-      <div class="title-block">
-        <h1>Voxel<span>Blade</span></h1>
-        <p>3D-Schwertkampf mit abtrennbaren Roboter-Modulen &middot; Free-For-All oder Teams (2–6 Spieler)</p>
+    <div class="gt-shell">
+      <div class="gt-hero">
+        <div class="gt-hero-head">
+          <h1 class="gt-title">Voxel<span>Blade</span></h1>
+          <span class="gt-pill">Online &middot; 2–6 Spieler</span>
+        </div>
+        <p class="gt-lead">3D-Schwertkampf mit abtrennbaren Roboter-Modulen – Free-For-All oder Teams in 3 Voxel-Arenen.</p>
       </div>
 
       <!-- Connect View -->
-      <div id="connect-view" class="lobby-section">
-        <label class="field-label" for="input-name">Dein Bot-Name</label>
-        <input id="input-name" class="text-input" type="text" maxlength="14" placeholder="z.B. CyberBlade" />
+      <div id="connect-view" class="gt-menu-grid">
+        <div class="gt-panel">
+          <h2>Spiel starten</h2>
+          <p class="gt-sub">Erstelle eine 3D-Arena und teile Code oder Link mit bis zu 5 Freunden.</p>
 
-        <div class="connect-grid">
-          <button id="btn-create-room" class="btn primary" type="button">Neuen Raum erstellen</button>
+          <label class="gt-field" for="input-name">
+            <span>Dein Bot-Name</span>
+            <input id="input-name" class="gt-input" type="text" maxlength="14" placeholder="z.B. CyberBlade" />
+          </label>
 
-          <div class="join-box">
-            <input id="input-code" class="text-input code-input" type="text" maxlength="5" placeholder="CODE" />
-            <button id="btn-join-room" class="btn accent" type="button">Beitreten</button>
+          <div class="gt-btn-row" style="margin-bottom:14px">
+            <button id="btn-create-room" class="gt-btn primary" type="button">Spiel erstellen</button>
           </div>
+
+          <label class="gt-field" for="input-code">
+            <span>Mit Raumcode beitreten</span>
+            <div style="display:flex;gap:10px">
+              <input id="input-code" class="gt-input" style="text-transform:uppercase;letter-spacing:.14em;font-weight:700" type="text" maxlength="5" placeholder="ABCDE" />
+              <button id="btn-join-room" class="gt-btn" type="button">Beitreten</button>
+            </div>
+          </label>
+          <p id="lobby-error" class="gt-error hidden"></p>
         </div>
-        <p id="lobby-error" class="error-text hidden"></p>
+
+        <div class="gt-panel">
+          <h2>Steuerung &amp; Regeln</h2>
+          <ul class="gt-rules">
+            <li><b>Bewegung:</b> WASD laufen, Leertaste springen, Shift zum Dashen.</li>
+            <li><b>Schwertkampf:</b> Linksklick für Richtungsschläge (A/D/W), Rechtsklick zum Blocken &amp; Parieren.</li>
+            <li><b>Ziel:</b> 10 Eliminierungen mit 3s Respawn – 100% harmlose Roboter-Voxel.</li>
+          </ul>
+        </div>
       </div>
 
       <!-- Room View -->
-      <div id="room-view" class="lobby-section hidden">
-        <div class="room-top">
-          <div class="code-box">
-            <span class="muted">Raumcode:</span>
-            <strong id="room-code-display">-----</strong>
-            <button id="btn-copy-lobby-code" class="mini-btn" type="button">Kopieren</button>
+      <div id="room-view" class="gt-menu-grid hidden">
+        <div class="gt-panel">
+          <div class="gt-code-hero">
+            <span class="gt-code-hero-label">Raumcode</span>
+            <div id="room-code-display" class="gt-code-value">-----</div>
+            <div class="gt-copy-row">
+              <button id="btn-copy-lobby-code" class="gt-btn sm" type="button">Code kopieren</button>
+              <button id="btn-copy-link" class="gt-btn sm" type="button">Link kopieren</button>
+            </div>
           </div>
-          <span id="net-status-pill" class="status-pill">Verbinde...</span>
+          <p class="gt-status"><span id="net-status-pill" class="status-pill">Verbinde...</span></p>
+          <p id="room-hint" class="gt-status"></p>
         </div>
 
-        <div class="config-grid">
-          <div class="config-box">
-            <span class="field-label">Spielmodus</span>
-            <div class="seg-group" id="mode-selector">
-              <button class="seg-btn active" data-mode="ffa" type="button">Free-For-All</button>
-              <button class="seg-btn" data-mode="teams" type="button">Teams (Blau vs. Orange)</button>
+        <div class="gt-panel stack">
+          <div class="config-grid">
+            <div class="config-box">
+              <span class="gt-label">Spielmodus</span>
+              <div class="seg-group" id="mode-selector">
+                <button class="seg-btn active" data-mode="ffa" type="button">Free-For-All</button>
+                <button class="seg-btn" data-mode="teams" type="button">Teams (Blau vs. Orange)</button>
+              </div>
+            </div>
+
+            <div class="config-box">
+              <span class="gt-label">Arena</span>
+              <div class="seg-group" id="arena-selector">
+                <button class="seg-btn active" data-arena="colosseum" type="button">Kolosseum</button>
+                <button class="seg-btn" data-arena="jumppad" type="button">Sprung-Arena</button>
+                <button class="seg-btn" data-arena="bridges" type="button">Neon-Brücken</button>
+              </div>
             </div>
           </div>
 
-          <div class="config-box">
-            <span class="field-label">Arena</span>
-            <div class="seg-group" id="arena-selector">
-              <button class="seg-btn active" data-arena="colosseum" type="button">Kolosseum</button>
-              <button class="seg-btn" data-arena="jumppad" type="button">Sprung-Arena</button>
-              <button class="seg-btn" data-arena="bridges" type="button">Neon-Brücken</button>
+          <div id="team-controls" class="team-controls hidden">
+            <button id="btn-join-blue" class="mini-btn blue" type="button">Team Blau wählen</button>
+            <button id="btn-join-orange" class="mini-btn orange" type="button">Team Orange wählen</button>
+            <button id="btn-auto-balance" class="mini-btn hidden" type="button">Auto-Balance</button>
+          </div>
+
+          <div class="roster-box">
+            <div class="roster-head">
+              <span>Spieler im Raum (<span id="roster-count">1</span>/6)</span>
+              <span class="muted">Ziel: 10 Eliminierungen &middot; 3s Respawn</span>
+            </div>
+            <div id="roster-list" class="roster-list"></div>
+          </div>
+
+          <div class="gt-footer-bar">
+            <button id="btn-leave-room" class="gt-btn ghost" type="button">Verlassen</button>
+            <div class="gt-btn-row">
+              <button id="btn-warmup" class="gt-btn" type="button">In Arena aufwärmen</button>
+              <button id="btn-start-match" class="gt-btn primary" type="button">Match starten</button>
             </div>
           </div>
         </div>
-
-        <div id="team-controls" class="team-controls hidden">
-          <button id="btn-join-blue" class="mini-btn blue" type="button">Team Blau wählen</button>
-          <button id="btn-join-orange" class="mini-btn orange" type="button">Team Orange wählen</button>
-          <button id="btn-auto-balance" class="mini-btn hidden" type="button">Auto-Balance</button>
-        </div>
-
-        <div class="roster-box">
-          <div class="roster-head">
-            <span>Spieler im Raum (<span id="roster-count">1</span>/6)</span>
-            <span class="muted">Ziel: 10 Eliminierungen &middot; 3s Respawn</span>
-          </div>
-          <div id="roster-list" class="roster-list"></div>
-        </div>
-
-        <div class="row-actions">
-          <button id="btn-warmup" class="btn secondary" type="button">In Arena aufwärmen</button>
-          <button id="btn-start-match" class="btn primary" type="button">Match starten</button>
-          <button id="btn-leave-room" class="btn danger" type="button">Verlassen</button>
-        </div>
-        <p id="room-hint" class="muted center-text"></p>
       </div>
     </div>
   </div>
+  <script>
+    window.addEventListener('DOMContentLoaded', function () {
+      if (!window.GTMenu) return;
+      GTMenu.bindCopyLink('btn-copy-link', function () { return (document.getElementById('room-code-display') || {}).textContent; });
+      GTMenu.prefillCodeFromUrl('input-code');
+    });
+  </script>
 
   <script type="module" src="js/main.js?v=20261207"></script>
 </body>

@@ -124,7 +124,7 @@ export function getTeamForSeat(seat, mode, playersOrState = null) {
     ? playersOrState
     : (playersOrState && Array.isArray(playersOrState.players) ? playersOrState.players : null);
   if (list) {
-    const rec = list[seat]?.seat === seat ? list[seat] : list.find((p) => p && p.seat === seat);
+    const rec = list.find((x, i) => (typeof x?.seat === 'number' ? x.seat : i) === seat);
     if (rec && (rec.team === 0 || rec.team === 1)) return rec.team;
   }
   return seat % 2; // Fallback: 0 & 2 -> Team 0 (Blau), 1 & 3 -> Team 1 (Orange)

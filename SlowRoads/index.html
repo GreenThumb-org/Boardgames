@@ -4,7 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>SlowRoads – Entspanntes Fahren &amp; Koop-Missionen (1–4 Spieler)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,700;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css?v=20261204b" />
+  <link rel="stylesheet" href="../shared/menu.css?v=20261209" />
+  <script src="../shared/menu-helpers.js?v=20261209"></script>
   <script type="importmap">
     {
       "imports": {
@@ -12,7 +17,7 @@
       }
     }
   </script>
-  <script src="https://unpkg.com/mqtt@5/dist/mqtt.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -115,60 +120,84 @@
   </div>
 
   <!-- Lobby / Pause Overlay -->
-  <div id="lobby-overlay">
-    <div class="lobby-card">
-      <div class="lobby-top-row">
-        <a href="../index.html" class="back-link">&larr; Spieleübersicht</a>
-      </div>
-      <h1 class="lobby-title">Slow<span>Roads</span></h1>
-      <p class="lobby-sub">Endlose prozedurale Straßen &middot; Koop-Lieferungen (1–4 Spieler)</p>
+  <div id="lobby-overlay" class="gt-canvas-menu">
+    <header class="gt-topbar">
+      <a class="gt-back" href="../index.html">&larr; Spieleübersicht</a>
+      <span class="gt-brand">GreenThumb<span>Games</span></span>
+    </header>
 
-      <div id="lobby-best-score" class="lobby-best-score">Rekord Solo: 0 Pkt &middot; Koop: 0 Pkt</div>
-
-      <div class="field">
-        <label for="player-name">Dein Name</label>
-        <input id="player-name" type="text" maxlength="14" placeholder="Fahrer" />
-      </div>
-
-      <div class="field">
-        <label>Autofarbe</label>
-        <div id="color-swatches" class="color-swatches"></div>
+    <div class="gt-shell">
+      <div class="gt-hero">
+        <div class="gt-hero-head">
+          <h1 class="gt-title">Slow<span>Roads</span></h1>
+          <span class="gt-pill">Online &middot; 1–4 Spieler</span>
+        </div>
+        <p class="gt-lead">Entspanntes Fahren auf endlosen prozeduralen Straßen durch Hügel und Wälder – Solo oder als Koop-Lieferung mit Freunden.</p>
       </div>
 
-      <div class="row-inline">
-        <div class="field" style="flex: 1;">
-          <label for="world-seed">Welt-Seed</label>
-          <div class="row-inline">
-            <input id="world-seed" type="text" maxlength="24" />
-            <button id="btn-random-seed" type="button" class="btn btn-secondary btn-small" title="Zufälliger Seed">🎲</button>
+      <div class="gt-menu-grid">
+        <div class="gt-panel">
+          <h2>Fahrt starten</h2>
+          <div id="lobby-best-score" class="lobby-best-score" style="margin-bottom:14px">Rekord Solo: 0 Pkt &middot; Koop: 0 Pkt</div>
+
+          <label class="gt-field" for="player-name">
+            <span>Dein Name</span>
+            <input id="player-name" class="gt-input" type="text" maxlength="14" placeholder="Fahrer" />
+          </label>
+
+          <div class="gt-btn-row" style="margin-bottom:14px">
+            <button id="btn-resume" type="button" class="gt-btn primary hidden">Weiterfahren</button>
+            <button id="btn-host" type="button" class="gt-btn primary">Spiel erstellen</button>
+            <button id="btn-solo" type="button" class="gt-btn ghost">Solo fahren</button>
+          </div>
+
+          <label class="gt-field" for="join-code">
+            <span>Mit Raumcode beitreten</span>
+            <div style="display:flex;gap:10px">
+              <input id="join-code" type="text" maxlength="6" placeholder="ABCDE" class="gt-input join-code-input" style="text-transform:uppercase;letter-spacing:.14em;font-weight:700" />
+              <button id="btn-join" type="button" class="gt-btn">Beitreten</button>
+            </div>
+          </label>
+
+          <div id="net-status" class="net-status gt-status"></div>
+        </div>
+
+        <div class="gt-panel">
+          <h2>Welt &amp; Fahrzeug</h2>
+          <div class="gt-field">
+            <span>Autofarbe</span>
+            <div id="color-swatches" class="color-swatches"></div>
+          </div>
+
+          <div class="row-inline" style="gap:10px;align-items:flex-end">
+            <label class="gt-field" style="flex:1" for="world-seed">
+              <span>Welt-Seed</span>
+              <div style="display:flex;gap:8px">
+                <input id="world-seed" class="gt-input" type="text" maxlength="24" />
+                <button id="btn-random-seed" type="button" class="gt-btn sm" title="Zufälliger Seed">Zufall</button>
+              </div>
+            </label>
+            <label class="gt-field" style="width:150px" for="lobby-sky">
+              <span>Tageszeit</span>
+              <select id="lobby-sky" class="gt-select">
+                <option value="morning">Morgen</option>
+                <option value="noon">Mittag</option>
+                <option value="golden" selected>Golden Hour</option>
+                <option value="sunset">Abendrot</option>
+                <option value="night">Nacht</option>
+              </select>
+            </label>
           </div>
         </div>
-        <div class="field" style="width: 140px;">
-          <label for="lobby-sky">Tageszeit</label>
-          <select id="lobby-sky">
-            <option value="morning">Morgen</option>
-            <option value="noon">Mittag</option>
-            <option value="golden" selected>Golden Hour</option>
-            <option value="sunset">Abendrot</option>
-            <option value="night">Nacht</option>
-          </select>
-        </div>
       </div>
-
-      <button id="btn-resume" type="button" class="btn btn-secondary hidden" style="margin-bottom: 10px;">Weiterfahren</button>
-      <button id="btn-solo" type="button" class="btn btn-primary">Solo fahren</button>
-
-      <div class="divider">Multiplayer (Max. 4 Spieler)</div>
-
-      <button id="btn-host" type="button" class="btn btn-secondary" style="margin-bottom: 10px;">Neuen Raum erstellen</button>
-      <div class="row-inline">
-        <input id="join-code" type="text" maxlength="6" placeholder="Raum-Code (z.B. A7K2M)" class="join-code-input" />
-        <button id="btn-join" type="button" class="btn btn-primary btn-small">Beitreten</button>
-      </div>
-
-      <div id="net-status" class="net-status"></div>
     </div>
   </div>
+  <script>
+    window.addEventListener('DOMContentLoaded', function () {
+      if (!window.GTMenu) return;
+      GTMenu.prefillCodeFromUrl('join-code');
+    });
+  </script>
 
   <script type="module" src="js/main.js?v=20261204"></script>
 </body>

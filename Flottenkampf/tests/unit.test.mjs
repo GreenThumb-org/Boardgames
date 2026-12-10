@@ -17,6 +17,7 @@ import {
   areTeamsBalanced,
   getDisplayTheme,
   getTargetBoardIndex,
+  areAllies,
   generateSharedFleets,
   createMatch,
   applyAction,
@@ -33,7 +34,8 @@ import {
 
 import {
   parseChatInput,
-  routeChatMessage
+  routeChatMessage,
+  getWhisperAutofill
 } from '../js/chat.js';
 
 function assert(cond, msg = 'Assertion failed') {
@@ -405,6 +407,30 @@ test('packPublicView / unpackPublicView round-trips losslessly and stays well un
   assertEqual(JSON.stringify(unpacked.boards[1].shots), JSON.stringify(orig.boards[1].shots), 'board 1 shots identical');
   assertEqual(JSON.stringify(unpacked.players), JSON.stringify(orig.players), 'players identical');
   assertEqual(JSON.stringify(unpacked.connectedSeats), JSON.stringify(orig.connectedSeats), 'connectedSeats identical');
+});
+
+test('/msg supports quoted names with spaces and autofill wraps spaced names in quotes', () => {
+  const players = [
+    { seat: 0, name: 'Kapitän Leo', team: 0 },
+    { seat: 1, name: 'Admiral Ben', team: 1 },
+    { seat: 2, name: 'Clara', team: 0 }
+  ];
+
+  const parsed = parseChatInput('/msg "Admiral Ben" Vorsicht bei C5!');
+  assert(parsed.kind === 'whisper', 'Quoted /msg should parse as whisper');
+  assert(parsed.targetQuery === 'Admiral Ben', 'targetQuery should include space');
+  assert(parsed.text === 'Vorsicht bei C5!', 'Message body should remain intact');
+
+  const routed = routeChatMessage('/msg "Admiral Ben" Vorsicht bei C5!', 0, players, MODES.TEAMS);
+  assert(routed.ok === true, 'Quoted whisper should route cleanly');
+  assert(routed.entry.toSeat === 1 && routed.entry.toName === 'Admiral Ben', 'Should target Admiral Ben');
+
+  const auto = getWhisperAutofill('/msg ad', players, 0);
+  assert(auto && auto.matches.length === 1, 'Should suggest Admiral Ben');
+  assert(auto.matches[0].insertText === '/msg "Admiral Ben" ', 'Spaced name autofill must wrap in quotes');
+
+  const autoSimple = getWhisperAutofill('/msg cl', players, 0);
+  assert(autoSimple && autoSimple.matches[0].insertText === '/msg Clara ', 'Single-word name autofill needs no quotes');
 });
 
 console.log(`\nAll ${passed} Flottenkampf tests passed!`);

@@ -58,6 +58,9 @@ export class PoseNetClient {
     this.createTransport = typeof opts.createTransport === 'function'
       ? opts.createTransport
       : ((url, mqttOpts) => {
+          if (url === 'ntfy://fallback') {
+            return (typeof window !== 'undefined' && window.GTMenu?.createNtfyClient) ? window.GTMenu.createNtfyClient() : null;
+          }
           const mqttGlobal = typeof window !== 'undefined' ? window.mqtt : globalThis.mqtt;
           return mqttGlobal ? mqttGlobal.connect(url, mqttOpts) : null;
         });
@@ -123,6 +126,16 @@ export class PoseNetClient {
       if (this.closed) return;
       if (this._connectBroker(broker)) startedAny = true;
     }
+    const startNtfy = () => {
+      if (!this.closed && !this.clients.has('ntfy')) {
+        if (this._connectBroker({ id: 'ntfy', url: 'ntfy://fallback' })) startedAny = true;
+      }
+    };
+    if (this.isHost || !startedAny) {
+      startNtfy();
+    } else {
+      setTimeout(() => { if (!this.closed && this.connectedBrokers.size === 0) startNtfy(); }, 2500);
+    }
     if (!startedAny) {
       this.onError('MQTT-Bibliothek konnte nicht geladen werden.');
       return;
@@ -132,7 +145,7 @@ export class PoseNetClient {
       if (!this.closed && this.connectedBrokers.size === 0) {
         this.onError('Verbindung zum Multiplayer-Relay fehlgeschlagen.');
       }
-    }, 7000);
+    }, 14000);
   }
 
   _connectBroker(broker) {

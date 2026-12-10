@@ -953,6 +953,142 @@ body {
   border-color: color-mix(in srgb, var(--ship-color) 78%, transparent);
 }
 
+/* Connected multi-cell ship hull: clearly distinguishes one boat from an adjacent touching boat */
+.cell.ship-part {
+  overflow: visible;
+  border-width: 1.5px;
+  border-radius: 7px;
+  z-index: 1;
+}
+
+.cell.ship-part.conn-t {
+  border-top-color: transparent;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.cell.ship-part.conn-b {
+  border-bottom-color: transparent;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.cell.ship-part.conn-l {
+  border-left-color: transparent;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.cell.ship-part.conn-r {
+  border-right-color: transparent;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* Bridge the 2px ocean-grid gap seamlessly ONLY between segments of the same ship */
+.cell.ship-part.conn-r::before {
+  content: '';
+  position: absolute;
+  top: -1.5px;
+  bottom: -1.5px;
+  right: -4px;
+  width: 5px;
+  background: inherit;
+  border-top: 1.5px solid;
+  border-bottom: 1.5px solid;
+  border-top-color: inherit;
+  border-bottom-color: inherit;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.cell.ship-part.conn-b::before {
+  content: '';
+  position: absolute;
+  left: -1.5px;
+  right: -1.5px;
+  bottom: -4px;
+  height: 5px;
+  background: inherit;
+  border-left: 1.5px solid;
+  border-right: 1.5px solid;
+  border-left-color: inherit;
+  border-right-color: inherit;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Leader 2v2 Team Picker pills in Lobby Roster */
+.roster-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.team-picker {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.team-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--panel-line);
+  background: rgba(15, 23, 42, 0.65);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+
+.team-pill.blue:hover,
+.team-pill.blue.active {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: #38bdf8;
+  color: #e0f2fe;
+}
+
+.team-pill.orange:hover,
+.team-pill.orange.active {
+  background: rgba(251, 146, 60, 0.26);
+  border-color: #fb923c;
+  color: #ffedd5;
+}
+
+/* Chat /msg Autofill Suggestion Bar */
+.chat-autofill {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 6px;
+  padding: 5px 6px;
+  border-radius: 8px;
+  background: #071321;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.chat-suggest-btn {
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--panel-line);
+  background: #10243d;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.chat-suggest-btn.primary-match {
+  border-color: var(--accent);
+  color: #e0f2fe;
+}
+
+.chat-suggest-btn:hover {
+  border-color: var(--accent);
+  background: #18365c;
+}
+
 .cell.miss {
   background: #081829;
   cursor: default;

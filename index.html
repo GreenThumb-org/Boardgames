@@ -5,74 +5,418 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="dark">
   <title>GreenThumbGames</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="shared/menu.css?v=20261209g">
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+  <script src="shared/menu-helpers.js?v=20261209b"></script>
   <style>
-    /* gleiche Grundfarben wie in den Spielen */
-    :root { --bg: #0f1d17; --panel: #17291f; --line: #2a4435; --text: #eaf2ec; --muted: #9bb3a4; --green: #6ee7b7; }
-
     * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
-      font-family: 'Inter', system-ui, sans-serif;
-      background: radial-gradient(circle at 50% -10%, #1d3a2b 0%, var(--bg) 60%) var(--bg);
-      color: var(--text);
-      min-height: 100vh; display: flex; flex-direction: column;
+      font-family: var(--gt-font-ui);
+      background-color: var(--gt-bg);
+      color: var(--gt-text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
     }
-    ::selection { background: #a7f3d0; color: #064e3b; }
-    .wrap { width: 100%; max-width: 1280px; margin: 0 auto; padding-left: clamp(16px, 3vw, 32px); padding-right: clamp(16px, 3vw, 32px); }
 
-    header { border-bottom: 1px solid var(--line); background: linear-gradient(100deg, rgba(6, 78, 59, .55), rgba(19, 78, 74, .25)); }
-    header .wrap { display: flex; align-items: center; gap: 16px; padding-top: clamp(28px, 5vw, 48px); padding-bottom: clamp(28px, 5vw, 48px); }
-    .logo { padding: 16px; border-radius: 16px; background: rgba(4, 120, 87, .45); border: 1px solid rgba(16, 185, 129, .3); color: var(--green); font-size: clamp(28px, 4vw, 36px); line-height: 1; }
-    h1 { font-size: clamp(28px, 6vw, 48px); font-weight: 800; letter-spacing: -.025em; line-height: 1.1; }
-    h1 span { color: var(--green); }
-    header p { margin-top: 8px; color: var(--muted); }
+    .wrap {
+      width: 100%;
+      max-width: 1220px;
+      margin: 0 auto;
+      padding-left: clamp(18px, 3.5vw, 40px);
+      padding-right: clamp(18px, 3.5vw, 40px);
+    }
 
-    main { flex: 1; padding-top: clamp(32px, 5vw, 56px); padding-bottom: clamp(32px, 5vw, 56px); }
-    h2 { font-size: 24px; padding-bottom: 16px; margin-bottom: 24px; border-bottom: 1px solid var(--line); }
-    .grid { display: grid; gap: clamp(20px, 3vw, 32px); grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
-    .grid-status { color: var(--muted); font-size: 15px; padding: 12px 0; }
+    /* ---------- Minimalist Matte Header ---------- */
+    .hub-header {
+      border-bottom: 1px solid var(--gt-line);
+      background: #132820;
+    }
 
-    /* ---------- Spielekarten: Farben kommen aus --c1, --c2 und --accent ---------- */
+    .hub-header .wrap {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      padding-top: clamp(24px, 4vw, 40px);
+      padding-bottom: clamp(24px, 4vw, 40px);
+    }
+
+    .brand-lockup {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    /* Original uniform rounded logo box */
+    .logo {
+      width: 58px;
+      height: 58px;
+      flex: none;
+      display: grid;
+      place-items: center;
+      border-radius: 16px;
+      background: #1c4436;
+      border: 1px solid rgba(110, 231, 183, 0.3);
+      color: var(--gt-emerald);
+      font-size: 26px;
+    }
+
+    .hub-header h1 {
+      font-family: var(--gt-font-display);
+      font-size: clamp(30px, 5.2vw, 50px);
+      font-weight: 800;
+      letter-spacing: -0.035em;
+      line-height: 1.04;
+      color: var(--gt-text);
+    }
+
+    .hub-header h1 span {
+      color: var(--gt-gold);
+      font-style: normal;
+      font-weight: 800;
+    }
+
+    .hub-header p {
+      margin-top: 8px;
+      color: var(--gt-muted);
+      font-size: 15px;
+      max-width: 52ch;
+      line-height: 1.55;
+    }
+
+    .hub-count {
+      font-variant-numeric: tabular-nums;
+      padding: 7px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--gt-gold);
+      background: rgba(126, 159, 53, 0.16);
+      border: 1px solid rgba(205, 227, 141, 0.24);
+      white-space: nowrap;
+    }
+
+    .hub-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+
+    .hub-right-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    @media (max-width: 720px) {
+      .hub-right {
+        width: 100%;
+        align-items: stretch;
+      }
+      .hub-right-row {
+        justify-content: space-between;
+      }
+    }
+
+    .quick-join {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 5px 5px 14px;
+      border-radius: 999px;
+      background: var(--gt-surface-inset);
+      border: 1px solid var(--gt-line-strong);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .quick-join:focus-within {
+      border-color: var(--gt-gold);
+      box-shadow: 0 0 0 3px rgba(205, 226, 145, 0.2);
+    }
+
+    .quick-join-input {
+      width: 195px;
+      background: transparent;
+      border: none;
+      color: var(--gt-text);
+      font: 700 13.5px/1.2 var(--gt-font-ui);
+      letter-spacing: 0.06em;
+      outline: none;
+    }
+
+    .quick-join-input::placeholder {
+      color: rgba(189, 208, 156, 0.56);
+      font-weight: 500;
+      letter-spacing: 0;
+    }
+
+    @media (max-width: 720px) {
+      .quick-join-input { flex: 1; width: auto; }
+    }
+
+    .quick-join-status {
+      font-size: 12.5px;
+      color: var(--gt-muted);
+      min-height: 1.2em;
+    }
+
+    .quick-join-status.error { color: #f8c2b3; }
+
+    /* ---------- Main & Minimalist Toolbar ---------- */
+    main {
+      flex: 1;
+      padding-top: clamp(28px, 4vw, 44px);
+      padding-bottom: clamp(48px, 7vw, 80px);
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px 20px;
+      padding-bottom: 22px;
+      margin-bottom: 28px;
+      border-bottom: 1px solid var(--gt-line);
+    }
+
+    .filter-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .filter-pill {
+      padding: 8px 16px;
+      border-radius: 999px;
+      border: 1px solid var(--gt-line);
+      background: var(--gt-surface);
+      color: var(--gt-muted);
+      font: 700 13px/1.2 var(--gt-font-ui);
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .filter-pill:hover {
+      color: var(--gt-text);
+      border-color: var(--gt-line-strong);
+      background: var(--gt-surface-raised);
+    }
+
+    .filter-pill.active {
+      background: var(--gt-gold);
+      color: var(--gt-gold-ink);
+      border-color: var(--gt-gold);
+    }
+
+    .filter-pill:focus-visible {
+      outline: 2px solid var(--gt-gold);
+      outline-offset: 2px;
+    }
+
+    .search-wrap {
+      position: relative;
+      width: min(100%, 270px);
+    }
+
+    .search-wrap i {
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--gt-muted);
+      font-size: 13px;
+      pointer-events: none;
+    }
+
+    .search-input {
+      width: 100%;
+      padding: 9px 14px 9px 38px;
+      border-radius: 999px;
+      border: 1px solid var(--gt-line-strong);
+      background: var(--gt-surface-inset);
+      color: var(--gt-text);
+      font: 500 13.5px/1.3 var(--gt-font-ui);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .search-input::placeholder { color: rgba(158, 176, 140, 0.52); }
+    .search-input:focus {
+      outline: none;
+      border-color: var(--gt-gold);
+      box-shadow: 0 0 0 3px rgba(205, 227, 141, 0.18);
+    }
+
+    /* ---------- Airy Minimalist Game Grid & Cards ---------- */
+    .grid {
+      display: grid;
+      gap: clamp(20px, 2.6vw, 28px);
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
+    }
+
+    .grid-status {
+      color: var(--gt-muted);
+      font-size: 15px;
+      padding: 18px 0;
+    }
+
     .card {
-      display: flex; flex-direction: column; overflow: hidden; text-decoration: none; color: inherit;
-      border-radius: 24px; background: var(--panel);
-      background: color-mix(in srgb, var(--c2) 38%, var(--panel));
-      border: 1px solid var(--line);
-      border-color: color-mix(in srgb, var(--accent) 22%, transparent);
-      box-shadow: 0 2px 8px rgba(0, 0, 0, .25);
-      transition: transform .3s, box-shadow .3s, border-color .3s;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      text-decoration: none;
+      color: inherit;
+      border-radius: 18px;
+      background: var(--c2);
+      background: color-mix(in srgb, var(--c2) 84%, #0b0e0a);
+      border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s ease, box-shadow 0.22s ease;
     }
-    .card:hover, .card:focus-visible {
-      transform: translateY(-4px); border-color: var(--accent);
-      box-shadow: 0 18px 40px rgba(0, 0, 0, .45);
-      box-shadow: 0 18px 40px rgba(0, 0, 0, .4), 0 8px 32px color-mix(in srgb, var(--c1) 40%, transparent);
+
+    .card:hover,
+    .card:focus-visible {
+      transform: translateY(-4px);
+      border-color: var(--accent);
+      box-shadow: 0 18px 34px rgba(7, 12, 5, 0.44);
     }
-    .card:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+    .card:focus-visible {
+      outline: 2px solid var(--gt-gold);
+      outline-offset: 3px;
+    }
 
     .cover {
-      position: relative; height: 176px; padding: 24px; overflow: hidden;
-      display: flex; flex-direction: column; justify-content: space-between;
+      position: relative;
+      height: 168px;
+      padding: 20px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
       background: linear-gradient(135deg, var(--c1), var(--c2));
     }
-    .art { position: absolute; inset: 0; width: 100%; height: 100%; transition: transform .5s; transform-origin: 75% 50%; }
-    /* Verlauf von links, damit der Titel immer lesbar bleibt */
-    .cover::after { content: ''; position: absolute; inset: 0; background: linear-gradient(80deg, var(--c2) 8%, transparent 68%); opacity: .85; }
-    .bubble { position: absolute; right: -32px; bottom: -32px; width: 128px; height: 128px; border-radius: 50%; background: rgba(255, 255, 255, .07); z-index: 1; transition: transform .5s; }
-    .card:hover .bubble, .card:focus-visible .bubble { transform: scale(1.25); }
-    .card:hover .art, .card:focus-visible .art { transform: scale(1.07); }
 
-    .row { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; }
-    .badge { padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; background: rgba(0, 0, 0, .4); border: 1px solid rgba(255, 255, 255, .12); }
-    .icon { width: 36px; height: 36px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .35); transition: background .3s, color .3s; }
-    .card:hover .icon, .card:focus-visible .icon { background: var(--accent); color: var(--bg); }
-    h3 { position: relative; z-index: 2; font-size: 24px; font-weight: 700; color: #fff; text-shadow: 0 2px 10px rgba(0, 0, 0, .65); transition: color .3s; }
-    .card:hover h3, .card:focus-visible h3 { color: var(--accent); }
-    .card p { padding: 24px; font-size: 14px; line-height: 1.65; color: #c3d3c9; }
+    .art {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      transform-origin: 75% 50%;
+    }
 
-    footer { border-top: 1px solid var(--line); background: #0a140f; }
-    footer .wrap { display: flex; align-items: center; gap: 8px; padding-top: 32px; padding-bottom: 32px; font-size: 14px; font-weight: 600; color: var(--muted); }
-    footer i { color: #10b981; }
+    .cover::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(82deg, var(--c2) 10%, transparent 72%);
+      opacity: 0.84;
+    }
+
+    .bubble { display: none; }
+
+    .card:hover .art,
+    .card:focus-visible .art { transform: scale(1.06); }
+
+    .row {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .badge {
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      background: rgba(16, 24, 13, 0.56);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #eef3e1;
+    }
+
+    /* Uniform rounded icon chip on every game card */
+    .icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(10, 20, 15, 0.56);
+      color: #eaf3ec;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+
+    .card:hover .icon,
+    .card:focus-visible .icon {
+      background: var(--accent);
+      color: #151f11;
+    }
+
+    .cover h3 {
+      position: relative;
+      z-index: 2;
+      font-family: var(--gt-font-display);
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      color: #fff;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+      transition: color 0.2s ease;
+    }
+
+    .card:hover h3,
+    .card:focus-visible h3 { color: var(--accent); }
+
+    .card p {
+      padding: 18px 20px 20px;
+      font-size: 13.5px;
+      line-height: 1.6;
+      color: color-mix(in srgb, var(--accent) 22%, #e6ede2);
+      flex: 1;
+    }
+
+    /* ---------- Footer ---------- */
+    footer {
+      border-top: 1px solid var(--gt-line);
+      background: #102119;
+    }
+
+    footer .wrap {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding-top: 24px;
+      padding-bottom: 24px;
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--gt-muted);
+    }
+
+    footer .foot-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-weight: 700;
+      color: var(--gt-text);
+    }
+
+    footer i { color: var(--gt-gold); }
 
     @media (prefers-reduced-motion: reduce) {
       .card, .art, .bubble { transition: none; }
@@ -81,26 +425,47 @@
   </style>
 </head>
 <body>
-  <header>
+  <header class="hub-header">
     <div class="wrap">
-      <div class="logo"><i class="fa-solid fa-seedling"></i></div>
-      <div>
-        <h1>GreenThumb<span>Games</span></h1>
-        <p>Brettspiele zum Online-Spielen mit Freunden.</p>
+      <div class="brand-lockup">
+        <div class="logo" aria-hidden="true"><i class="fa-solid fa-seedling"></i></div>
+        <div>
+          <h1>GreenThumb<span>Games</span></h1>
+        </div>
+      </div>
+      <div class="hub-right">
+        <form id="hub-join-form" class="quick-join" autocomplete="off">
+          <input id="hub-join-code" class="quick-join-input" type="text" maxlength="140" placeholder="Code (ABCDE) oder Link…" aria-label="Raumcode oder Einladungslink" spellcheck="false">
+          <button id="hub-join-btn" class="gt-btn primary sm" type="submit">Beitreten</button>
+        </form>
+        <span id="hub-join-status" class="quick-join-status" role="status"></span>
       </div>
     </div>
   </header>
 
   <main class="wrap">
-    <h2>Spiele</h2>
-    <p id="grid-status" class="grid-status">Suche Spieleordner...</p>
+    <div class="toolbar">
+      <div class="filter-pills" id="filter-pills" role="tablist" aria-label="Spielkategorien">
+        <button class="filter-pill active" data-filter="all" type="button">Alle</button>
+        <button class="filter-pill" data-filter="board" type="button">Brettspiele</button>
+        <button class="filter-pill" data-filter="action" type="button">Action &amp; 3D</button>
+        <button class="filter-pill" data-filter="party" type="button">Party &amp; Social</button>
+        <button class="filter-pill" data-filter="solo" type="button">Solo möglich</button>
+      </div>
+      <div class="search-wrap">
+        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+        <input id="hub-search" class="search-input" type="search" placeholder="Spiel suchen…" aria-label="Spiel suchen">
+      </div>
+    </div>
+
+    <p id="grid-status" class="grid-status">Suche Spieleordner…</p>
     <div class="grid" id="games-grid"></div>
   </main>
 
   <footer>
     <div class="wrap">
-      <i class="fa-solid fa-leaf"></i>
-      <span>GreenThumbGames &copy; 2026</span>
+      <span class="foot-brand"><i class="fa-solid fa-leaf" aria-hidden="true"></i> GreenThumbGames &copy; 2026</span>
+      <span>Kein Account nötig &middot; Direkt per Code oder Link spielbar</span>
     </div>
   </footer>
 
@@ -108,13 +473,107 @@
     (function () {
       'use strict';
 
-      const IGNORE_DIRS = new Set(['shared', 'node_modules', '.git', '.github', '.vscode']);
+      const IGNORE_DIRS = new Set(['shared', 'node_modules', '.git', '.github', '.vscode', '.agents']);
       const CACHE_KEY = 'gt_discovered_game_folders_v1';
       const DEFAULT_REPO = { owner: 'GreenThumb-org', repo: 'Boardgames' };
+      const FALLBACK_FOLDERS = [
+        '3ManChess', 'AmoungThumb', 'ArchitectVsRunner', 'Battleship',
+        'ChessVSCheckers', 'Flottenkampf', 'MenschAergereDichNicht', 'PaiSho',
+        'PlanetForge', 'PosePop', 'PrismDuel', 'SlowRoads',
+        'StickBrawl', 'ThumbParty', 'Ubongo', 'UltimateTTT', 'VoxelBlade'
+      ];
+
+      const CATEGORY_MAP = {
+        '3ManChess': 'board',
+        'ArchitectVsRunner': 'board',
+        'Battleship': 'board',
+        'ChessVSCheckers': 'board',
+        'Flottenkampf': 'board',
+        'MenschAergereDichNicht': 'board',
+        'PaiSho': 'board',
+        'PrismDuel': 'board',
+        'Ubongo': 'board',
+        'UltimateTTT': 'board',
+        'PlanetForge': 'action',
+        'SlowRoads': 'action',
+        'StickBrawl': 'action',
+        'VoxelBlade': 'action',
+        'AmoungThumb': 'party',
+        'PosePop': 'party',
+        'ThumbParty': 'party'
+      };
 
       const grid = document.getElementById('games-grid');
       const statusEl = document.getElementById('grid-status');
+      const searchEl = document.getElementById('hub-search');
+      const filterPills = Array.from(document.querySelectorAll('#filter-pills .filter-pill'));
+      const joinForm = document.getElementById('hub-join-form');
+      const joinInput = document.getElementById('hub-join-code');
+      const joinBtn = document.getElementById('hub-join-btn');
+      const joinStatus = document.getElementById('hub-join-status');
+
+      async function handleQuickJoin(rawInput) {
+        const val = String(rawInput || '').trim();
+        if (!val) {
+          joinStatus.textContent = 'Bitte 5-stelligen Code oder Link eingeben.';
+          joinStatus.className = 'quick-join-status error';
+          return;
+        }
+
+        // 1. Pasted full or relative invite link (e.g. .../ChessVSCheckers/index.html?code=ABCDE)
+        const linkMatch = val.match(/([A-Za-z0-9_-]+\/index\.html\?code=[A-Za-z0-9]{5})/i);
+        if (linkMatch) {
+          joinStatus.textContent = 'Öffne Spiel…';
+          joinStatus.className = 'quick-join-status';
+          window.location.href = linkMatch[1];
+          return;
+        }
+
+        // 2. 5-character room code -> MQTT directory lookup
+        const code = val.toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (code.length !== 5) {
+          joinStatus.textContent = 'Der Raumcode hat genau 5 Zeichen.';
+          joinStatus.className = 'quick-join-status error';
+          return;
+        }
+
+        if (!window.GTMenu || !GTMenu.lookupRoom) {
+          joinStatus.textContent = 'Verbindungsdienst nicht geladen.';
+          joinStatus.className = 'quick-join-status error';
+          return;
+        }
+
+        joinBtn.disabled = true;
+        joinStatus.textContent = 'Suche Raum ' + code + '…';
+        joinStatus.className = 'quick-join-status';
+
+        const found = await GTMenu.lookupRoom(code, 4000);
+        joinBtn.disabled = false;
+
+        if (found && found.href) {
+          joinStatus.textContent = 'Raum gefunden – weiter zu ' + found.folder + '…';
+          window.location.href = found.href + '?code=' + encodeURIComponent(code);
+        } else {
+          joinStatus.textContent = 'Kein aktiver Raum mit Code „' + code + '“ gefunden.';
+          joinStatus.className = 'quick-join-status error';
+        }
+      }
+
+      joinForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        handleQuickJoin(joinInput.value);
+      });
+
+      const urlCode = new URLSearchParams(window.location.search).get('code');
+      if (urlCode) {
+        joinInput.value = urlCode.trim().toUpperCase().slice(0, 5);
+        handleQuickJoin(joinInput.value);
+      }
+
       const cardsByFolder = new Map();
+      let allCards = [];
+      let activeFilter = 'all';
+      let query = '';
 
       window.registerGameCard = function (card) {
         if (!card || !card.folder) return;
@@ -151,7 +610,6 @@
           const res = await fetch('./', { cache: 'no-cache' });
           if (!res.ok) return [];
           const html = await res.text();
-          // Skip if server returned this index.html instead of a directory index
           if (html.includes('id="games-grid"')) return [];
           const doc = new DOMParser().parseFromString(html, 'text/html');
           const links = Array.from(doc.querySelectorAll('a[href]')).map((a) => a.getAttribute('href') || '');
@@ -195,18 +653,23 @@
       }
 
       async function discoverGameFolders() {
-        // 1. Try live directory listing (local dev servers without index override)
         let folders = await discoverFromDirectoryListing();
-        // 2. Discover directly from GitHub repository contents (GitHub Pages & localhost)
-        if (folders.length === 0) {
-          folders = await discoverFromGitHubApi();
-        }
-        // 3. Fallback to cached folder list if offline / API rate-limited
+        if (folders.length === 0) folders = await discoverFromGitHubApi();
         if (folders.length > 0) {
           saveCachedFolders(folders);
           return folders;
         }
-        return readCachedFolders();
+        const cached = readCachedFolders();
+        return cached.length > 0 ? cached : FALLBACK_FOLDERS;
+      }
+
+      function cardCategory(card) {
+        return card.category || CATEGORY_MAP[card.folder] || 'board';
+      }
+
+      function supportsSolo(card) {
+        const text = (card.badge || '') + ' ' + (card.description || '');
+        return /\b1\s*[–-]\s*\d|solo/i.test(text);
       }
 
       function buildCardElement(card) {
@@ -215,13 +678,11 @@
         a.href = card.href || (card.folder + '/index.html');
         a.style.setProperty('--c1', card.c1 || '#2c7a5b');
         a.style.setProperty('--c2', card.c2 || '#103024');
-        a.style.setProperty('--accent', card.accent || '#6ee7b7');
+        a.style.setProperty('--accent', card.accent || '#5ee6b0');
 
         const cover = document.createElement('div');
         cover.className = 'cover';
-        if (card.art) {
-          cover.insertAdjacentHTML('beforeend', card.art);
-        }
+        if (card.art) cover.insertAdjacentHTML('beforeend', card.art);
 
         const bubble = document.createElement('div');
         bubble.className = 'bubble';
@@ -256,6 +717,46 @@
         return a;
       }
 
+      function renderGrid() {
+        const q = query.trim().toLowerCase();
+        const visible = allCards.filter((card) => {
+          if (activeFilter === 'solo') {
+            if (!supportsSolo(card)) return false;
+          } else if (activeFilter !== 'all') {
+            if (cardCategory(card) !== activeFilter) return false;
+          }
+          if (q) {
+            const hay = ((card.title || '') + ' ' + (card.folder || '') + ' ' + (card.description || '') + ' ' + (card.badge || '')).toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+
+        grid.replaceChildren();
+        if (visible.length === 0) {
+          statusEl.style.display = '';
+          statusEl.textContent = 'Keine Spiele für diese Auswahl gefunden.';
+          return;
+        }
+        statusEl.style.display = 'none';
+        const frag = document.createDocumentFragment();
+        for (const card of visible) frag.appendChild(buildCardElement(card));
+        grid.appendChild(frag);
+      }
+
+      filterPills.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeFilter = btn.dataset.filter || 'all';
+          filterPills.forEach((p) => p.classList.toggle('active', p === btn));
+          renderGrid();
+        });
+      });
+
+      searchEl.addEventListener('input', () => {
+        query = searchEl.value;
+        renderGrid();
+      });
+
       function loadScript(src) {
         return new Promise((resolve) => {
           const s = document.createElement('script');
@@ -269,27 +770,23 @@
 
       discoverGameFolders().then(async (folders) => {
         if (folders.length === 0) {
-          statusEl.textContent = 'Keine Spieleordner gefunden (Internetverbindung oder Webserver benötigt).';
+          statusEl.textContent = 'Keine Spieleordner gefunden.';
           return;
         }
 
         await Promise.all(folders.map((folder) => loadScript(folder + '/card.js')));
 
-        const cards = Array.from(cardsByFolder.values()).sort((a, b) =>
+        allCards = Array.from(cardsByFolder.values()).sort((a, b) =>
           String(a.title || a.folder).localeCompare(String(b.title || b.folder), 'de')
         );
 
-        if (cards.length === 0) {
+        if (allCards.length === 0) {
           statusEl.textContent = 'Keine Spielekarten (card.js) in den Ordnern gefunden.';
+          countEl.textContent = '0 Spiele';
           return;
         }
 
-        statusEl.remove();
-        const frag = document.createDocumentFragment();
-        for (const card of cards) {
-          frag.appendChild(buildCardElement(card));
-        }
-        grid.appendChild(frag);
+        renderGrid();
       });
     })();
   </script>

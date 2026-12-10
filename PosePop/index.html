@@ -4,8 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>PosePop – Wii-Style Posen-Party (1–4 Spieler)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,700;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css?v=20261207" />
-  <script src="https://unpkg.com/mqtt@5/dist/mqtt.min.js"></script>
+  <link rel="stylesheet" href="../shared/menu.css?v=20261209" />
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+  <script src="../shared/menu-helpers.js?v=20261209"></script>
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -84,69 +89,101 @@
   </div>
 
   <!-- Lobby Overlay -->
-  <div id="lobby-overlay" class="overlay">
-    <div class="wii-card lobby-card">
-      <div class="lobby-top">
-        <a class="back-link" href="../index.html">&larr; GreenThumbGames</a>
-        <span class="wii-badge">Wii-Style &middot; 1–4 Spieler</span>
-      </div>
+  <div id="lobby-overlay" class="gt-canvas-menu">
+    <header class="gt-topbar">
+      <a class="gt-back" href="../index.html">&larr; Spieleübersicht</a>
+      <span class="gt-brand">GreenThumb<span>Games</span></span>
+    </header>
 
-      <div class="lobby-title">
-        <h1>Pose<span>Pop</span></h1>
-        <p>Fliege mit deinen Freunden durch einen langen Tunnel, wähle eine von 5 Posen und drehe dich im richtigen Winkel durch jedes Loch!</p>
+    <div class="gt-shell">
+      <div class="gt-hero">
+        <div class="gt-hero-head">
+          <h1 class="gt-title">Pose<span>Pop</span></h1>
+          <span class="gt-pill">Online &middot; 1–4 Spieler</span>
+        </div>
+        <p class="gt-lead">Fliege mit deinen Freunden durch einen langen Tunnel, wähle eine von 5 Posen und drehe dich im richtigen Winkel durch jedes Loch!</p>
       </div>
 
       <!-- Main Menu / Connect -->
-      <div id="connect-view" class="lobby-body">
-        <label class="field-label" for="input-name">Dein Name</label>
-        <input id="input-name" class="wii-input" type="text" maxlength="14" placeholder="z.B. MiiStar" />
+      <div id="connect-view" class="gt-menu-grid">
+        <div class="gt-panel">
+          <h2>Spiel starten</h2>
+          <p class="gt-sub">Erstelle einen Online-Raum für 2–4 Spieler, tritt per Code bei oder fliege Solo auf Highscore.</p>
 
-        <button id="btn-solo" class="wii-btn primary big-btn" type="button">Solo spielen (Endlos-Highscore)</button>
+          <label class="gt-field" for="input-name">
+            <span>Dein Name</span>
+            <input id="input-name" class="gt-input" type="text" maxlength="14" placeholder="z.B. MiiStar" />
+          </label>
 
-        <div class="divider"><span>oder Online mit 2–4 Spielern</span></div>
-
-        <div class="mp-connect-grid">
-          <button id="btn-create-room" class="wii-btn accent" type="button">Raum erstellen</button>
-          <div class="join-group">
-            <input id="input-code" class="wii-input code-input" type="text" maxlength="5" placeholder="CODE" />
-            <button id="btn-join-room" class="wii-btn secondary" type="button">Beitreten</button>
+          <div class="gt-btn-row" style="margin-bottom:14px">
+            <button id="btn-create-room" class="gt-btn primary" type="button">Spiel erstellen</button>
+            <button id="btn-solo" class="gt-btn ghost" type="button">Solo spielen</button>
           </div>
+
+          <label class="gt-field" for="input-code">
+            <span>Mit Raumcode beitreten</span>
+            <div style="display:flex;gap:10px">
+              <input id="input-code" class="gt-input" style="text-transform:uppercase;letter-spacing:.14em;font-weight:700" type="text" maxlength="5" placeholder="ABCDE" />
+              <button id="btn-join-room" class="gt-btn" type="button">Beitreten</button>
+            </div>
+          </label>
+          <p id="lobby-error" class="gt-error hidden"></p>
         </div>
-        <p id="lobby-error" class="error-msg hidden"></p>
+
+        <div class="gt-panel">
+          <h2>Steuerung &amp; Regeln</h2>
+          <ul class="gt-rules">
+            <li><b>Pose wählen:</b> <kbd>A</kbd>/<kbd>D</kbd>, <kbd>Q</kbd>/<kbd>E</kbd>, Mausrad, Klick auf das Rad oder Tasten <kbd>1</kbd>–<kbd>5</kbd>.</li>
+            <li><b>Drehen:</b> Pfeiltasten <kbd>&larr;</kbd>/<kbd>&rarr;</kbd>, Shift+Mausrad oder <kbd>R</kbd> für 0&deg;.</li>
+            <li><b>Modi:</b> Survival (Letzter im Tunnel gewinnt) oder Koop-Flug gemeinsam durch denselben Tunnel.</li>
+          </ul>
+        </div>
       </div>
 
       <!-- Multiplayer Room View -->
-      <div id="room-view" class="lobby-body hidden">
-        <div class="room-bar">
-          <div>
-            <span class="muted">Raumcode:</span>
-            <strong id="room-code-display" class="code-text">-----</strong>
-            <button id="btn-copy-code" class="mini-btn" type="button">Kopieren</button>
+      <div id="room-view" class="gt-menu-grid hidden">
+        <div class="gt-panel">
+          <div class="gt-code-hero">
+            <span class="gt-code-hero-label">Raumcode</span>
+            <div id="room-code-display" class="gt-code-value">-----</div>
+            <div class="gt-copy-row">
+              <button id="btn-copy-code" class="gt-btn sm" type="button">Code kopieren</button>
+              <button id="btn-copy-link" class="gt-btn sm" type="button">Link kopieren</button>
+            </div>
           </div>
-          <span id="net-status" class="status-text">Verbinde...</span>
+          <p class="gt-status"><span id="net-status" class="status-text">Verbinde...</span></p>
+          <p id="room-hint" class="gt-status"></p>
         </div>
 
-        <div class="mode-switch">
-          <button class="seg-btn active" data-mode="survival" type="button">Survival (Letzter im Tunnel gewinnt / Remis)</button>
-          <button class="seg-btn" data-mode="coop" type="button">Koop-Flug (Gemeinsam so weit wie möglich)</button>
-        </div>
-
-        <div class="roster-panel">
-          <div class="roster-head">
-            <span>Spieler (<span id="roster-count">1</span>/4)</span>
-            <span class="muted">Gleiche Tunnel-Tore für alle</span>
+        <div class="gt-panel stack">
+          <div class="mode-switch">
+            <button class="seg-btn active" data-mode="survival" type="button">Survival (Letzter im Tunnel gewinnt)</button>
+            <button class="seg-btn" data-mode="coop" type="button">Koop-Flug (Gemeinsam so weit wie möglich)</button>
           </div>
-          <div id="roster-list" class="roster-list"></div>
-        </div>
 
-        <div class="btn-row">
-          <button id="btn-start-mp" class="wii-btn primary" type="button">Spiel starten</button>
-          <button id="btn-leave-room" class="wii-btn danger" type="button">Raum verlassen</button>
+          <div class="roster-panel">
+            <div class="roster-head">
+              <span>Spieler (<span id="roster-count">1</span>/4)</span>
+              <span class="muted">Gleiche Tunnel-Tore für alle</span>
+            </div>
+            <div id="roster-list" class="roster-list"></div>
+          </div>
+
+          <div class="gt-footer-bar">
+            <button id="btn-leave-room" class="gt-btn ghost" type="button">Verlassen</button>
+            <button id="btn-start-mp" class="gt-btn primary" type="button">Spiel starten</button>
+          </div>
         </div>
-        <p id="room-hint" class="muted center-text"></p>
       </div>
     </div>
   </div>
+  <script>
+    window.addEventListener('DOMContentLoaded', function () {
+      if (!window.GTMenu) return;
+      GTMenu.bindCopyLink('btn-copy-link', function () { return (document.getElementById('room-code-display') || {}).textContent; });
+      GTMenu.prefillCodeFromUrl('input-code');
+    });
+  </script>
 
   <script type="module" src="js/main.js?v=20261207"></script>
 </body>

@@ -254,3 +254,123 @@ body {
 @media (max-width: 720px) {
   .vote-cards, .connect-grid, .config-grid { grid-template-columns: 1fr; }
 }
+
+
+/* ---------- Repo-Game Pool & Embedded Party Stage ---------- */
+.game-pool-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 10px;
+  max-height: 190px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.pool-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--gt-line-strong, rgba(173, 214, 189, 0.34));
+  background: var(--gt-surface, #183024);
+  color: var(--gt-text, #eaf3ec);
+  font: 600 12.5px/1.2 var(--gt-font-ui, sans-serif);
+  cursor: pointer;
+  transition: opacity 0.14s, border-color 0.14s, background 0.14s;
+}
+
+.pool-chip:hover:not(:disabled) {
+  border-color: var(--gt-gold, #cde291);
+  background: var(--gt-surface-raised, #203d2e);
+}
+
+.pool-chip.is-disabled {
+  opacity: 0.42;
+  text-decoration: line-through;
+  background: var(--gt-surface-inset, #102119);
+}
+
+.pool-chip.is-mismatch {
+  border-style: dashed;
+  opacity: 0.52;
+}
+
+.pool-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid;
+  flex: none;
+}
+
+.pool-range {
+  font-size: 11px;
+  color: var(--gt-muted, #9eb9a8);
+}
+
+.party-stage-frame {
+  padding: 0;
+  overflow: hidden;
+  min-height: 540px;
+}
+
+.party-iframe {
+  display: block;
+  width: 100%;
+  height: min(74vh, 720px);
+  min-height: 520px;
+  border: 0;
+  border-radius: 12px;
+  background: #102119;
+}
+
+.party-loading {
+  padding: 80px 20px;
+  text-align: center;
+  color: var(--gt-muted, #9eb9a8);
+  font-size: 15px;
+}
+
+.party-finish-bar {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--gt-surface-inset, #102119);
+  border: 1px solid var(--gt-line, rgba(173, 214, 189, 0.2));
+}
+
+.party-finish-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  font-size: 13.5px;
+}
+
+.party-winner-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.winner-pick-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--gt-line-strong, rgba(173, 214, 189, 0.34));
+  background: var(--gt-surface, #183024);
+  color: var(--gt-text, #eaf3ec);
+  font: 600 13px/1.2 var(--gt-font-ui, sans-serif);
+  cursor: pointer;
+}
+
+.winner-pick-btn.selected {
+  background: rgba(205, 226, 145, 0.22);
+  border-color: var(--gt-gold, #cde291);
+  color: var(--gt-gold, #cde291);
+}

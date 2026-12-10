@@ -4,8 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Amoung Thumb – Social Deduction (4–10 Spieler)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,700;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css?v=20261209" />
-  <script src="https://unpkg.com/mqtt@5/dist/mqtt.min.js"></script>
+  <link rel="stylesheet" href="../shared/menu.css?v=20261209" />
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+  <script src="../shared/menu-helpers.js?v=20261209"></script>
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -135,39 +140,71 @@
   </div>
 
   <!-- LOBBY & WARDROBE OVERLAY -->
-  <div id="lobby-overlay" class="overlay">
-    <div class="lobby-shell">
-      <div class="lobby-top">
-        <a class="back-link" href="../index.html">&larr; GreenThumbGames</a>
-        <span class="badge">4–10 Spieler &middot; 10 Farben &middot; 15 Wearables</span>
-      </div>
+  <div id="lobby-overlay" class="gt-canvas-menu">
+    <header class="gt-topbar">
+      <a class="gt-back" href="../index.html">&larr; Spieleübersicht</a>
+      <span class="gt-brand">GreenThumb<span>Games</span></span>
+    </header>
 
-      <div class="lobby-title">
-        <h1>Amoung <span>Thumb</span></h1>
-        <p>Enttarne die Impostors, erledige Aufgaben im Raumschiff und style deinen Crewmate im Kleiderschrank.</p>
+    <div class="gt-shell">
+      <div class="gt-hero">
+        <div class="gt-hero-head">
+          <h1 class="gt-title">Amoung <span>Thumb</span></h1>
+          <span class="gt-pill">Online &middot; 4–10 Spieler</span>
+        </div>
+        <p class="gt-lead">Enttarne die Impostors, erledige Aufgaben im Raumschiff und style deinen Crewmate im Kleiderschrank.</p>
       </div>
 
       <!-- Connect View -->
-      <div id="connect-view" class="stack">
-        <label class="field-label" for="input-name">Dein Name</label>
-        <input id="input-name" class="input" type="text" maxlength="14" placeholder="z.B. GreenThumb" />
+      <div id="connect-view" class="gt-menu-grid">
+        <div class="gt-panel">
+          <h2>Spiel starten</h2>
+          <p class="gt-sub">Erstelle ein Dropship für 4–10 Spieler, tritt per Code bei oder teste das Schiff im Freeplay.</p>
 
-        <div class="connect-grid">
-          <button id="btn-create-room" class="btn primary" type="button">Raum erstellen (4–10)</button>
-          <div class="join-group">
-            <input id="input-code" class="input code-input" type="text" maxlength="5" placeholder="CODE" />
-            <button id="btn-join-room" class="btn accent" type="button">Beitreten</button>
+          <label class="gt-field" for="input-name">
+            <span>Dein Name</span>
+            <input id="input-name" class="gt-input" type="text" maxlength="14" placeholder="z.B. GreenThumb" />
+          </label>
+
+          <div class="gt-btn-row" style="margin-bottom:14px">
+            <button id="btn-create-room" class="gt-btn primary" type="button">Spiel erstellen</button>
+            <button id="btn-freeplay" class="gt-btn ghost" type="button">Freeplay (Solo)</button>
           </div>
+
+          <label class="gt-field" for="input-code">
+            <span>Mit Raumcode beitreten</span>
+            <div style="display:flex;gap:10px">
+              <input id="input-code" class="gt-input" style="text-transform:uppercase;letter-spacing:.14em;font-weight:700" type="text" maxlength="5" placeholder="ABCDE" />
+              <button id="btn-join-room" class="gt-btn" type="button">Beitreten</button>
+            </div>
+          </label>
+          <p id="lobby-error" class="gt-error hidden"></p>
         </div>
 
-        <button id="btn-freeplay" class="btn secondary" type="button">Freeplay (Solo-Schiff, Aufgaben &amp; Outfits testen)</button>
-        <p id="lobby-error" class="error-text hidden"></p>
+        <div class="gt-panel">
+          <h2>Regeln</h2>
+          <ul class="gt-rules">
+            <li><b>Crewmates:</b> Erledigt alle Aufgaben im Schiff oder stimmt die Impostors im Notfall-Meeting raus.</li>
+            <li><b>Impostors:</b> Sabotiert Systeme, nutzt Lüftungsschächte und eliminiert die Crew unbemerkt.</li>
+            <li><b>Kleiderschrank:</b> 10 exklusive Farben und 15 Hüte, Brillen &amp; Outfits in der Lobby wählbar.</li>
+          </ul>
+        </div>
       </div>
 
       <!-- Dropship Room + Wardrobe View -->
-      <div id="room-view" class="room-grid hidden">
-        <!-- Left: Wardrobe (Exclusive Colors + 15 Wearables) -->
-        <div class="wardrobe-col">
+      <div id="room-view" class="gt-menu-grid hidden">
+        <!-- Left: Code Hero + Wardrobe -->
+        <div class="gt-panel wardrobe-col">
+          <div class="gt-code-hero">
+            <span class="gt-code-hero-label">Raumcode</span>
+            <div id="room-code-display" class="gt-code-value">-----</div>
+            <div class="gt-copy-row">
+              <button id="btn-copy-code" class="gt-btn sm" type="button">Code kopieren</button>
+              <button id="btn-copy-link" class="gt-btn sm" type="button">Link kopieren</button>
+            </div>
+          </div>
+          <p class="gt-status" style="margin-bottom:14px"><span id="net-status" class="status-text">Verbinde...</span></p>
+
           <div class="wardrobe-preview-row">
             <canvas id="wardrobe-canvas" width="128" height="140"></canvas>
             <div class="wardrobe-info">
@@ -178,32 +215,23 @@
           </div>
 
           <div class="wearable-section">
-            <span class="field-label">Hut (5)</span>
+            <span class="gt-label">Hut (5)</span>
             <div id="hat-options" class="wearable-chips"></div>
           </div>
           <div class="wearable-section">
-            <span class="field-label">Brille / Visier (5)</span>
+            <span class="gt-label">Brille / Visier (5)</span>
             <div id="glasses-options" class="wearable-chips"></div>
           </div>
           <div class="wearable-section">
-            <span class="field-label">Hose / Outfit (5)</span>
+            <span class="gt-label">Hose / Outfit (5)</span>
             <div id="pants-options" class="wearable-chips"></div>
           </div>
         </div>
 
-        <!-- Right: Room Code, Roster & Host Settings -->
-        <div class="roster-col">
-          <div class="room-bar">
-            <div>
-              <span class="muted">Code:</span>
-              <strong id="room-code-display" class="code-text">-----</strong>
-              <button id="btn-copy-code" class="mini-btn" type="button">Kopieren</button>
-            </div>
-            <span id="net-status" class="status-text">Verbinde...</span>
-          </div>
-
+        <!-- Right: Roster & Host Settings -->
+        <div class="gt-panel roster-col">
           <div class="settings-box" id="host-settings-box">
-            <span class="field-label">Spielregeln (Host)</span>
+            <span class="gt-label">Spielregeln (Host)</span>
             <div class="settings-grid">
               <label>Impostors
                 <select id="set-impostors" class="mini-select">
@@ -242,15 +270,22 @@
             <div id="roster-list" class="roster-list"></div>
           </div>
 
-          <div class="btn-row">
-            <button id="btn-start-match" class="btn primary" type="button">Spiel starten</button>
-            <button id="btn-leave-room" class="btn danger" type="button">Verlassen</button>
+          <p id="room-hint" class="gt-status"></p>
+          <div class="gt-footer-bar">
+            <button id="btn-leave-room" class="gt-btn ghost" type="button">Verlassen</button>
+            <button id="btn-start-match" class="gt-btn primary" type="button">Spiel starten</button>
           </div>
-          <p id="room-hint" class="muted center-text"></p>
         </div>
       </div>
     </div>
   </div>
+  <script>
+    window.addEventListener('DOMContentLoaded', function () {
+      if (!window.GTMenu) return;
+      GTMenu.bindCopyLink('btn-copy-link', function () { return (document.getElementById('room-code-display') || {}).textContent; });
+      GTMenu.prefillCodeFromUrl('input-code');
+    });
+  </script>
 
   <script type="module" src="js/main.js?v=20261209"></script>
 </body>

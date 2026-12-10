@@ -27,7 +27,7 @@ import {
 import { resolveGuestHello, resolveGuestLeave } from './rejoin.js';
 import { EndgameFX } from './endgame-fx.js';
 import { NavalAudio } from './audio.js';
-import { routeChatMessage } from './chat.js';
+import { routeChatMessage, getWhisperAutofill } from './chat.js';
 
 // ---------- DOM ----------
 const topbarModeLabel = document.getElementById('topbar-mode-label');
@@ -404,7 +404,24 @@ function ensureBoardsDOM(view) {
 }
 
 // ---------- Lobby UI ----------
+function ensureRosterTeams() {
+  for (let i = 0; i < roster.length; i++) {
+    if (roster[i].team !== 0 && roster[i].team !== 1) {
+      const b0 = roster.filter((r, k) => k < i && r.team === 0).length;
+      const b1 = roster.filter((r, k) => k < i && r.team === 1).length;
+      roster[i].team = b0 <= b1 ? 0 : 1;
+    }
+  }
+}
+
+function setPlayerTeam(seatIdx, teamIdx) {
+  if (!isHost || !roster[seatIdx]) return;
+  roster[seatIdx].team = teamIdx === 1 ? 1 : 0;
+  hostBroadcastLobby();
+}
+
 function renderLobby() {
+  ensureRosterTeams();
   roomCodeEl.textContent = roomCode;
   rosterCount.textContent = String(roster.length);
 
@@ -416,11 +433,12 @@ function renderLobby() {
   renderAbilityConfigGrid(lobbyAbilityConfigEl, isHost);
 
   const isTeams = lobbyMode === MODES.TEAMS;
+
   rosterList.innerHTML = '';
   roster.forEach((p, idx) => {
     const row = document.createElement('div');
     row.className = 'roster-row';
-    const curTeam = getTeamForSeat(idx, MODES.TEAMS, roster);
+  const curTeam = getTeamForSeat(idx, MODES.TEAMS, roster);
     const theme = getDisplayTheme(idx, lobbyMode, roster);
     const left = document.createElement('span');
     const dot = document.createElement('span');
@@ -435,25 +453,25 @@ function renderLobby() {
     }
 
     const right = document.createElement('span');
-    if (isTeams) {
-      right.className = 'team-picker';
-      const canEditRow = isHost || idx === mySeat;
-      for (const tIdx of [0, 1]) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `team-pick-btn team-${tIdx}` + (curTeam === tIdx ? ' active' : '');
-        btn.textContent = tIdx === 0 ? 'Blau' : 'Orange';
-        btn.disabled = !canEditRow;
-        btn.addEventListener('click', () => {
-          if (isHost) {
-            roster[idx].team = tIdx;
-            hostBroadcastLobby();
-          } else if (idx === mySeat && room) {
-            room.send({ type: 'set_team', team: tIdx });
-          }
-        });
-        right.appendChild(btn);
-      }
+  if (isTeams) {
+    right.className = 'team-picker';
+    const canEditRow = isHost || idx === mySeat;
+    for (const tIdx of [0, 1]) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `team-pick-btn team-${tIdx}` + (curTeam === tIdx ? ' active' : '');
+      btn.textContent = tIdx === 0 ? 'Blau' : 'Orange';
+      btn.disabled = !canEditRow;
+      btn.addEventListener('click', () => {
+        if (isHost) {
+          roster[idx].team = tIdx;
+          hostBroadcastLobby();
+        } else if (idx === mySeat && room) {
+          room.send({ type: 'set_team', team: tIdx });
+        }
+      });
+      right.appendChild(btn);
+    }
     } else {
       right.className = 'muted';
       right.textContent = theme.name;
@@ -491,6 +509,7 @@ function renderLobby() {
 // ---------- Host Networking ----------
 function hostBroadcastLobby() {
   if (!isHost || !room) return;
+  ensureRosterTeams();
   const cleanRoster = roster.map((r, i) => ({
     name: r.name,
     seat: i,
@@ -1089,10 +1108,24 @@ function renderGame() {
       bv.headerSub.textContent = 'Alle Flotten im Nebel des Krieges';
     }
 
-    const visibleShipOwner = new Array(cellCount).fill(-1);
+    const visibleShipInfo = new Array(cellCount).fill(null);
     for (const ship of board.ships) {
-      if (ship.cells) {
-        for (const c of ship.cells) visibleShipOwner[c] = ship.owner;
+      if (ship.cells && ship.cells.length > 0) {
+        const cellSet = new Set(ship.cells);
+        for (const c of ship.cells) {
+          const r = Math.floor(c / board.size);
+          const col = c % board.size;
+          visibleShipInfo[c] = {
+            owner: ship.owner,
+            name: ship.name,
+            len: ship.len,
+            sunk: ship.sunk,
+            connT: r > 0 && cellSet.has(c - board.size),
+            connB: r < board.size - 1 && cellSet.has(c + board.size),
+            connL: col > 0 && cellSet.has(c - 1),
+            connR: col < board.size - 1 && cellSet.has(c + 1)
+          };
+        }
       }
     }
 
@@ -1132,15 +1165,22 @@ function renderGame() {
       el.className = 'cell' + (bv.isTarget ? '' : ' readonly');
       el.style.removeProperty('--ship-color');
       el.style.removeProperty('--hit-color');
+      el.title = '';
       el.innerHTML = '';
 
       const shot = board.shots[i];
-      const owner = visibleShipOwner[i];
+      const shipInfo = visibleShipInfo[i];
 
-      if (owner !== -1) {
-        const theme = getDisplayTheme(owner, v.mode, v);
+      if (shipInfo) {
+        const theme = getDisplayTheme(shipInfo.owner, v.mode, v);
         el.style.setProperty('--ship-color', theme.color);
-        if (areAllies(mySeat, owner, v.mode, v)) {
+        el.classList.add('ship-part');
+        if (shipInfo.connT) el.classList.add('conn-t');
+        if (shipInfo.connB) el.classList.add('conn-b');
+        if (shipInfo.connL) el.classList.add('conn-l');
+        if (shipInfo.connR) el.classList.add('conn-r');
+        el.title = `${shipInfo.name} (${shipInfo.len})`;
+        if (areAllies(mySeat, shipInfo.owner, v.mode, v)) {
           el.classList.add('ally-ship');
         } else if (!shot) {
           el.classList.add('revealed-ship');
@@ -1374,11 +1414,107 @@ function hostHandleChat(senderSeat, raw) {
   }
 }
 
+// ---------- Chat Autofill (/msg) & Up/Down History ----------
+const chatHistory = [];
+let chatHistoryIdx = -1;
+let chatDraft = '';
+
+const chatAutofillEl = document.createElement('div');
+chatAutofillEl.className = 'chat-autofill hidden';
+chatForm.parentElement?.insertBefore(chatAutofillEl, chatForm);
+
+function getChatPlayers() {
+  if (publicView && Array.isArray(publicView.players)) return publicView.players;
+  return roster.map((r, i) => ({ seat: i, name: r.name, team: r.team }));
+}
+
+function updateChatAutofill() {
+  const res = getWhisperAutofill(chatInput.value, getChatPlayers(), mySeat);
+  if (!res || res.matches.length === 0) {
+    chatAutofillEl.classList.add('hidden');
+    chatAutofillEl.innerHTML = '';
+    return null;
+  }
+  chatAutofillEl.innerHTML = '';
+  res.matches.forEach((m, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'chat-suggest-btn' + (idx === 0 ? ' primary-match' : '');
+    btn.textContent = idx === 0 ? `${m.name} (Tab)` : m.name;
+    btn.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      chatInput.value = m.insertText;
+      chatAutofillEl.classList.add('hidden');
+      chatInput.focus();
+    });
+    chatAutofillEl.appendChild(btn);
+  });
+  chatAutofillEl.classList.remove('hidden');
+  return res;
+}
+
+chatInput.addEventListener('input', () => {
+  chatHistoryIdx = -1;
+  updateChatAutofill();
+});
+
+chatInput.addEventListener('blur', () => {
+  setTimeout(() => chatAutofillEl.classList.add('hidden'), 120);
+});
+
+chatInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Tab') {
+    const res = getWhisperAutofill(chatInput.value, getChatPlayers(), mySeat);
+    if (res && res.matches.length > 0) {
+      e.preventDefault();
+      chatInput.value = res.matches[0].insertText;
+      chatAutofillEl.classList.add('hidden');
+    }
+    return;
+  }
+  if (e.key === 'Escape') {
+    chatAutofillEl.classList.add('hidden');
+    return;
+  }
+  if (e.key === 'ArrowUp') {
+    if (chatHistory.length === 0) return;
+    e.preventDefault();
+    if (chatHistoryIdx === -1) {
+      chatDraft = chatInput.value;
+      chatHistoryIdx = chatHistory.length - 1;
+    } else if (chatHistoryIdx > 0) {
+      chatHistoryIdx -= 1;
+    }
+    chatInput.value = chatHistory[chatHistoryIdx];
+    updateChatAutofill();
+    return;
+  }
+  if (e.key === 'ArrowDown') {
+    if (chatHistoryIdx === -1) return;
+    e.preventDefault();
+    if (chatHistoryIdx < chatHistory.length - 1) {
+      chatHistoryIdx += 1;
+      chatInput.value = chatHistory[chatHistoryIdx];
+    } else {
+      chatHistoryIdx = -1;
+      chatInput.value = chatDraft;
+    }
+    updateChatAutofill();
+  }
+});
+
 chatForm.addEventListener('submit', (e) => {
   e.preventDefault();
   const raw = chatInput.value.trim();
   if (!raw) return;
+  if (chatHistory[chatHistory.length - 1] !== raw) {
+    chatHistory.push(raw);
+    if (chatHistory.length > 30) chatHistory.shift();
+  }
+  chatHistoryIdx = -1;
+  chatDraft = '';
   chatInput.value = '';
+  chatAutofillEl.classList.add('hidden');
   if (isHost) {
     hostHandleChat(0, raw);
   } else if (room) {
@@ -1389,11 +1525,13 @@ chatForm.addEventListener('submit', (e) => {
 chatPrefixTeam.addEventListener('click', () => {
   chatInput.value = '/team ';
   chatInput.focus();
+  updateChatAutofill();
 });
 
 chatPrefixMsg.addEventListener('click', () => {
   chatInput.value = '/msg ';
   chatInput.focus();
+  updateChatAutofill();
 });
 
 window.addEventListener('keydown', (e) => {

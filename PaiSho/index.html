@@ -8,61 +8,71 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,700;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css?v=20261204">
+  <link rel="stylesheet" href="../shared/menu.css?v=20261209h">
 </head>
 <body>
-  <header class="topbar">
-    <a href="../index.html">&larr; Back to Games</a>
-    <div class="topbar-right">
+  <header class="topbar gt-topbar">
+    <a class="gt-back" href="../index.html">&larr; Spieleübersicht</a>
+    <div class="topbar-right gt-topbar-right">
       <button type="button" class="chip-btn" id="btn-toggle-custom" aria-pressed="true" title="Switch between Custom Friend Photos and Default Tile Art">
         <span class="dot" id="custom-dot"></span>
         <span id="custom-toggle-label">Custom Tiles: ON</span>
       </button>
       <button type="button" class="chip-btn" id="btn-open-studio">Customize Tiles</button>
-      <span class="brand">GreenThumbGames</span>
+      <span class="gt-brand">GreenThumb<span>Games</span></span>
     </div>
   </header>
 
-  <main>
+  <main style="max-width:980px">
     <!-- Start Menu -->
     <section id="screen-menu" class="screen active">
-      <h1 class="title">Skud <span class="vs">Pai Sho</span></h1>
-      <p class="lead">The ancient lotus-tile strategy game brought to life under the official <b>Skud Pai Sho</b> rules. Play online with a friend via room code—and swap the tiles with funny pictures of your friends.</p>
-
-      <div class="panel">
-        <h2>Play</h2>
-        <p>Create a room and share the 5-character code, join a friend, or test on one device.</p>
-        <div class="btn-row">
-          <button class="btn primary" id="btn-host">Create Online Game</button>
-          <button class="btn" id="btn-join">Join with Code</button>
-          <button class="btn ghost" id="btn-local">Local 2-Player</button>
+      <div class="gt-hero">
+        <div class="gt-hero-head">
+          <h1 class="title gt-title">Skud <span class="vs">Pai Sho</span></h1>
+          <span class="gt-pill">Online &middot; 2 Spieler</span>
         </div>
+        <p class="lead gt-lead">The ancient lotus-tile strategy game brought to life under the official <b>Skud Pai Sho</b> rules. Play online with a friend via room code—and swap the tiles with funny pictures of your friends.</p>
       </div>
 
-      <div class="panel studio-banner">
+      <div class="gt-menu-grid">
         <div>
-          <h2>Friend Tile Designs</h2>
-          <p id="menu-custom-status">Toggle between traditional default illustrations and your custom friend photos anytime—even mid-game.</p>
-        </div>
-        <div class="btn-row">
-          <button class="btn" id="btn-menu-studio">Open Custom Tile Studio</button>
-        </div>
-      </div>
+          <div class="panel gt-panel">
+            <h2>Spiel starten</h2>
+            <p class="gt-sub">Create a room and share the 5-character code or link, join a friend, or test on one device.</p>
+            <div class="btn-row gt-btn-row">
+              <button class="btn gt-btn primary" id="btn-host">Spiel erstellen</button>
+              <button class="btn gt-btn" id="btn-join">Spiel beitreten</button>
+              <button class="btn gt-btn ghost" id="btn-local">Lokal (2 Spieler)</button>
+            </div>
+          </div>
 
-      <div class="panel">
-        <h2>Skud Pai Sho Rules</h2>
-        <div class="rules-layout">
-          <ul class="rules">
-            <li><b>Goal (Harmony Ring):</b> Form an unbroken loop of <b>Harmonies</b> circling the center point of the board (without touching it). If a player runs out of Basic Flowers, the player with more <b>midline-crossing Harmonies</b> wins.</li>
-            <li><b>Setup:</b> Each player drafts <b>4 Accent Tiles</b> (from 2 each of Rock, Wheel, Knotweed, Boat). Guest picks an opening Basic Flower placed in opposite Gates, then Guest takes Turn 1.</li>
-            <li><b>On Your Turn:</b> Either <b>Plant</b> a Basic Flower into an open Gate (<i>Growing</i>), or <b>Arrange</b> (move) one of your tiles orthogonally up to its movement range (3, 4, or 5).</li>
-            <li><b>Gardens &amp; Clashes:</b> Basic Red Flowers cannot end in a White Garden, and Basic White Flowers cannot end in a Red Garden. Opposite pairs (<b>R3&harr;W3, R4&harr;W4, R5&harr;W5</b>) <b>Clash</b>—moves may never leave unobstructed Clashes, though landing on a clashing enemy tile <b>captures</b> it!</li>
-            <li><b>Harmony Bonus:</b> Creating a <b>new Harmony</b> by Arranging grants a bonus action: place an Accent Tile, plant a Special Flower (<b>White Lotus</b> or <b>Orchid</b>), or plant a Basic Flower (only if you have no Growing tiles in Gates).</li>
-            <li><b>Specials &amp; Accents:</b> <b>White Lotus</b> (2) harmonizes with all Basic Flowers and unlocks <b>Wild Orchid</b> (6, traps adjacent foes; wild allows capturing any flower). <b>Rock</b> cancels Harmonies along its entire row/column; <b>Wheel</b> rotates 8 neighbors clockwise; <b>Knotweed</b> drains adjacent Harmonies; <b>Boat</b> nudges a Blooming Flower or removes an Accent Tile.</li>
-          </ul>
-          <div class="wheel-card">
-            <h3>Harmony Wheel</h3>
-            <p class="wheel-hint">Adjacent tiles harmonize; opposite tiles clash.</p>
-            <div id="menu-harmony-wheel" class="harmony-wheel-box"></div>
+          <div class="panel gt-panel studio-banner" style="margin-top:18px">
+            <div>
+              <h2>Friend Tile Designs</h2>
+              <p class="gt-sub" id="menu-custom-status">Toggle between traditional default illustrations and your custom friend photos anytime—even mid-game.</p>
+            </div>
+            <div class="btn-row gt-btn-row">
+              <button class="btn gt-btn" id="btn-menu-studio">Open Custom Tile Studio</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel gt-panel">
+          <h2>Skud Pai Sho Rules</h2>
+          <div class="rules-layout">
+            <ul class="rules gt-rules">
+              <li><b>Goal (Harmony Ring):</b> Form an unbroken loop of <b>Harmonies</b> circling the center point of the board (without touching it). If a player runs out of Basic Flowers, the player with more <b>midline-crossing Harmonies</b> wins.</li>
+              <li><b>Setup:</b> Each player drafts <b>4 Accent Tiles</b> (from 2 each of Rock, Wheel, Knotweed, Boat). Guest picks an opening Basic Flower placed in opposite Gates, then Guest takes Turn 1.</li>
+              <li><b>On Your Turn:</b> Either <b>Plant</b> a Basic Flower into an open Gate (<i>Growing</i>), or <b>Arrange</b> (move) one of your tiles orthogonally up to its movement range (3, 4, or 5).</li>
+              <li><b>Gardens &amp; Clashes:</b> Basic Red Flowers cannot end in a White Garden, and Basic White Flowers cannot end in a Red Garden. Opposite pairs (<b>R3&harr;W3, R4&harr;W4, R5&harr;W5</b>) <b>Clash</b>—moves may never leave unobstructed Clashes, though landing on a clashing enemy tile <b>captures</b> it!</li>
+              <li><b>Harmony Bonus:</b> Creating a <b>new Harmony</b> by Arranging grants a bonus action: place an Accent Tile, plant a Special Flower (<b>White Lotus</b> or <b>Orchid</b>), or plant a Basic Flower (only if you have no Growing tiles in Gates).</li>
+              <li><b>Specials &amp; Accents:</b> <b>White Lotus</b> (2) harmonizes with all Basic Flowers and unlocks <b>Wild Orchid</b> (6, traps adjacent foes; wild allows capturing any flower). <b>Rock</b> cancels Harmonies along its entire row/column; <b>Wheel</b> rotates 8 neighbors clockwise; <b>Knotweed</b> drains adjacent Harmonies; <b>Boat</b> nudges a Blooming Flower or removes an Accent Tile.</li>
+            </ul>
+            <div class="wheel-card">
+              <h3>Harmony Wheel</h3>
+              <p class="wheel-hint">Adjacent tiles harmonize; opposite tiles clash.</p>
+              <div id="menu-harmony-wheel" class="harmony-wheel-box"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -70,42 +80,66 @@
 
     <!-- Host: Role Choice -->
     <section id="screen-host" class="screen">
-      <h1 class="title">Choose Sides</h1>
-      <p class="lead">You are hosting the room. In Skud Pai Sho, <b>Guest</b> picks the opening flower and takes the first regular turn.</p>
-      <div class="role-grid">
-        <button class="role" data-role="host-gold"><strong>I play Host (Gold)</strong><span>Friend plays Guest (Teal) and moves first.</span></button>
-        <button class="role" data-role="guest-gold"><strong>Friend plays Host (Gold)</strong><span>I play Guest (Teal) and move first.</span></button>
-        <button class="role" data-role="random"><strong>Random</strong><span>Roles are assigned automatically when your friend joins.</span></button>
+      <div class="gt-hero">
+        <h1 class="title gt-title">Choose <span class="vs">Sides</span></h1>
+        <p class="lead gt-lead">You are hosting the room. In Skud Pai Sho, <b>Guest</b> picks the opening flower and takes the first regular turn.</p>
       </div>
-      <div class="btn-row" style="margin-top:18px"><button class="btn ghost" data-back>Back</button></div>
+      <div class="panel gt-panel">
+        <div class="role-grid">
+          <button class="role" data-role="host-gold"><strong>I play Host (Gold)</strong><span>Friend plays Guest (Teal) and moves first.</span></button>
+          <button class="role" data-role="guest-gold"><strong>Friend plays Host (Gold)</strong><span>I play Guest (Teal) and move first.</span></button>
+          <button class="role" data-role="random"><strong>Random</strong><span>Roles are assigned automatically when your friend joins.</span></button>
+        </div>
+        <div class="gt-footer-bar">
+          <button class="btn gt-btn ghost" data-back>Zurück</button>
+        </div>
+      </div>
     </section>
 
     <!-- Host: Waiting -->
     <section id="screen-wait" class="screen">
-      <h1 class="title">Share Room Code</h1>
-      <p class="lead">Send this code or invite link to your friend.</p>
-      <div class="panel">
-        <div class="code-box" id="host-code">…</div>
-        <p class="status-line" id="wait-status">Connecting to relays…</p>
-        <div class="btn-row" style="justify-content:center">
-          <button class="btn primary" id="copy-code">Copy Code</button>
-          <button class="btn" id="copy-link">Copy Link</button>
+      <div class="gt-shell--narrow" style="margin:0 auto">
+        <div class="gt-hero">
+          <div class="gt-hero-head">
+            <h1 class="title gt-title">Lobby <span class="vs">erstellt</span></h1>
+            <span class="gt-pill">Online &middot; 2 Spieler</span>
+          </div>
+          <p class="lead gt-lead">Send this room code or invite link to your friend.</p>
+        </div>
+        <div class="panel gt-panel">
+          <div class="gt-code-hero">
+            <span class="gt-code-hero-label">Raumcode</span>
+            <div class="code-box gt-code-value" id="host-code">…</div>
+            <div class="gt-copy-row">
+              <button class="btn gt-btn sm" id="copy-code">Code kopieren</button>
+              <button class="btn gt-btn sm" id="copy-link">Link kopieren</button>
+            </div>
+          </div>
+          <p class="status-line gt-status" id="wait-status">Connecting to relays…</p>
+          <div class="gt-footer-bar">
+            <button class="btn gt-btn ghost" data-leave>Abbrechen</button>
+          </div>
         </div>
       </div>
-      <div class="btn-row"><button class="btn ghost" data-leave>Cancel</button></div>
     </section>
 
     <!-- Guest: Enter Code -->
     <section id="screen-join" class="screen">
-      <h1 class="title">Join Game</h1>
-      <p class="lead">Enter the 5-character code from your friend.</p>
-      <div class="panel">
-        <input id="join-code" class="code-input" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE" aria-label="Room code">
-        <div class="btn-row">
-          <button class="btn primary" id="join-go">Join</button>
-          <button class="btn ghost" data-leave>Back</button>
+      <div class="gt-shell--narrow" style="margin:0 auto">
+        <div class="gt-hero">
+          <h1 class="title gt-title">Spiel <span class="vs">beitreten</span></h1>
+          <p class="lead gt-lead">Enter the 5-character room code from your friend.</p>
         </div>
-        <p class="error" id="join-error" role="alert"></p>
+        <div class="panel gt-panel">
+          <label class="gt-field"><span>Raumcode</span>
+            <input id="join-code" class="code-input gt-code-input" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE" aria-label="Room code">
+          </label>
+          <p class="error gt-error" id="join-error" role="alert"></p>
+          <div class="gt-footer-bar">
+            <button class="btn gt-btn ghost" data-leave>Zurück</button>
+            <button class="btn gt-btn primary" id="join-go">Beitreten</button>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -199,6 +233,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+  <script src="../shared/menu-helpers.js?v=20261209b"></script>
   <script src="assets/custom/config.js?v=20261204"></script>
   <script src="engine.js?v=20261204"></script>
   <script src="tiles.js?v=20261204"></script>

@@ -4,8 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>StickBrawl – Physik-Stickman-Arena (1–4 Spieler)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,700;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css?v=20261209" />
-  <script src="https://unpkg.com/mqtt@5/dist/mqtt.min.js"></script>
+  <link rel="stylesheet" href="../shared/menu.css?v=20261209" />
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+  <script src="../shared/menu-helpers.js?v=20261209"></script>
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -51,86 +56,114 @@
   </div>
 
   <!-- LOBBY OVERLAY -->
-  <div id="lobby-overlay" class="overlay">
-    <div class="card lobby-card">
-      <div class="lobby-top">
-        <a class="back-link" href="../index.html">&larr; GreenThumbGames</a>
-        <span class="badge">10 Waffen &middot; 8 zerstörbare Arenen &middot; Bullet-Parry</span>
-      </div>
+  <div id="lobby-overlay" class="gt-canvas-menu">
+    <header class="gt-topbar">
+      <a class="gt-back" href="../index.html">&larr; Spieleübersicht</a>
+      <span class="gt-brand">GreenThumb<span>Games</span></span>
+    </header>
 
-      <div class="title-block">
-        <h1>Stick<span>Brawl</span></h1>
-        <p>Chaos-Physik-Brawler im Stick-Fight-Stil mit Rückstoß, zerstörbaren Blöcken, Schlangen-Kanone, Railgun &amp; Kugeln-Parieren!</p>
+    <div class="gt-shell">
+      <div class="gt-hero">
+        <div class="gt-hero-head">
+          <h1 class="gt-title">Stick<span>Brawl</span></h1>
+          <span class="gt-pill">Online &middot; 1–4 Spieler</span>
+        </div>
+        <p class="gt-lead">Chaos-Physik-Brawler im Stick-Fight-Stil mit Rückstoß, zerstörbaren Blöcken, 10 Waffen, 8 Arenen &amp; Bullet-Parry!</p>
       </div>
 
       <!-- Main Mode Menu -->
-      <div id="connect-view" class="stack">
-        <label class="field-label" for="input-name">Dein Name</label>
-        <input id="input-name" class="input" type="text" maxlength="14" placeholder="z.B. StickMaster" />
+      <div id="connect-view" class="gt-menu-grid">
+        <div class="gt-panel">
+          <h2>Spiel starten</h2>
+          <p class="gt-sub">Erstelle einen Online-Raum, tritt per Code bei oder kämpfe Solo gegen Bots bzw. Lokal zu zweit.</p>
 
-        <div class="config-row">
-          <div>
-            <span class="field-label">Siege bis Match-Gewinn</span>
-            <div class="seg-group" id="wins-group">
-              <button class="seg-btn active" data-wins="5" type="button">5 Siege</button>
-              <button class="seg-btn" data-wins="10" type="button">10 Siege</button>
-              <button class="seg-btn" data-wins="99" type="button">Endlos</button>
+          <label class="gt-field" for="input-name">
+            <span>Dein Name</span>
+            <input id="input-name" class="gt-input" type="text" maxlength="14" placeholder="z.B. StickMaster" />
+          </label>
+
+          <div class="gt-btn-row" style="margin-bottom:14px">
+            <button id="btn-create-room" class="gt-btn primary" type="button">Spiel erstellen</button>
+            <button id="btn-solo" class="gt-btn ghost" type="button">Solo vs. Bots</button>
+            <button id="btn-local2p" class="gt-btn ghost" type="button">Lokal 2P</button>
+          </div>
+
+          <label class="gt-field" for="input-code">
+            <span>Mit Raumcode beitreten</span>
+            <div style="display:flex;gap:10px">
+              <input id="input-code" class="gt-input" style="text-transform:uppercase;letter-spacing:.14em;font-weight:700" type="text" maxlength="5" placeholder="ABCDE" />
+              <button id="btn-join-room" class="gt-btn" type="button">Beitreten</button>
+            </div>
+          </label>
+          <p id="lobby-error" class="gt-error hidden"></p>
+        </div>
+
+        <div class="gt-panel stack">
+          <h2>Einstellungen &amp; Steuerung</h2>
+          <div class="config-row">
+            <div>
+              <span class="gt-label">Siege bis Match-Gewinn</span>
+              <div class="seg-group" id="wins-group">
+                <button class="seg-btn active" data-wins="5" type="button">5 Siege</button>
+                <button class="seg-btn" data-wins="10" type="button">10 Siege</button>
+                <button class="seg-btn" data-wins="99" type="button">Endlos</button>
+              </div>
+            </div>
+            <div>
+              <span class="gt-label">Bot-Gegner (Solo)</span>
+              <div class="seg-group" id="bots-group">
+                <button class="seg-btn" data-bots="1" type="button">1 Bot</button>
+                <button class="seg-btn" data-bots="2" type="button">2 Bots</button>
+                <button class="seg-btn active" data-bots="3" type="button">3 Bots</button>
+              </div>
             </div>
           </div>
-          <div>
-            <span class="field-label">Bot-Gegner (Solo)</span>
-            <div class="seg-group" id="bots-group">
-              <button class="seg-btn" data-bots="1" type="button">1 Bot</button>
-              <button class="seg-btn" data-bots="2" type="button">2 Bots</button>
-              <button class="seg-btn active" data-bots="3" type="button">3 Bots</button>
-            </div>
-          </div>
+          <ul class="gt-rules" style="margin-top:12px">
+            <li><b>Bewegung:</b> WASD &amp; Leertaste (inkl. Wandsprung).</li>
+            <li><b>Kampf:</b> Maus + Linksklick zum Schießen, Rechtsklick/Shift zum Blocken &amp; Parieren, Q zum Werfen.</li>
+          </ul>
         </div>
-
-        <div class="mode-grid">
-          <button id="btn-solo" class="btn primary" type="button">Sofort spielen (Solo vs. Bots)</button>
-          <button id="btn-local2p" class="btn accent" type="button">Lokal 2P (1 Tastatur)</button>
-        </div>
-
-        <div class="divider"><span>oder Online mit 2–4 Freunden</span></div>
-
-        <div class="mode-grid">
-          <button id="btn-create-room" class="btn secondary" type="button">Online-Raum erstellen</button>
-          <div class="join-group">
-            <input id="input-code" class="input code-input" type="text" maxlength="5" placeholder="CODE" />
-            <button id="btn-join-room" class="btn secondary" type="button">Beitreten</button>
-          </div>
-        </div>
-        <p id="lobby-error" class="error-text hidden"></p>
       </div>
 
       <!-- Online Room View -->
-      <div id="room-view" class="stack hidden">
-        <div class="room-bar">
-          <div>
-            <span class="muted">Raumcode:</span>
-            <strong id="room-code-display" class="code-text">-----</strong>
-            <button id="btn-copy-code" class="mini-btn" type="button">Kopieren</button>
+      <div id="room-view" class="gt-menu-grid hidden">
+        <div class="gt-panel">
+          <div class="gt-code-hero">
+            <span class="gt-code-hero-label">Raumcode</span>
+            <div id="room-code-display" class="gt-code-value">-----</div>
+            <div class="gt-copy-row">
+              <button id="btn-copy-code" class="gt-btn sm" type="button">Code kopieren</button>
+              <button id="btn-copy-link" class="gt-btn sm" type="button">Link kopieren</button>
+            </div>
           </div>
-          <span id="net-status" class="status-text">Verbinde...</span>
+          <p class="gt-status"><span id="net-status" class="status-text">Verbinde...</span></p>
+          <p id="room-hint" class="gt-status"></p>
         </div>
 
-        <div class="roster-box">
-          <div class="roster-head">
-            <span>Stickmen im Raum (<span id="roster-count">1</span>/4)</span>
-            <span class="muted">Min. 2 Spieler</span>
+        <div class="gt-panel stack">
+          <div class="roster-box">
+            <div class="roster-head">
+              <span>Stickmen im Raum (<span id="roster-count">1</span>/4)</span>
+              <span class="muted">Min. 2 Spieler</span>
+            </div>
+            <div id="roster-list" class="roster-list"></div>
           </div>
-          <div id="roster-list" class="roster-list"></div>
-        </div>
 
-        <div class="btn-row">
-          <button id="btn-start-online" class="btn primary" type="button">Kampf starten!</button>
-          <button id="btn-leave-room" class="btn danger" type="button">Verlassen</button>
+          <div class="gt-footer-bar">
+            <button id="btn-leave-room" class="gt-btn ghost" type="button">Verlassen</button>
+            <button id="btn-start-online" class="gt-btn primary" type="button">Kampf starten!</button>
+          </div>
         </div>
-        <p id="room-hint" class="muted center-text"></p>
       </div>
     </div>
   </div>
+  <script>
+    window.addEventListener('DOMContentLoaded', function () {
+      if (!window.GTMenu) return;
+      GTMenu.bindCopyLink('btn-copy-link', function () { return (document.getElementById('room-code-display') || {}).textContent; });
+      GTMenu.prefillCodeFromUrl('input-code');
+    });
+  </script>
 
   <script type="module" src="js/main.js?v=20261209"></script>
 </body>
