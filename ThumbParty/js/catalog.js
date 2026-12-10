@@ -8,7 +8,7 @@ const CACHE_KEY = 'gt_discovered_game_folders_v1';
 const DEFAULT_REPO = { owner: 'GreenThumb-org', repo: 'Boardgames' };
 const FALLBACK_FOLDERS = [
   '3ManChess', 'AmoungThumb', 'ArchitectVsRunner', 'Battleship',
-  'ChessVSCheckers', 'Flottenkampf', 'MenschAergereDichNicht', 'PaiSho',
+  'ChessVSCheckers', 'Flottenkampf', 'FuchsUndHenne', 'MenschAergereDichNicht', 'PaiSho',
   'PlanetForge', 'PosePop', 'PrismDuel', 'SlowRoads',
   'Stack', 'StickBrawl', 'Ubongo', 'UltimateTTT', 'VoxelBlade'
 ];

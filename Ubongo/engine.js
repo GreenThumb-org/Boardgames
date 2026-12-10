@@ -151,6 +151,67 @@
     return open.size === 0;
   }
 
+  // Findet alle eindeutigen Lösungen für ein Rätsel (bis zu maxCount)
+  function findSolutions(puzzle, maxCount = 12) {
+    if (!puzzle || !Array.isArray(puzzle.target) || !Array.isArray(puzzle.pieces)) return [];
+    const targetIndex = new Map();
+    puzzle.target.forEach(([x, y], idx) => targetIndex.set(key(x, y), idx));
+    const totalCells = puzzle.target.length;
+    if (totalCells > 30) return [];
+    const fullMask = (1 << totalCells) - 1;
+    const [tw, th] = size(puzzle.target);
+
+    // Für jedes Teil alle gültigen Platzierungen als Bitmaske vorberechnen (ohne doppelte Symmetrie-Drehungen)
+    const optionsPerPiece = puzzle.pieces.map((base, pieceIdx) => {
+      const seenShapes = new Set();
+      const opts = [];
+      for (let rot = 0; rot < 4; rot++) {
+        const shape = rotate(base, rot);
+        const sig = shape.map(c => c[0] + ',' + c[1]).join(';');
+        if (seenShapes.has(sig)) continue;
+        seenShapes.add(sig);
+        const [w, h] = size(shape);
+        for (let x = 0; x <= tw - w; x++) {
+          for (let y = 0; y <= th - h; y++) {
+            let mask = 0;
+            let ok = true;
+            for (const [cx, cy] of shape) {
+              const bit = targetIndex.get(key(x + cx, y + cy));
+              if (bit === undefined) { ok = false; break; }
+              mask |= (1 << bit);
+            }
+            if (ok) opts.push({ x, y, rot, mask });
+          }
+        }
+      }
+      return { pieceIdx, opts };
+    });
+
+    // Wenigste Optionen zuerst (schnelleres Backtracking)
+    const order = optionsPerPiece.slice().sort((a, b) => a.opts.length - b.opts.length);
+    const current = new Array(puzzle.pieces.length);
+    const solutions = [];
+
+    function dfs(step, usedMask) {
+      if (solutions.length >= maxCount) return;
+      if (step === order.length) {
+        if (usedMask === fullMask) solutions.push(current.map(p => ({ x: p.x, y: p.y, rot: p.rot })));
+        return;
+      }
+      const { pieceIdx, opts } = order[step];
+      for (let i = 0; i < opts.length; i++) {
+        const o = opts[i];
+        if ((usedMask & o.mask) !== 0) continue;
+        current[pieceIdx] = o;
+        dfs(step + 1, usedMask | o.mask);
+        if (solutions.length >= maxCount) return;
+      }
+    }
+
+    dfs(0, 0);
+    return solutions;
+  }
+
   /* ---------- Spielablauf ---------- */
   function startRound(state, round, now) {
     const limit = LEVELS[state.difficulty].seconds * 1000;
@@ -159,6 +220,7 @@
       round,
       phase: 'play',
       puzzle: { target: made.target, pieces: made.pieces, start: made.start }, // ohne Lösung
+      solution: made.solution,
       limit,
       endsAt: now + COUNTDOWN + limit,
       times: {},
@@ -216,12 +278,16 @@
   }
 
   function view(state, now) {
-    return Object.assign({}, state, { endsAt: undefined, timeLeft: state.endsAt - now });
+    return Object.assign({}, state, {
+      endsAt: undefined,
+      solution: state.phase === 'play' ? undefined : state.solution,
+      timeLeft: state.endsAt - now
+    });
   }
 
   const api = {
     SHAPES, LEVELS, COUNTDOWN, normalize, fromRows, rotate, size, hasHole,
-    makePuzzle, isSolved, newGame, apply, tick, drop, view
+    makePuzzle, isSolved, findSolutions, newGame, apply, tick, drop, view
   };
   global.UbongoEngine = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

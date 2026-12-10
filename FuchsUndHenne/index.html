@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fuchs &amp; Henne – Klassisches 33-Felder Brettspiel (1–2 Spieler)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,700;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../shared/menu.css?v=20261209" />
+  <link rel="stylesheet" href="style.css?v=20261210" />
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+  <script src="../shared/menu-helpers.js?v=20261209c"></script>
+</head>
+<body>
+  <header class="gt-topbar">
+    <a class="gt-back" href="../index.html">&larr; Spieleübersicht</a>
+    <span class="gt-brand">GreenThumb<span>Games</span></span>
+  </header>
+
+  <main class="fh-main">
+    <!-- 1. START MENU -->
+    <section id="screen-menu" class="screen active gt-shell">
+      <div class="gt-hero">
+        <div class="gt-hero-head">
+          <h1 class="gt-title">Fuchs <span>&amp; Henne</span></h1>
+          <span class="gt-pill">Online &middot; 1–2 Spieler</span>
+        </div>
+        <p class="gt-lead">
+          Das klassische asymmetrische Holzbrettspiel auf dem 33-Felder-Kreuz: 2 schlaue Füchse gegen 20 Hennen – online, gegen die KI oder lokal zu zweit!
+        </p>
+      </div>
+
+      <div class="gt-menu-grid">
+        <div class="gt-panel">
+          <h2>Spiel starten</h2>
+          <p class="gt-sub">Spiele online mit Raumcode, allein gegen die KI oder lokal am selben Gerät.</p>
+
+          <label class="gt-field" for="input-name">
+            <span>Dein Name</span>
+            <input id="input-name" class="gt-input" type="text" maxlength="14" placeholder="z.B. BauerBen" />
+          </label>
+
+          <div class="gt-btn-row" style="margin-bottom:10px">
+            <button id="btn-host" class="gt-btn primary" type="button">Spiel erstellen</button>
+            <button id="btn-join" class="gt-btn" type="button">Spiel beitreten</button>
+          </div>
+          <div class="gt-btn-row">
+            <button id="btn-solo" class="gt-btn ghost" type="button">Solo gegen KI</button>
+            <button id="btn-local" class="gt-btn ghost" type="button">Lokal (2 Spieler)</button>
+          </div>
+        </div>
+
+        <div class="gt-panel">
+          <h2>Regeln (Turnier-Klassik)</h2>
+          <ul class="gt-rules">
+            <li><b>Ziel der Hennen (20):</b> Besetze alle <b>9 Felder im oberen Hühnerstall</b> oder kessle beide Füchse komplett ein. Hennen ziehen nur <b>vorwärts &amp; seitwärts</b> entlang der Linien.</li>
+            <li><b>Ziel der Füchse (2):</b> Schlage so viele Hennen, bis nur noch <b>8 oder weniger</b> übrig sind – dann kann der Stall nicht mehr gefüllt werden.</li>
+            <li><b>Schlagzwang &amp; Mehrfachsprung:</b> Füchse ziehen in alle Linienrichtungen und überspringen benachbarte Hennen auf ein freies Feld dahinter. Kann ein Fuchs schlagen, <b>muss</b> er schlagen – auch mehrfach hintereinander!</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. HOST ROLE CHOICE -->
+    <section id="screen-host" class="screen gt-shell">
+      <div class="gt-hero">
+        <div class="gt-hero-head">
+          <h1 class="gt-title">Seite <span>wählen</span></h1>
+          <span class="gt-pill">Online-Host</span>
+        </div>
+        <p class="gt-lead">Wähle, ob du als Hennen oder Füchse spielst – oder lose die Seiten zufällig aus.</p>
+      </div>
+
+      <div class="role-grid">
+        <button class="role-card" data-role="random" type="button">
+          <strong>Zufällig</strong>
+          <span>Hennen &amp; Füchse werden gelost, sobald dein Gegner beitritt.</span>
+        </button>
+        <button class="role-card" data-role="hen" type="button">
+          <strong>20 Hennen</strong>
+          <span>Du beginnst! Marschiere geschlossen in den 3&times;3-Stall.</span>
+        </button>
+        <button class="role-card" data-role="fox" type="button">
+          <strong>2 Füchse</strong>
+          <span>Jage Lücken in der Herde mit Mehrfachsprüngen.</span>
+        </button>
+      </div>
+
+      <div class="gt-btn-row" style="margin-top:18px">
+        <button class="gt-btn ghost" data-back type="button">Zurück</button>
+      </div>
+    </section>
+
+    <!-- 3. SOLO AI SIDE CHOICE -->
+    <section id="screen-solo" class="screen gt-shell">
+      <div class="gt-hero">
+        <div class="gt-hero-head">
+          <h1 class="gt-title">Solo <span>gegen KI</span></h1>
+          <span class="gt-pill">1 Spieler</span>
+        </div>
+        <p class="gt-lead">Wähle deine Seite für das Duell gegen den Computer.</p>
+      </div>
+
+      <div class="role-grid two-col">
+        <button class="role-card" id="btn-solo-hen" type="button">
+          <strong>Ich spiele 20 Hennen</strong>
+          <span>Die KI steuert die 2 Füchse und sucht nach Sprung-Kombos.</span>
+        </button>
+        <button class="role-card" id="btn-solo-fox" type="button">
+          <strong>Ich spiele 2 Füchse</strong>
+          <span>Die KI rückt mit den 20 Hennen geschlossen auf den Stall vor.</span>
+        </button>
+      </div>
+
+      <div class="gt-btn-row" style="margin-top:18px">
+        <button class="gt-btn ghost" data-back type="button">Zurück</button>
+      </div>
+    </section>
+
+    <!-- 4. HOST WAITING ROOM -->
+    <section id="screen-wait" class="screen gt-shell">
+      <div class="gt-panel" style="max-width:520px;margin:20px auto 0">
+        <div class="gt-code-hero">
+          <span class="gt-code-hero-label">Raumcode</span>
+          <div id="host-code" class="gt-code-value">-----</div>
+          <div class="gt-copy-row">
+            <button id="copy-code" class="gt-btn sm" type="button">Code kopieren</button>
+            <button id="copy-link" class="gt-btn sm" type="button">Link kopieren</button>
+          </div>
+        </div>
+        <p id="wait-status" class="gt-status">Warte auf Mitspieler…</p>
+        <div class="gt-footer-bar" style="justify-content:center">
+          <button class="gt-btn ghost" data-leave type="button">Abbrechen</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. GUEST JOIN -->
+    <section id="screen-join" class="screen gt-shell">
+      <div class="gt-panel" style="max-width:520px;margin:20px auto 0">
+        <h2>Raum beitreten</h2>
+        <p class="gt-sub">Gib den 5-stelligen Raumcode deines Mitspielers ein.</p>
+        <label class="gt-field" for="join-code">
+          <span>Raumcode</span>
+          <div style="display:flex;gap:10px">
+            <input id="join-code" class="gt-input" style="text-transform:uppercase;letter-spacing:.14em;font-weight:700" type="text" maxlength="5" placeholder="ABCDE" />
+            <button id="join-go" class="gt-btn primary" type="button">Beitreten</button>
+          </div>
+        </label>
+        <p id="join-error" class="gt-error hidden"></p>
+        <div class="gt-footer-bar">
+          <button class="gt-btn ghost" data-back type="button">Zurück</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. GAME BOARD SCREEN -->
+    <section id="screen-game" class="screen fh-game-wrap">
+      <div class="fh-hud-bar">
+        <div class="fh-turn-card">
+          <span id="turn-badge" class="fh-turn-dot hen"></span>
+          <div>
+            <div id="turn-title" class="fh-turn-title">Hennen am Zug</div>
+            <div id="turn-sub" class="fh-turn-sub">Wähle eine Henne</div>
+          </div>
+        </div>
+
+        <div class="fh-stats">
+          <div class="fh-stat">
+            <span class="fh-stat-label">Hennen</span>
+            <strong id="stat-hens">20</strong>
+          </div>
+          <div class="fh-stat">
+            <span class="fh-stat-label">Im Stall</span>
+            <strong id="stat-stall">0 / 9</strong>
+          </div>
+          <div class="fh-stat">
+            <span class="fh-stat-label">Geschlagen</span>
+            <strong id="stat-captured">0</strong>
+          </div>
+        </div>
+
+        <div class="fh-actions">
+          <button id="btn-mute" class="gt-btn sm ghost" type="button" title="Ton an/aus">🔊</button>
+          <button id="btn-rematch" class="gt-btn sm" type="button">Neues Spiel</button>
+          <button id="btn-leave-game" class="gt-btn sm ghost" data-leave type="button">Menü</button>
+        </div>
+      </div>
+
+      <div id="force-banner" class="fh-force-banner hidden">Schlagzwang! Der Fuchs muss eine Henne überspringen.</div>
+
+      <div class="fh-board-stage">
+        <svg id="board-svg" class="fh-board" viewBox="0 0 700 700" role="application" aria-label="Fuchs und Henne Holzbrett"></svg>
+      </div>
+    </section>
+
+    <!-- END MODAL -->
+    <div id="end-modal" class="fh-modal-backdrop hidden">
+      <div class="fh-modal">
+        <span id="end-badge" class="fh-end-badge">PARTIE BEENDET</span>
+        <h2 id="end-title">Hennen gewinnen!</h2>
+        <p id="end-reason" class="fh-end-reason"></p>
+        <p id="end-stats" class="fh-end-stats"></p>
+        <div class="gt-btn-row" style="justify-content:center;margin-top:16px">
+          <button id="end-rematch" class="gt-btn primary" type="button">Nochmal spielen</button>
+          <button id="end-inspect" class="gt-btn" type="button">Brett ansehen</button>
+          <button id="end-leave" class="gt-btn ghost" data-leave type="button">Menü</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    window.addEventListener('DOMContentLoaded', function () {
+      if (!window.GTMenu) return;
+      GTMenu.bindCopyLink('copy-link', function () { return (document.getElementById('host-code') || {}).textContent; });
+      const code = GTMenu.prefillCodeFromUrl('join-code');
+      if (code && !new URLSearchParams(location.search).get('party')) {
+        document.getElementById('btn-join')?.click();
+      }
+    });
+  </script>
+  <script type="module" src="js/app.js?v=20261210"></script>
+</body>
+</html>
