@@ -1000,7 +1000,9 @@ function renderGame() {
   const isMyTurn = v.phase === 'play' && v.turn === mySeat;
   const isTeams = v.mode === MODES.TEAMS;
 
-  topbarModeLabel.textContent = isTeams ? '2v2 Team-Meere (12×12)' : 'Free-For-All (16×16)';
+  if (topbarModeLabel) {
+    topbarModeLabel.textContent = isTeams ? '2v2 Team-Meere (12×12)' : 'Free-For-All (16×16)';
+  }
   chatPrefixTeam.classList.toggle('hidden', !isTeams);
   chatInput.placeholder = isTeams
     ? 'Alle… (/team, /party, /msg Name)'

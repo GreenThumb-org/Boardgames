@@ -74,7 +74,12 @@
       if (seenOrder.length > 600) seen.delete(seenOrder.shift());
 
       if (isHost) {
-        peers.set(m.from, t);
+        // Never let a late duplicate 'hello' on a slower broker overwrite an active transport
+        // that the guest already locked onto!
+        const cur = peers.get(m.from);
+        if (!cur || !cur.ready || m.type !== 'hello') {
+          peers.set(m.from, t);
+        }
       } else if (!locked) {
         locked = t;
         clearTimeout(ntfyTimer); clearTimeout(failTimer);
@@ -160,7 +165,12 @@
       const s = JSON.stringify(Object.assign({}, msg, { id: uid(10), from: me, to }));
       if (isHost) {
         const t = peers.get(to);
-        if (t && t.ready) t.send(s);
+        if (t && t.ready) {
+          t.send(s);
+        } else {
+          // Fallback if peer's last transport momentarily dropped: try any ready transport
+          transports.forEach(x => { if (x.ready && !x.dead) x.send(s); });
+        }
       } else if (locked) {
         if (locked.ready) locked.send(s);
       } else {
