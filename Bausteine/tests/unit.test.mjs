@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import {
   BRICK_TYPES,
   PALETTE,
+  normalizeRot,
+  getBrickDims,
+  rotateAnchorIndex,
   getOccupiedCells,
   cellKey,
   isInsideGrid,
@@ -260,6 +263,31 @@ test('Compact brick serialization round-trips and stays < 1000 bytes for all blu
     assert.equal(prog.pct, 100);
     assert.equal(dst.getBricks().length, bp.pieces.length);
   }
+});
+
+test('rotateAnchorIndex pivots a held brick through all 4 distinct directions with +90° (D) and -90° (A)', () => {
+  // Trace a 1x4 brick anchored at end stud (0,0) rotated 4 times by +90°
+  let rot = 0;
+  let anchor = 0;
+  const footprints = new Set();
+  for (let i = 0; i < 4; i++) {
+    const { w, d } = getBrickDims('1x4', rot);
+    const ax = anchor % w;
+    const az = Math.floor(anchor / w);
+    const gx = -ax;
+    const gz = -az;
+    footprints.add(`${gx},${gz},${w}x${d}`);
+    anchor = rotateAnchorIndex('1x4', rot, anchor, 90);
+    rot = normalizeRot(rot + 90);
+  }
+  assert.equal(footprints.size, 4, 'Must visit all 4 distinct cardinal directions (+Z, -X, -Z, +X)');
+  assert.equal(rot, 0);
+  assert.equal(anchor, 0);
+
+  // Verify -90° (A) is the exact inverse of +90° (D)
+  const a1 = rotateAnchorIndex('2x4', 0, 1, 90);
+  const back = rotateAnchorIndex('2x4', 90, a1, -90);
+  assert.equal(back, 1);
 });
 
 console.log(`\nSummary: ${passed} passed, ${failed} failed.`);

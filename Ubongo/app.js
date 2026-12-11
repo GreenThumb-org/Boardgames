@@ -336,12 +336,30 @@
       const b = layout.board;
       parts.push(svg('rect', { x: b.x, y: b.y, width: b.w, height: b.h, rx: .3, class: 'zone' }));
       const t = layout.tray;
-      pieces.forEach((_, i) => {
+      pieces.forEach((p, i) => {
         const x = t.x + (i % t.cols) * t.sw, y = t.y + Math.floor(i / t.cols) * t.sh;
-        parts.push(svg('rect', { x: x + .1, y: y + .1, width: t.sw - .2, height: t.sh - .2, rx: .3, class: 'slot' }));
+        const isOut = Boolean(p.placed || (held && held.i === i));
+        parts.push(svg('rect', {
+          x: x + .1, y: y + .1, width: t.sw - .2, height: t.sh - .2, rx: .3,
+          class: 'slot' + (isOut ? ' empty' : ''),
+          style: isOut ? `stroke:${COLORS[i]};stroke-opacity:0.42;fill:${COLORS[i]};fill-opacity:0.06` : ''
+        }));
         const label = svg('text', { x: x + .45, y: y + .75, class: 'slot-label' });
         label.textContent = i + 1;
         parts.push(label);
+        if (isOut) {
+          const [gx, gy] = trayPos(i);
+          const ghostGroup = svg('g', { class: 'tray-ghost' });
+          for (const [cx, cy] of shapeOf(i)) {
+            ghostGroup.append(cellRect(gx + cx, gy + cy, {
+              fill: COLORS[i],
+              'fill-opacity': '0.18',
+              stroke: COLORS[i],
+              'stroke-opacity': '0.62'
+            }));
+          }
+          parts.push(ghostGroup);
+        }
       });
       for (const [x, y] of state.puzzle.target) parts.push(cellRect(origin[0] + x, origin[1] + y, { class: 'target' }));
       if (held) {
@@ -372,6 +390,57 @@
       return players.map((p, i) => i).sort((a, b) => state.points[b] - state.points[a] || state.total[a] - state.total[b]);
     }
 
+    function buildSolutionSvg(placements) {
+      const [tw, th] = E.size(state.puzzle.target);
+      const pad = 0.35;
+      const box = svg('svg', {
+        class: 'sol-svg',
+        viewBox: `${-pad} ${-pad} ${tw + pad * 2} ${th + pad * 2}`,
+        'aria-label': 'Rätsel-Lösung'
+      });
+      for (const [tx, ty] of state.puzzle.target) {
+        box.append(cellRect(tx, ty, { class: 'target' }));
+      }
+      placements.forEach((p, i) => {
+        const cells = E.rotate(state.puzzle.pieces[i], p.rot);
+        for (const [cx, cy] of cells) {
+          box.append(cellRect(p.x + cx, p.y + cy, {
+            fill: COLORS[i],
+            stroke: 'rgba(0,0,0,0.42)',
+            'stroke-width': '0.06'
+          }));
+        }
+      });
+      return box;
+    }
+
+    function buildSolutionPanel() {
+      const all = E.findSolutions ? E.findSolutions(state.puzzle, 12) : [];
+      const solutions = all.length ? all : (state.solution ? [state.solution] : []);
+      if (!solutions.length) return null;
+
+      let idx = 0;
+      const svgWrap = h('div', { class: 'sol-svg-wrap' });
+      const counter = h('span', { class: 'sol-counter' });
+      const prevBtn = h('button', { class: 'sol-nav', type: 'button', title: 'Vorherige Lösung', onclick: () => { idx = (idx - 1 + solutions.length) % solutions.length; render(); } }, '‹');
+      const nextBtn = h('button', { class: 'sol-nav', type: 'button', title: 'Nächste Lösung', onclick: () => { idx = (idx + 1) % solutions.length; render(); } }, '›');
+
+      function render() {
+        svgWrap.replaceChildren(buildSolutionSvg(solutions[idx]));
+        counter.textContent = solutions.length > 1
+          ? `Lösung ${idx + 1} von ${solutions.length}`
+          : 'Lösung';
+      }
+      render();
+
+      const header = h('div', { class: 'sol-head' },
+        solutions.length > 1 ? prevBtn : null,
+        counter,
+        solutions.length > 1 ? nextBtn : null
+      );
+      return h('div', { class: 'sol-box' }, header, svgWrap);
+    }
+
     function drawCover() {
       const wait = startAt - Date.now();
       if (state.phase === 'play') {
@@ -391,9 +460,11 @@
       const over = state.phase === 'over';
       const order = ranking();
       const solo = players.length === 1;
+      const didSolve = api.me in state.times;
       const title = !over ? 'Runde ' + state.round + ' beendet'
         : solo ? 'Fertig!'
           : order[0] === api.me ? 'Du hast gewonnen!' : players[order[0]].name + ' gewinnt!';
+      const solutionPanel = !didSolve ? buildSolutionPanel() : null;
       cover.replaceChildren(h('div', { class: 'result' },
         h('h2', null, title),
         h('table', null,
@@ -402,6 +473,7 @@
             h('td', null, players[i].name),
             h('td', null, i in state.times ? secs(state.times[i]) + ' (+' + state.gained[i] + ')' : 'nicht gelöst'),
             h('td', null, String(state.points[i]))))),
+        solutionPanel,
         api.isHost
           ? h('button', {
             class: 'btn primary', id: over ? 'btn-again' : 'btn-next',

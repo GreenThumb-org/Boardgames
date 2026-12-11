@@ -38,6 +38,32 @@ export function getBrickDims(type, rot = 0) {
   return r % 180 !== 0 ? { w: def.d, d: def.w } : { w: def.w, d: def.d };
 }
 
+/**
+ * Rotates a brick's active anchor stud index by `delta` degrees (multiples of 90°)
+ * so that rotating around the locked stud sweeps through all 4 cardinal directions
+ * (+Z, -X, -Z, +X) instead of collapsing 180°/270° back onto 0°/90°.
+ */
+export function rotateAnchorIndex(type, oldRot, anchorIdx, delta = 90) {
+  let { w, d } = getBrickDims(type, oldRot);
+  const total = Math.max(1, w * d);
+  const idx = ((anchorIdx || 0) % total + total) % total;
+  let ax = idx % w;
+  let az = Math.floor(idx / w);
+
+  const steps = ((Math.round((Number(delta) || 0) / 90) % 4) + 4) % 4;
+  for (let s = 0; s < steps; s++) {
+    const nextW = d;
+    const nextD = w;
+    const nextAx = (d - 1) - az;
+    const nextAz = ax;
+    w = nextW;
+    d = nextD;
+    ax = nextAx;
+    az = nextAz;
+  }
+  return az * w + ax;
+}
+
 export function cellKey(x, y, z) {
   return `${x},${y},${z}`;
 }

@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sacraficial Chess &middot; GreenThumbGames</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,700;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=20261210">
+  <link rel="stylesheet" href="../shared/menu.css?v=20261209">
+</head>
+<body>
+  <header class="topbar gt-topbar">
+    <a class="gt-back" href="../index.html">&larr; Spieleübersicht</a>
+    <span class="gt-brand">GreenThumb<span>Games</span></span>
+  </header>
+
+  <main style="max-width:1080px">
+    <!-- Startmenü -->
+    <section id="screen-menu" class="screen active">
+      <div class="gt-hero">
+        <div class="gt-hero-head">
+          <h1 class="title gt-title">Sacraficial <span class="vs">Chess</span></h1>
+          <span class="gt-pill">Online &amp; Lokal &middot; 2 Spieler</span>
+        </div>
+        <p class="lead gt-lead">Opfere Figuren in deine selbst gezeichnete <b>P-Figur</b>, sammle Tokens für <b>Temporäre Damen</b> &amp; abprallende <b>Pillars</b> – oder opfere deinen eigenen König für 5 Züge ultimativer Macht.</p>
+      </div>
+
+      <div class="gt-menu-grid">
+        <div class="panel gt-panel">
+          <h2>Spiel starten</h2>
+          <p class="gt-sub">Spiele online mit einem Freund per 5-stelligem Raumcode bzw. Link oder lokal zu zweit an einem Gerät.</p>
+          <div class="btn-row gt-btn-row">
+            <button class="btn gt-btn primary" id="btn-host" type="button">Spiel erstellen</button>
+            <button class="btn gt-btn" id="btn-join" type="button">Spiel beitreten</button>
+            <button class="btn gt-btn ghost" id="btn-local" type="button">Lokal (2 Spieler)</button>
+          </div>
+        </div>
+
+        <div class="panel gt-panel">
+          <h2>Regeln</h2>
+          <ul class="rules gt-rules">
+            <li><b>Siegbedingung:</b> Kein Schach oder Schachmatt – wer den gegnerischen <b>König</b> (oder Temporären König) schlägt, gewinnt sofort!</li>
+            <li><b>Selbst gezeichnete P-Figur (M1 / M8):</b> Unbeweglich &amp; unzerstörbar. Schlägt <i>jede</i> Figur, die ihr Feld betritt (egal welche Farbe), und gibt ihrem Besitzer <b>+1 Token</b>.</li>
+            <li><b>Tokens einlösen (verbraucht den Zug):</b> Beschwöre direkt vor deiner P-Figur (M2/M7) entweder eine <b>Temporäre Dame</b> (hält 4 Halbzüge, immun gegen P &amp; Pillars) oder einen <b>Pillar</b>.</li>
+            <li><b>Pillars:</b> Rücken zu Beginn jedes eigenen Zuges automatisch 1 Feld vor. Können im eigenen Zug wie eine Dame (außer vertikal) losgeschickt werden: prallen <b>3&times;</b> an Wänden, der rot-grünen Mitte &amp; Temp-Damen ab, zerschmettern jede Figur im Weg und lösen sich beim 4. Wandkontakt auf!</li>
+            <li><b>König-Opferung:</b> Zieht dein König in deine eigene P-Figur, erscheint auf M2/M7 ein <b>Temporärer König</b> (vereint Dame + Springer). Besiegst du den Gegner nicht innerhalb von <b>5 eigenen Zügen</b>, zerfällt er und du verlierst!</li>
+            <li><b>Läufer- &amp; Damen-Spiegelung:</b> Diagonale Züge über die rot-grüne Mitte werden horizontal gespiegelt (z.&nbsp;B. <code>c1 &rarr; d2 &rarr; e2</code>, Zug endet auf <code>e2</code>) und wechseln so die Feldfarbe!</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Host: Farbwahl -->
+    <section id="screen-host" class="screen">
+      <div class="gt-hero">
+        <h1 class="title gt-title">Farbe <span class="vs">wählen</span></h1>
+        <p class="lead gt-lead">Du bist der Host und entscheidest, wer mit Weiß beginnt.</p>
+      </div>
+      <div class="panel gt-panel">
+        <div class="role-grid">
+          <button class="role" data-role="host-w" type="button"><strong>Ich spiele Weiß</strong><span>Ich beginne unten (rotes P-Feld M1).</span></button>
+          <button class="role" data-role="guest-w" type="button"><strong>Mein Freund spielt Weiß</strong><span>Ich spiele Schwarz oben (grünes P-Feld M8).</span></button>
+          <button class="role" data-role="random" type="button"><strong>Zufällig</strong><span>Die Seiten werden beim Beitritt gelost.</span></button>
+        </div>
+        <div class="gt-footer-bar">
+          <button class="btn gt-btn ghost" data-back type="button">Zurück</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Host: Warten auf Mitspieler -->
+    <section id="screen-wait" class="screen">
+      <div class="gt-shell--narrow" style="margin:0 auto">
+        <div class="gt-hero">
+          <div class="gt-hero-head">
+            <h1 class="title gt-title">Lobby <span class="vs">erstellt</span></h1>
+            <span class="gt-pill">Online &middot; 2 Spieler</span>
+          </div>
+          <p class="lead gt-lead">Teile den Raumcode oder den Einladungslink mit deinem Freund.</p>
+        </div>
+        <div class="panel gt-panel">
+          <div class="gt-code-hero">
+            <span class="gt-code-hero-label">Raumcode</span>
+            <div class="code-box gt-code-value" id="host-code">…</div>
+            <div class="gt-copy-row">
+              <button class="btn gt-btn sm" id="copy-code" type="button">Code kopieren</button>
+              <button class="btn gt-btn sm" id="copy-link" type="button">Link kopieren</button>
+            </div>
+          </div>
+          <p class="status-line gt-status" id="wait-status">Code wird erstellt…</p>
+          <div class="gt-footer-bar">
+            <button class="btn gt-btn ghost" data-leave type="button">Abbrechen</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Gast: Code eingeben -->
+    <section id="screen-join" class="screen">
+      <div class="gt-shell--narrow" style="margin:0 auto">
+        <div class="gt-hero">
+          <h1 class="title gt-title">Spiel <span class="vs">beitreten</span></h1>
+          <p class="lead gt-lead">Gib den 5-stelligen Raumcode ein, den dein Freund dir geschickt hat.</p>
+        </div>
+        <div class="panel gt-panel">
+          <label class="gt-field"><span>Raumcode</span>
+            <input id="join-code" class="code-input gt-code-input" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE" aria-label="Spielcode">
+          </label>
+          <p class="error gt-error" id="join-error" role="alert"></p>
+          <div class="gt-footer-bar">
+            <button class="btn gt-btn ghost" data-leave type="button">Zurück</button>
+            <button class="btn gt-btn primary" id="join-go" type="button">Beitreten</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Spielansicht -->
+    <section id="screen-game" class="screen">
+      <div class="game-layout">
+        <div class="board-col">
+          <div class="game-head">
+            <div class="turn" id="turn-text">Weiß ist am Zug</div>
+            <div class="token-strip">
+              <span class="token-pill white" id="tokens-w" title="Tokens von Weiß">&#9679; Weiß: <b>0</b> Tokens</span>
+              <span class="token-pill black" id="tokens-b" title="Tokens von Schwarz">&#9679; Schwarz: <b>0</b> Tokens</span>
+            </div>
+          </div>
+
+          <div class="action-bar">
+            <div class="notice" id="notice"></div>
+            <button class="btn token-use-btn" id="btn-use-token" type="button" disabled>
+              <span class="coin-dot"></span>
+              <span id="btn-use-token-label">Token einlösen (0)</span>
+            </button>
+          </div>
+
+          <!-- Schachbrett im Screenshot-Stil mit Randkoordinaten -->
+          <div class="board-frame" id="board-frame">
+            <div class="ranks-axis" id="ranks-axis" aria-hidden="true"></div>
+            <div class="board-stage">
+              <div class="board" id="board" role="grid" aria-label="Sacraficial Chess 9x8 Spielbrett"></div>
+              <svg class="flight-overlay" id="flight-overlay" viewBox="0 0 900 800" preserveAspectRatio="none" aria-hidden="true"></svg>
+            </div>
+            <div class="axis-corner" aria-hidden="true"></div>
+            <div class="files-axis" id="files-axis" aria-hidden="true"></div>
+          </div>
+
+          <div class="legend">
+            <span><i style="background:#22b14c"></i><i style="background:#ed1c24"></i>Mittelspalte (Wand für Pillars &amp; Spiegel für Läufer/Damen)</span>
+            <span><i style="background:#a855f7"></i>D* = Temp-Dame (Restzüge)</span>
+            <span><i style="background:#f59e0b"></i>K* = Temp-König (eigene Restzüge)</span>
+            <span id="role-text"></span>
+          </div>
+
+          <div class="game-actions">
+            <button class="btn ghost" id="btn-flip" type="button">Ansicht drehen</button>
+            <button class="btn primary" id="btn-rematch" type="button" hidden>Rematch starten</button>
+            <button class="btn ghost" data-leave type="button">Spiel verlassen</button>
+          </div>
+        </div>
+
+        <aside class="history-panel" aria-label="Zugverlauf">
+          <div class="history-head">
+            <h2>Zugverlauf</h2>
+            <span class="mode-badge" id="mode-badge">Online</span>
+          </div>
+          <ol class="history-list" id="history-list"></ol>
+          <p class="history-empty" id="history-empty">Noch keine Züge gespielt.</p>
+        </aside>
+      </div>
+    </section>
+
+    <!-- P-Figur Zeichenstudio (wird zu Beginn des 1. Spiels geöffnet und für alle Rematches gespeichert) -->
+    <div class="modal-backdrop" id="draw-modal" hidden>
+      <div class="modal draw-modal" role="dialog" aria-modal="true" aria-labelledby="draw-title">
+        <div class="end-badge" id="draw-badge">Vor dem Spielstart</div>
+        <h2 id="draw-title">Zeichne deine P-Figur</h2>
+        <p class="modal-sub" id="draw-sub">Dein selbst gezeichnetes <b>P</b> steht auf deinem P-Feld und bleibt für alle Rematches erhalten.</p>
+
+        <div class="draw-pad-wrap" id="draw-pad-wrap">
+          <canvas id="draw-canvas" width="240" height="240" aria-label="Zeichenfläche für P-Figur"></canvas>
+        </div>
+
+        <div class="draw-toolbar" id="draw-toolbar">
+          <div class="swatch-row" role="group" aria-label="Stiftfarbe">
+            <button type="button" class="swatch active" data-color="#111111" style="--sw:#111111" title="Schwarz"></button>
+            <button type="button" class="swatch" data-color="#ffffff" style="--sw:#ffffff" title="Weiß"></button>
+            <button type="button" class="swatch" data-color="#ffd54f" style="--sw:#ffd54f" title="Gold"></button>
+            <button type="button" class="swatch" data-color="#38bdf8" style="--sw:#38bdf8" title="Hellblau"></button>
+            <button type="button" class="swatch" data-color="#a855f7" style="--sw:#a855f7" title="Violett"></button>
+            <button type="button" class="tool-chip" id="draw-eraser" title="Radierer">Radierer</button>
+          </div>
+          <div class="size-row">
+            <div class="size-group" role="group" aria-label="Stiftdicke">
+              <button type="button" class="tool-chip" data-width="3">Fein</button>
+              <button type="button" class="tool-chip active" data-width="6">Mittel</button>
+              <button type="button" class="tool-chip" data-width="10">Breit</button>
+            </div>
+            <div class="size-group">
+              <button type="button" class="tool-chip" id="draw-undo">Rückgängig</button>
+              <button type="button" class="tool-chip" id="draw-clear">Leeren</button>
+            </div>
+          </div>
+        </div>
+
+        <p class="draw-wait-msg" id="draw-wait-msg" hidden>Warte, bis dein Mitspieler sein P fertig gezeichnet hat…</p>
+
+        <div class="btn-row" style="justify-content:center; margin-top:14px">
+          <button type="button" class="btn primary" id="draw-confirm">P-Figur bestätigen</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Token-Auswahlmenü -->
+    <div class="modal-backdrop" id="token-modal" hidden>
+      <div class="modal token-modal" role="dialog" aria-modal="true" aria-labelledby="token-title">
+        <div class="end-badge">Token einlösen (verbraucht deinen Zug)</div>
+        <h2 id="token-title">Beschwörung wählen</h2>
+        <p class="modal-sub" id="token-sub">Erscheint direkt vor deiner P-Figur und schlägt jede dort stehende Figur.</p>
+
+        <div class="token-choice-grid">
+          <button type="button" class="token-option" id="token-opt-tq">
+            <div class="token-opt-icon" id="token-icon-tq"></div>
+            <strong>Option 1: Temporäre Dame</strong>
+            <span>Zieht wie eine Dame, betritt keine P-Felder, wird nach 4 Halbzügen zerstört &amp; blockiert Pillars als Wand.</span>
+          </button>
+          <button type="button" class="token-option" id="token-opt-pil">
+            <div class="token-opt-icon" id="token-icon-pil"></div>
+            <strong>Option 2: Pillar</strong>
+            <span>Rückt zu Zugbeginn 1 Feld vor. Kann losgeschickt werden, prallt 3&times; an Wänden ab &amp; schlägt alles im Weg!</span>
+          </button>
+        </div>
+
+        <div class="btn-row" style="justify-content:center; margin-top:16px">
+          <button type="button" class="btn ghost" id="token-cancel">Abbrechen</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bauernumwandlung -->
+    <div class="modal-backdrop" id="promo-modal" hidden>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="promo-title">
+        <h2 id="promo-title">Bauer umwandeln</h2>
+        <p class="modal-sub">Wähle die neue Figur:</p>
+        <div class="promo-grid">
+          <button type="button" class="promo-btn" data-promo="q"><span>&#9819;&#xFE0E;</span><small>Dame</small></button>
+          <button type="button" class="promo-btn" data-promo="r"><span>&#9820;&#xFE0E;</span><small>Turm</small></button>
+          <button type="button" class="promo-btn" data-promo="b"><span>&#9821;&#xFE0E;</span><small>Läufer</small></button>
+          <button type="button" class="promo-btn" data-promo="n"><span>&#9822;&#xFE0E;</span><small>Springer</small></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Endscreen -->
+    <div class="modal-backdrop" id="end-modal" hidden>
+      <div class="modal end-modal" role="dialog" aria-modal="true" aria-labelledby="end-title">
+        <div class="end-badge" id="end-badge">Spiel beendet</div>
+        <h2 class="end-title" id="end-title"></h2>
+        <p class="end-reason" id="end-reason"></p>
+        <div class="btn-row" style="justify-content:center; margin-top:18px">
+          <button type="button" class="btn primary" id="end-rematch" hidden>Rematch (P behalten)</button>
+          <button type="button" class="btn" id="end-inspect">Brett ansehen</button>
+          <button type="button" class="btn ghost" data-leave>Spiel verlassen</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.min.js"></script>
+  <script src="../shared/menu-helpers.js?v=20261209b"></script>
+  <script src="engine.js?v=20261210"></script>
+  <script src="net.js?v=20261210"></script>
+  <script src="app.js?v=20261210"></script>
+</body>
+</html>
