@@ -422,26 +422,204 @@
     @media (prefers-reduced-motion: reduce) {
       .card, .art, .bubble { transition: none; }
       .card:hover, .card:hover .art, .card:hover .bubble { transform: none; }
+      .xmas-bulb { animation: none !important; }
+    }
+
+    /* ---------- Weihnachts-Theme (1. Dez – 1. Jänner oder Code „Weinachten“) ---------- */
+    #xmas-snow-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 45;
+      display: none;
+    }
+
+    body.theme-xmas #xmas-snow-canvas {
+      display: block;
+    }
+
+    body.theme-xmas {
+      background:
+        radial-gradient(circle at 18% 0%, rgba(248, 113, 113, 0.14) 0%, transparent 42%),
+        radial-gradient(circle at 82% 2%, rgba(250, 204, 21, 0.13) 0%, transparent 44%),
+        linear-gradient(180deg, #0b241a 0%, #091d16 55%, #071611 100%);
+    }
+
+    body.theme-xmas .hub-header {
+      position: relative;
+      background: linear-gradient(180deg, #123326 0%, #0d261c 100%);
+      border-bottom: 2px solid rgba(254, 240, 138, 0.28);
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.35);
+    }
+
+    body.theme-xmas .logo {
+      position: relative;
+      background: linear-gradient(145deg, #1b4d3a, #113527);
+      border-color: rgba(253, 224, 71, 0.55);
+      box-shadow: 0 0 22px rgba(250, 204, 21, 0.22);
+    }
+
+    .xmas-hat {
+      display: none;
+      position: absolute;
+      top: -17px;
+      right: -12px;
+      width: 34px;
+      height: 30px;
+      pointer-events: none;
+      transform: rotate(16deg);
+      filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.45));
+    }
+
+    body.theme-xmas .xmas-hat {
+      display: block;
+    }
+
+    body.theme-xmas .hub-header h1 span {
+      color: #fde047;
+      text-shadow: 0 0 18px rgba(250, 204, 21, 0.32);
+    }
+
+    /* Warm twinkling Christmas fairy lights draped along the header bottom */
+    .xmas-lights {
+      display: none;
+      position: relative;
+      width: 100%;
+      height: 22px;
+      overflow: hidden;
+      pointer-events: none;
+      margin-bottom: -10px;
+      z-index: 6;
+    }
+
+    body.theme-xmas .xmas-lights {
+      display: flex;
+      justify-content: space-around;
+      align-items: flex-start;
+    }
+
+    .xmas-lights::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -2%;
+      right: -2%;
+      height: 8px;
+      border-bottom: 1.5px solid rgba(226, 242, 232, 0.25);
+      border-radius: 0 0 50% 50%;
+    }
+
+    .xmas-bulb {
+      position: relative;
+      top: 5px;
+      width: 9px;
+      height: 12px;
+      border-radius: 50% 50% 50% 50% / 38% 38% 62% 62%;
+      background: var(--bulb, #fde047);
+      box-shadow: 0 0 10px 2px var(--bulb, #fde047), 0 0 18px 3px rgba(255, 255, 255, 0.22);
+      animation: xmasTwinkle 2.4s ease-in-out infinite alternate;
+      animation-delay: var(--delay, 0s);
+    }
+
+    .xmas-bulb::before {
+      content: '';
+      position: absolute;
+      top: -3px;
+      left: 2px;
+      width: 5px;
+      height: 3.5px;
+      border-radius: 2px 2px 0 0;
+      background: #1e293b;
+    }
+
+    @keyframes xmasTwinkle {
+      0% { opacity: 0.45; transform: scale(0.92); filter: brightness(0.85); }
+      100% { opacity: 1; transform: scale(1.08); filter: brightness(1.25); }
+    }
+
+    /* Frosty snow-cap shimmer on cards & festive red/gold hover */
+    body.theme-xmas .card {
+      border-color: rgba(224, 242, 254, 0.22);
+      box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.22), 0 10px 26px rgba(3, 12, 8, 0.42);
+    }
+
+    body.theme-xmas .card:hover {
+      border-color: rgba(253, 224, 71, 0.65);
+      box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.35), 0 14px 32px rgba(248, 113, 113, 0.2), 0 0 18px rgba(250, 204, 21, 0.18);
+    }
+
+    body.theme-xmas .filter-pill.active {
+      background: linear-gradient(135deg, #dc2626, #b91c1c);
+      border-color: rgba(254, 202, 202, 0.5);
+      color: #fff5f5;
+    }
+
+    body.theme-xmas .quick-join {
+      border-color: rgba(253, 224, 71, 0.35);
+    }
+
+    body.theme-xmas footer {
+      position: relative;
+      border-top: 2px solid rgba(255, 255, 255, 0.22);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(7, 22, 17, 0.92) 45%);
+    }
+
+    .xmas-pill-btn {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(253, 224, 71, 0.45);
+      background: rgba(185, 28, 28, 0.32);
+      color: #fef08a;
+      font: 700 12px/1 var(--gt-font-ui);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .xmas-pill-btn:hover {
+      background: rgba(185, 28, 28, 0.5);
+      border-color: #fde047;
+    }
+
+    body.theme-xmas .xmas-pill-btn {
+      display: inline-flex;
     }
   </style>
 </head>
 <body>
+  <canvas id="xmas-snow-canvas" aria-hidden="true"></canvas>
   <header class="hub-header">
     <div class="wrap">
       <div class="brand-lockup">
-        <div class="logo" aria-hidden="true"><i class="fa-solid fa-seedling"></i></div>
+        <div class="logo" aria-hidden="true">
+          <i class="fa-solid fa-seedling"></i>
+          <svg class="xmas-hat" viewBox="0 0 64 56" fill="none" aria-hidden="true">
+            <path d="M10 38 C16 14 34 6 52 16 C44 20 40 28 42 38 Z" fill="#dc2626"/>
+            <path d="M52 16 C56 19 57 24 54 27 C50 28 46 25 47 21 Z" fill="#dc2626"/>
+            <circle cx="55" cy="24" r="6" fill="#f8fafc"/>
+            <rect x="6" y="34" width="40" height="10" rx="5" fill="#f8fafc"/>
+          </svg>
+        </div>
         <div>
           <h1>GreenThumb<span>Games</span></h1>
         </div>
       </div>
       <div class="hub-right">
-        <form id="hub-join-form" class="quick-join" autocomplete="off">
-          <input id="hub-join-code" class="quick-join-input" type="text" maxlength="140" placeholder="Code (ABCDE) oder Link…" aria-label="Raumcode oder Einladungslink" spellcheck="false">
-          <button id="hub-join-btn" class="gt-btn primary sm" type="submit">Beitreten</button>
-        </form>
+        <div class="hub-right-row">
+          <button id="xmas-toggle-btn" class="xmas-pill-btn" type="button" title="Weihnachts-Theme ausschalten">🎄 Weihnachts-Theme</button>
+          <form id="hub-join-form" class="quick-join" autocomplete="off">
+            <input id="hub-join-code" class="quick-join-input" type="text" maxlength="140" placeholder="Code (ABCDE) oder Link…" aria-label="Raumcode oder Einladungslink" spellcheck="false">
+            <button id="hub-join-btn" class="gt-btn primary sm" type="submit">Beitreten</button>
+          </form>
+        </div>
         <span id="hub-join-status" class="quick-join-status" role="status"></span>
       </div>
     </div>
+    <div id="xmas-lights" class="xmas-lights" aria-hidden="true"></div>
   </header>
 
   <main class="wrap">
@@ -465,7 +643,7 @@
 
   <footer>
     <div class="wrap">
-      <span class="foot-brand"><i class="fa-solid fa-leaf" aria-hidden="true"></i> GreenThumbGames &copy; 2026</span>
+      <span id="foot-brand-label" class="foot-brand"><i class="fa-solid fa-leaf" aria-hidden="true"></i> GreenThumbGames &copy; 2026</span>
       <span>Kein Account nötig &middot; Direkt per Code oder Link spielbar</span>
     </div>
   </footer>
@@ -515,12 +693,156 @@
       const joinInput = document.getElementById('hub-join-code');
       const joinBtn = document.getElementById('hub-join-btn');
       const joinStatus = document.getElementById('hub-join-status');
+      const xmasToggleBtn = document.getElementById('xmas-toggle-btn');
+      const xmasLightsEl = document.getElementById('xmas-lights');
+      const xmasCanvas = document.getElementById('xmas-snow-canvas');
+      const footBrandEl = document.getElementById('foot-brand-label');
+
+      // ---------- Weihnachts-Theme (Automatisch 1. Dez – 1. Jänner ODER Geheim-Code „Weinachten“) ----------
+      function isChristmasSeason(d = new Date()) {
+        const m = d.getMonth(); // 0 = Jänner, 11 = Dezember
+        const day = d.getDate();
+        return (m === 11 && day >= 1) || (m === 0 && day === 1);
+      }
+
+      let xmasActive = false;
+      let snowRaf = 0;
+      let snowBalls = [];
+      let snowCtx = null;
+
+      function buildFairyLights() {
+        if (!xmasLightsEl || xmasLightsEl.childElementCount > 0) return;
+        const colors = ['#fde047', '#f87171', '#4ade80', '#7dd3fc', '#fef3c7'];
+        const count = Math.max(14, Math.min(28, Math.floor(window.innerWidth / 52)));
+        for (let i = 0; i < count; i++) {
+          const bulb = document.createElement('span');
+          bulb.className = 'xmas-bulb';
+          bulb.style.setProperty('--bulb', colors[i % colors.length]);
+          bulb.style.setProperty('--delay', ((i % 7) * 0.34).toFixed(2) + 's');
+          xmasLightsEl.appendChild(bulb);
+        }
+      }
+
+      function initSnowCanvas() {
+        if (!xmasCanvas) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        xmasCanvas.width = Math.floor(w * dpr);
+        xmasCanvas.height = Math.floor(h * dpr);
+        snowCtx = xmasCanvas.getContext('2d');
+        if (snowCtx) snowCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const targetCount = Math.max(70, Math.min(130, Math.floor((w * h) / 13500)));
+        if (snowBalls.length === 0) {
+          for (let i = 0; i < targetCount; i++) {
+            const tier = Math.random();
+            const r = tier < 0.5 ? (1.4 + Math.random() * 1.1) : (tier < 0.85 ? (2.5 + Math.random() * 1.4) : (3.9 + Math.random() * 1.7));
+            snowBalls.push({
+              x: Math.random() * w,
+              y: Math.random() * h,
+              r,
+              vy: 22 + r * 11 + Math.random() * 12,
+              swayAmp: 10 + Math.random() * 18,
+              swaySpeed: 0.7 + Math.random() * 1.1,
+              phase: Math.random() * Math.PI * 2,
+              alpha: 0.42 + (r / 5.6) * 0.5
+            });
+          }
+        }
+      }
+
+      function startSnow() {
+        if (!xmasCanvas || snowRaf) return;
+        initSnowCanvas();
+        let lastTs = performance.now();
+        const step = (now) => {
+          if (!xmasActive) { snowRaf = 0; return; }
+          snowRaf = requestAnimationFrame(step);
+          const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+          lastTs = now;
+          const w = window.innerWidth;
+          const h = window.innerHeight;
+          if (!snowCtx) return;
+          snowCtx.clearRect(0, 0, w, h);
+          snowCtx.fillStyle = '#ffffff';
+          for (let i = 0; i < snowBalls.length; i++) {
+            const b = snowBalls[i];
+            b.phase += b.swaySpeed * dt;
+            b.y += b.vy * dt;
+            b.x += Math.sin(b.phase) * b.swayAmp * dt;
+            if (b.y - b.r > h) {
+              b.y = -b.r - 4;
+              b.x = Math.random() * w;
+            }
+            if (b.x < -10) b.x = w + 10;
+            else if (b.x > w + 10) b.x = -10;
+            snowCtx.globalAlpha = b.alpha;
+            snowCtx.beginPath();
+            snowCtx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+            snowCtx.fill();
+          }
+          snowCtx.globalAlpha = 1;
+        };
+        snowRaf = requestAnimationFrame(step);
+      }
+
+      function stopSnow() {
+        if (snowRaf) { cancelAnimationFrame(snowRaf); snowRaf = 0; }
+        if (snowCtx && xmasCanvas) snowCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      }
+
+      function setChristmasTheme(enabled, persistOverride = false) {
+        xmasActive = Boolean(enabled);
+        document.body.classList.toggle('theme-xmas', xmasActive);
+        if (persistOverride) {
+          try { sessionStorage.setItem('gt_xmas_override', xmasActive ? '1' : '0'); } catch (_) {}
+        }
+        if (xmasActive) {
+          buildFairyLights();
+          startSnow();
+          if (footBrandEl) footBrandEl.innerHTML = '<i class="fa-solid fa-star" aria-hidden="true"></i> Frohe Weihnachten &middot; GreenThumbGames &copy; 2026';
+        } else {
+          stopSnow();
+          if (footBrandEl) footBrandEl.innerHTML = '<i class="fa-solid fa-leaf" aria-hidden="true"></i> GreenThumbGames &copy; 2026';
+        }
+      }
+
+      window.addEventListener('resize', () => {
+        if (xmasActive) initSnowCanvas();
+      });
+
+      if (xmasToggleBtn) {
+        xmasToggleBtn.addEventListener('click', () => setChristmasTheme(false, true));
+      }
+
+      // Initialize Christmas theme: session override takes priority, otherwise auto Dec 1 – Jan 1!
+      (function initChristmasState() {
+        let override = null;
+        try { override = sessionStorage.getItem('gt_xmas_override'); } catch (_) {}
+        if (override === '1') setChristmasTheme(true, false);
+        else if (override === '0') setChristmasTheme(false, false);
+        else if (isChristmasSeason()) setChristmasTheme(true, false);
+      })();
 
       async function handleQuickJoin(rawInput) {
         const val = String(rawInput || '').trim();
         if (!val) {
           joinStatus.textContent = 'Bitte 5-stelligen Code oder Link eingeben.';
           joinStatus.className = 'quick-join-status error';
+          return;
+        }
+
+        // Secret Christmas Easter Egg: "Weinachten" or "Weihnachten" toggles the Christmas theme!
+        const lowerVal = val.toLowerCase();
+        if (lowerVal === 'weinachten' || lowerVal === 'weihnachten') {
+          const nextState = !xmasActive;
+          setChristmasTheme(nextState, true);
+          joinInput.value = '';
+          joinStatus.textContent = nextState
+            ? '🎄 Frohe Weihnachten! Weihnachts-Theme aktiviert!'
+            : 'Weihnachts-Theme deaktiviert.';
+          joinStatus.className = 'quick-join-status';
           return;
         }
 
