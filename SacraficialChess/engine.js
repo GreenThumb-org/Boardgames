@@ -46,6 +46,61 @@
     return board.map(row => row.map(clonePiece));
   }
 
+  function emptySacrifices() {
+    return {
+      total: 0,
+      nonKing: 0,
+      kingSacrificed: false,
+      queen: false,
+      rook: false,
+      knight: false,
+      bishopLight: false,
+      bishopDark: false,
+      origins: []
+    };
+  }
+
+  function cloneSacrifices(sac) {
+    const base = sac || emptySacrifices();
+    return {
+      total: base.total || 0,
+      nonKing: base.nonKing || 0,
+      kingSacrificed: !!base.kingSacrificed,
+      queen: !!base.queen,
+      rook: !!base.rook,
+      knight: !!base.knight,
+      bishopLight: !!base.bishopLight,
+      bishopDark: !!base.bishopDark,
+      origins: Array.isArray(base.origins) ? base.origins.slice() : []
+    };
+  }
+
+  function squareColor(r, c) {
+    if (c === MID_COL) return 'mid';
+    const adjC = c > MID_COL ? c - 1 : c;
+    return (r + adjC) % 2 === 1 ? 'dark' : 'light';
+  }
+
+  const QUEEN_SIDE_ORIGINS = ['qs-r', 'qs-n', 'qs-b', 'qs-q'];
+  const ALL_NON_PAWN_ORIGINS = ['qs-r', 'qs-n', 'qs-b', 'qs-q', 'ks-b', 'ks-n', 'ks-r'];
+
+  function hasQueenSideSacrifice(state, side) {
+    const origins = state && state.sacrifices && state.sacrifices[side] && state.sacrifices[side].origins;
+    if (!Array.isArray(origins)) return false;
+    return QUEEN_SIDE_ORIGINS.every(o => origins.includes(o));
+  }
+
+  function hasAllNonPawnsSacrificed(state, side) {
+    const origins = state && state.sacrifices && state.sacrifices[side] && state.sacrifices[side].origins;
+    if (!Array.isArray(origins)) return false;
+    return ALL_NON_PAWN_ORIGINS.every(o => origins.includes(o));
+  }
+
+  function tempKingTotalLifetime(state, side) {
+    const nonKing = state && state.sacrifices && state.sacrifices[side] ? (state.sacrifices[side].nonKing || 0) : 0;
+    return 5 + nonKing;
+  }
+
   function cloneState(s) {
     return {
       board: cloneBoard(s.board),
@@ -53,6 +108,9 @@
       tokens: { w: s.tokens.w, b: s.tokens.b },
       castling: { wK: s.castling.wK, bK: s.castling.bK },
       enPassant: s.enPassant ? Object.assign({}, s.enPassant) : null,
+      sacrifices: s.sacrifices
+        ? { w: cloneSacrifices(s.sacrifices.w), b: cloneSacrifices(s.sacrifices.b) }
+        : { w: emptySacrifices(), b: emptySacrifices() },
       winner: s.winner,
       reason: s.reason,
       lastMove: s.lastMove ? JSON.parse(JSON.stringify(s.lastMove)) : null,
@@ -63,13 +121,18 @@
   function newGame() {
     const b = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
     const backOrder = ['r', 'n', 'b', 'q', 'P', 'k', 'b', 'n', 'r'];
+    const backOrigins = ['qs-r', 'qs-n', 'qs-b', 'qs-q', null, 'k', 'ks-b', 'ks-n', 'ks-r'];
 
     for (let c = 0; c < COLS; c++) {
-      b[0][c] = { side: BLACK, type: backOrder[c] };
-      b[7][c] = { side: WHITE, type: backOrder[c] };
+      b[0][c] = backOrigins[c]
+        ? { side: BLACK, type: backOrder[c], origin: backOrigins[c] }
+        : { side: BLACK, type: backOrder[c] };
+      b[7][c] = backOrigins[c]
+        ? { side: WHITE, type: backOrder[c], origin: backOrigins[c] }
+        : { side: WHITE, type: backOrder[c] };
       if (c !== MID_COL) {
-        b[1][c] = { side: BLACK, type: 'p' };
-        b[6][c] = { side: WHITE, type: 'p' };
+        b[1][c] = { side: BLACK, type: 'p', origin: 'p' };
+        b[6][c] = { side: WHITE, type: 'p', origin: 'p' };
       }
     }
 
@@ -79,6 +142,7 @@
       tokens: { w: 0, b: 0 },
       castling: { wK: true, bK: true }, // Kurze Rochade e1->g1 / e8->g8 (lange Rochade durch P auf M1/M8 blockiert)
       enPassant: null,
+      sacrifices: { w: emptySacrifices(), b: emptySacrifices() },
       winner: null,
       reason: '',
       lastMove: null,
@@ -91,7 +155,7 @@
   }
 
   /* Prüft, ob eine ziehende Figur (movingType, movingSide) ein besetztes Zielfeld `occ` betreten/schlagen darf. */
-  function canLandOnOccupied(movingSide, movingType, occ) {
+  function canLandOnOccupied(state, movingSide, movingType, occ) {
     if (!occ) return true;
 
     // P-Figur: unzerstörbar, aber frisst fast jede Figur, die ihr Feld betritt
@@ -108,6 +172,11 @@
     // Pillar kann von jeder Figur geschlagen werden (auch von eigenen Figuren)
     if (occ.type === 'pil') {
       return true;
+    }
+
+    // Queen-Side-Opfer-Immunität: Temp-König ist gegen gegnerischen König / Temp-König immun
+    if (occ.type === 'tk' && occ.side !== movingSide && isKingType(movingType) && state && hasQueenSideSacrifice(state, occ.side)) {
+      return false;
     }
 
     // Sonstige Figuren (inkl. Temporäre Dame, König, Temporärer König): nur gegnerische schlagbar
@@ -132,12 +201,12 @@
     // kann sie direkt horizontal über M auf die gleiche Reihe gegenüber wechseln (Zug endet dort).
     if (c === 3 && b[r][MID_COL] === null) {
       const dest = b[r][5];
-      if (!dest || canLandOnOccupied(side, pType, dest)) {
+      if (!dest || canLandOnOccupied(state, side, pType, dest)) {
         pushTarget(r, 5, true);
       }
     } else if (c === 5 && b[r][MID_COL] === null) {
       const dest = b[r][3];
-      if (!dest || canLandOnOccupied(side, pType, dest)) {
+      if (!dest || canLandOnOccupied(state, side, pType, dest)) {
         pushTarget(r, 3, true);
       }
     }
@@ -151,7 +220,7 @@
           // Auf der Mittelspalte M darf ein Läufer / eine diagonale Dame nicht auf leeren M2-M7 stehenbleiben,
           // aber P (sofern erlaubt) oder dort stehende schlagbare Figuren/Pillars betreten.
           const occM = b[nr][MID_COL];
-          if (occM && canLandOnOccupied(side, pType, occM)) {
+          if (occM && canLandOnOccupied(state, side, pType, occM)) {
             pushTarget(nr, MID_COL, false);
           }
           // Diagonale kreuzt M nicht geradlinig weiter (der Seitenwechsel läuft über die Spiegelung D<->E).
@@ -165,17 +234,17 @@
           // Spiegelung beim Erreichen von Spalte D (c=3, aus Richtung links dc=+1) oder Spalte E (c=5, aus Richtung rechts dc=-1)
           if (nc === 3 && dc === 1 && b[nr][MID_COL] === null) {
             const across = b[nr][5];
-            if (!across || canLandOnOccupied(side, pType, across)) {
+            if (!across || canLandOnOccupied(state, side, pType, across)) {
               pushTarget(nr, 5, true);
             }
           } else if (nc === 5 && dc === -1 && b[nr][MID_COL] === null) {
             const across = b[nr][3];
-            if (!across || canLandOnOccupied(side, pType, across)) {
+            if (!across || canLandOnOccupied(state, side, pType, across)) {
               pushTarget(nr, 3, true);
             }
           }
         } else {
-          if (canLandOnOccupied(side, pType, occ)) {
+          if (canLandOnOccupied(state, side, pType, occ)) {
             pushTarget(nr, nc, false);
           }
           break;
@@ -202,7 +271,7 @@
             out.push({ kind: 'move', from: [r, c], to: [nr, nc] });
           }
         } else {
-          if (canLandOnOccupied(piece.side, piece.type, occ)) {
+          if (canLandOnOccupied(state, piece.side, piece.type, occ)) {
             if (!existingSet || !existingSet.has(key)) {
               if (existingSet) existingSet.add(key);
               out.push({ kind: 'move', from: [r, c], to: [nr, nc] });
@@ -244,8 +313,13 @@
       const startRow = side === WHITE ? 6 : 1;
       const promoRow = side === WHITE ? 0 : 7;
       const nr = r + dr;
+      const sac = (state.sacrifices && state.sacrifices[side]) || emptySacrifices();
+      const seen = new Set();
 
       const pushPawnMove = (tr, tc, extra) => {
+        const key = tr * 16 + tc;
+        if (seen.has(key)) return;
+        seen.add(key);
         // Hinweis: Auf (0,4) und (7,4) steht immer P -> dort wird der Bauer sofort von P geschlagen (keine Umwandlung)
         if (tr === promoRow && tc !== MID_COL) {
           for (const pr of PROMOS) {
@@ -258,9 +332,12 @@
 
       if (inBounds(nr, c) && !b[nr][c]) {
         pushPawnMove(nr, c);
-        const nr2 = r + 2 * dr;
-        if (r === startRow && inBounds(nr2, c) && !b[nr2][c]) {
-          out.push({ kind: 'move', from: [r, c], to: [nr2, c], doublePush: true });
+      }
+      const nr2 = r + 2 * dr;
+      if (r === startRow && inBounds(nr2, c) && !b[nr2][c]) {
+        const midOcc = b[nr][c];
+        if (!midOcc || (sac.knight && midOcc.type !== 'P')) {
+          pushPawnMove(nr2, c, { doublePush: true });
         }
       }
 
@@ -268,12 +345,94 @@
         const nc = c + dc;
         if (!inBounds(nr, nc)) continue;
         const occ = b[nr][nc];
-        if (occ && canLandOnOccupied(side, 'p', occ)) {
+        if (occ && canLandOnOccupied(state, side, 'p', occ)) {
           pushPawnMove(nr, nc);
         } else if (!occ && state.enPassant && state.enPassant.r === nr && state.enPassant.c === nc && state.enPassant.side !== side) {
-          out.push({ kind: 'move', from: [r, c], to: [nr, nc], ep: true });
+          pushPawnMove(nr, nc, { ep: true });
         }
       }
+
+      // Geopferter Turm: Schlagen direkt vor und direkt hinter dem Bauern
+      if (sac.rook) {
+        for (const tr of [r + dr, r - dr]) {
+          if (!inBounds(tr, c)) continue;
+          const occ = b[tr][c];
+          if (occ && canLandOnOccupied(state, side, 'p', occ)) {
+            pushPawnMove(tr, c);
+          }
+        }
+      }
+
+      // Geopferter Läufer: Diagonal schräg rückwärts schlagen auf der Feldfarbe des geopferten Läufers
+      if (sac.bishopLight || sac.bishopDark) {
+        const backR = r - dr;
+        for (const dc of [-1, 1]) {
+          const tc = c + dc;
+          if (!inBounds(backR, tc)) continue;
+          const occ = b[backR][tc];
+          if (occ && canLandOnOccupied(state, side, 'p', occ)) {
+            const col = tc !== MID_COL ? squareColor(backR, tc) : (c !== MID_COL ? squareColor(r, c) : 'any');
+            const colorOk = (col === 'light' && sac.bishopLight) ||
+                            (col === 'dark' && sac.bishopDark) ||
+                            (col === 'any' && (sac.bishopLight || sac.bishopDark));
+            if (colorOk) {
+              pushPawnMove(backR, tc);
+            }
+          }
+        }
+      }
+
+      // Geopferte Dame: Bis zu 3 Felder weit auf freie Felder in alle 8 Richtungen (inkl. M-Spiegelung)
+      // Geopferter Ritter: Darf dabei über Figuren (außer P) hinwegspringen, ohne sie zu schlagen
+      if (sac.queen) {
+        const orthoDirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+        for (const [odr, odc] of orthoDirs) {
+          for (let step = 1; step <= 3; step++) {
+            const tr = r + odr * step;
+            const tc = c + odc * step;
+            if (!inBounds(tr, tc)) break;
+            const occ = b[tr][tc];
+            if (!occ) {
+              pushPawnMove(tr, tc);
+            } else {
+              if (!sac.knight || occ.type === 'P') break;
+            }
+          }
+        }
+
+        // Direkte horizontale Spiegelung über M, falls Bauer neben M steht
+        if (c === 3 || c === 5) {
+          const acrossC = c === 3 ? 5 : 3;
+          const midOcc = b[r][MID_COL];
+          if ((!midOcc || (sac.knight && midOcc.type !== 'P')) && !b[r][acrossC]) {
+            pushPawnMove(r, acrossC, { mirrored: true });
+          }
+        }
+
+        const diagDirs = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+        for (const [ddr, ddc] of diagDirs) {
+          for (let step = 1; step <= 3; step++) {
+            const tr = r + ddr * step;
+            const tc = c + ddc * step;
+            if (!inBounds(tr, tc)) break;
+            if (tc === MID_COL) break; // Darf nicht auf leerem M landen oder diagonal über M weiterziehen
+            const occ = b[tr][tc];
+            if (!occ) {
+              pushPawnMove(tr, tc);
+              if (step < 3 && ((tc === 3 && ddc === 1) || (tc === 5 && ddc === -1))) {
+                const acrossC = tc === 3 ? 5 : 3;
+                const midOcc = b[tr][MID_COL];
+                if ((!midOcc || (sac.knight && midOcc.type !== 'P')) && !b[tr][acrossC]) {
+                  pushPawnMove(tr, acrossC, { mirrored: true });
+                }
+              }
+            } else {
+              if (!sac.knight || occ.type === 'P') break;
+            }
+          }
+        }
+      }
+
       return out;
     }
 
@@ -283,7 +442,7 @@
         const nr = r + dr, nc = c + dc;
         if (!inBounds(nr, nc)) continue;
         const occ = b[nr][nc];
-        if (!occ || canLandOnOccupied(side, 'n', occ)) {
+        if (!occ || canLandOnOccupied(state, side, 'n', occ)) {
           out.push({ kind: 'move', from: [r, c], to: [nr, nc] });
         }
       }
@@ -314,7 +473,7 @@
           const nr = r + dr, nc = c + dc;
           if (!inBounds(nr, nc)) continue;
           const occ = b[nr][nc];
-          if (!occ || canLandOnOccupied(side, 'k', occ)) {
+          if (!occ || canLandOnOccupied(state, side, 'k', occ)) {
             out.push({ kind: 'move', from: [r, c], to: [nr, nc] });
           }
         }
@@ -347,9 +506,21 @@
         const key = nr * 16 + nc;
         if (seen.has(key)) continue;
         const occ = b[nr][nc];
-        if (!occ || canLandOnOccupied(side, 'tk', occ)) {
+        if (!occ || canLandOnOccupied(state, side, 'tk', occ)) {
           seen.add(key);
           out.push({ kind: 'move', from: [r, c], to: [nr, nc] });
+        }
+      }
+      if (hasAllNonPawnsSacrificed(state, side)) {
+        for (let tr = 0; tr < ROWS; tr++) {
+          for (let tc = 0; tc < COLS; tc++) {
+            const key = tr * 16 + tc;
+            if (seen.has(key)) continue;
+            if (!b[tr][tc]) {
+              seen.add(key);
+              out.push({ kind: 'move', from: [r, c], to: [tr, tc], teleport: true });
+            }
+          }
         }
       }
       return out;
@@ -547,8 +718,8 @@
     }
   }
 
-  /* Aktualisiert Timer von Temporären Damen & Temporären Königen am Ende des Zuges von `justMovedSide` */
-  function tickTemporaryPiecesAtTurnEnd(next, justMovedSide, spawnedTempQueenPos, spawnedTempKingSide) {
+  /* Aktualisiert Timer von Temporären Königen am Ende des Zuges von `justMovedSide` */
+  function tickTemporaryPiecesAtTurnEnd(next, justMovedSide, spawnedTempKingSide) {
     if (next.winner) return;
     const b = next.board;
 
@@ -557,19 +728,9 @@
         const p = b[r][c];
         if (!p) continue;
 
-        if (p.type === 'tq') {
-          if (spawnedTempQueenPos && spawnedTempQueenPos[0] === r && spawnedTempQueenPos[1] === c) {
-            // Gerade erst in diesem Zug erhalten (Zähler steht bei 0 / 4 Halbzüge übrig)
-            continue;
-          }
-          p.turnsLeft = (typeof p.turnsLeft === 'number' ? p.turnsLeft : 4) - 1;
-          if (p.turnsLeft <= 0) {
-            b[r][c] = null;
-            next.events.push({ type: 'tq-expired', side: p.side, at: [r, c] });
-          }
-        } else if (p.type === 'tk' && p.side === justMovedSide) {
+        if (p.type === 'tk' && p.side === justMovedSide) {
           if (spawnedTempKingSide === justMovedSide) {
-            // Gerade erst in diesem Zug geopfert (5 eigene Züge beginnen ab dem nächsten eigenen Zug)
+            // Gerade erst in diesem Zug geopfert (eigene Züge beginnen ab dem nächsten eigenen Zug)
             continue;
           }
           p.ownTurnsLeft = (typeof p.ownTurnsLeft === 'number' ? p.ownTurnsLeft : 5) - 1;
@@ -577,7 +738,7 @@
             b[r][c] = null;
             next.events.push({ type: 'tk-expired', side: p.side, at: [r, c] });
             next.winner = otherSide(p.side);
-            next.reason = (p.side === WHITE ? 'Weiß' : 'Schwarz') + ' konnte den Gegner nicht innerhalb von 5 eigenen Zügen des Temporären Königs besiegen!';
+            next.reason = (p.side === WHITE ? 'Weiß' : 'Schwarz') + ' konnte den Gegner nicht innerhalb der Lebenszeit des Temporären Königs besiegen!';
             return;
           }
         }
@@ -646,7 +807,6 @@
     const b = next.board;
 
     next.enPassant = null;
-    let spawnedTempQueenPos = null;
     let spawnedTempKingSide = null;
 
     if (matched.kind === 'token') {
@@ -655,8 +815,7 @@
       const prevOcc = b[sr][MID_COL];
 
       if (matched.choice === 'tq') {
-        b[sr][MID_COL] = { side, type: 'tq', turnsLeft: 4 };
-        spawnedTempQueenPos = [sr, MID_COL];
+        b[sr][MID_COL] = { side, type: 'tq', movesLeft: 4 };
       } else {
         b[sr][MID_COL] = { side, type: 'pil' };
       }
@@ -718,20 +877,73 @@
         // Ziel ist eine P-Figur (auf M1 oder M8) – P bleibt immer unverändert stehen!
         const pOwner = target.side;
 
-        if (moving.type === 'k' && moving.side === pOwner) {
-          // KÖNIG-OPFERUNG: Eigener König in eigene P-Figur -> Temporärer König auf M2/M7 (kein Token!)
-          const sr = spawnRowFor(side);
-          const crushed = b[sr][MID_COL];
-          b[sr][MID_COL] = { side, type: 'tk', ownTurnsLeft: 5 };
-          spawnedTempKingSide = side;
-          next.events.push({ type: 'king-sacrifice', side, at: [sr, MID_COL], crushed: crushed || null });
+        if (moving.side === pOwner) {
+          const sac = next.sacrifices[side];
+          sac.total += 1;
 
-          if (crushed && isKingType(crushed.type) && crushed.side !== side) {
-            next.winner = side;
-            next.reason = 'Der erschaffene Temporäre König hat den gegnerischen König auf ' + coordName(sr, MID_COL) + ' zerschmettert!';
+          if (moving.type === 'k') {
+            // KÖNIG-OPFERUNG: Eigener König in eigene P-Figur
+            sac.kingSacrificed = true;
+            if (sac.total >= 16) {
+              next.winner = side;
+              next.reason = (side === WHITE ? 'Weiß' : 'Schwarz') + ' hat alle 16 eigenen Figuren inkl. König geopfert und gewinnt automatisch!';
+              next.events.push({ type: 'all-sacrificed-win', side });
+            } else {
+              const sr = spawnRowFor(side);
+              const crushed = b[sr][MID_COL];
+              const lifetime = 5 + sac.nonKing;
+              b[sr][MID_COL] = { side, type: 'tk', ownTurnsLeft: lifetime };
+              spawnedTempKingSide = side;
+              next.events.push({ type: 'king-sacrifice', side, at: [sr, MID_COL], ownTurnsLeft: lifetime, crushed: crushed || null });
+
+              if (crushed && isKingType(crushed.type) && crushed.side !== side) {
+                next.winner = side;
+                next.reason = 'Der erschaffene Temporäre König hat den gegnerischen König auf ' + coordName(sr, MID_COL) + ' zerschmettert!';
+              }
+            }
+          } else {
+            // Eigene Nicht-Königs-Figur in eigene P-Figur -> +1 Token & Opfer-Buffs
+            next.tokens[pOwner] += 1;
+            next.events.push({ type: 'p-capture', pOwner, sacrificed: moving, at: [tr, tc] });
+
+            sac.nonKing += 1;
+            if (moving.type === 'q') sac.queen = true;
+            else if (moving.type === 'r') sac.rook = true;
+            else if (moving.type === 'n') sac.knight = true;
+            else if (moving.type === 'b') {
+              const sqCol = squareColor(fr, fc);
+              if (sqCol === 'light') sac.bishopLight = true;
+              else if (sqCol === 'dark') sac.bishopDark = true;
+              else if (moving.origin === 'qs-b') sac.bishopDark = true;
+              else sac.bishopLight = true;
+            }
+
+            if (moving.origin && moving.origin !== 'p' && moving.origin !== 'k' && !sac.origins.includes(moving.origin)) {
+              sac.origins.push(moving.origin);
+            }
+
+            // Aktiver eigener Temporärer König erhält sofort +1 Zug Lebenszeit
+            for (let kr = 0; kr < ROWS; kr++) {
+              for (let kc = 0; kc < COLS; kc++) {
+                const kp = b[kr][kc];
+                if (kp && kp.type === 'tk' && kp.side === side) {
+                  kp.ownTurnsLeft = (typeof kp.ownTurnsLeft === 'number' ? kp.ownTurnsLeft : 5) + 1;
+                }
+              }
+            }
+
+            if (isKingType(moving.type)) {
+              // Temporärer König lief in eigene P-Figur? (eigentlich durch canLandOnOccupied verboten)
+              next.winner = otherSide(moving.side);
+              next.reason = (moving.side === WHITE ? 'Weißer' : 'Schwarzer') + ' König wurde von der P-Figur verschlungen!';
+            } else if (sac.total >= 16) {
+              next.winner = side;
+              next.reason = (side === WHITE ? 'Weiß' : 'Schwarz') + ' hat alle 16 eigenen Figuren inkl. König geopfert und gewinnt automatisch!';
+              next.events.push({ type: 'all-sacrificed-win', side });
+            }
           }
         } else {
-          // Jede andere Figur wird von P geschlagen -> Besitzer der P-Figur bekommt +1 Token
+          // Gegnerische Figur betritt P-Figur -> Besitzer der P-Figur bekommt +1 Token (zählt nicht als eigenes Opfer)
           next.tokens[pOwner] += 1;
           next.events.push({ type: 'p-capture', pOwner, sacrificed: moving, at: [tr, tc] });
 
@@ -760,6 +972,14 @@
           next.winner = side;
           next.reason = (target.type === 'tk' ? 'Temporärer König' : 'König') + ' wurde auf ' + coordName(tr, tc) + ' geschlagen!';
         }
+
+        if (moving.type === 'tq') {
+          moving.movesLeft = (typeof moving.movesLeft === 'number' ? moving.movesLeft : 4) - 1;
+          if (moving.movesLeft <= 0 && b[tr][tc] === moving) {
+            b[tr][tc] = null;
+            next.events.push({ type: 'tq-expired', side: moving.side, at: [tr, tc] });
+          }
+        }
       }
 
       next.lastMove = {
@@ -773,8 +993,8 @@
       };
     }
 
-    // Ende des Zuges: Temporäre Damen & eigenen Temporären König herunterzählen
-    tickTemporaryPiecesAtTurnEnd(next, side, spawnedTempQueenPos, spawnedTempKingSide);
+    // Ende des Zuges: eigenen Temporären König herunterzählen
+    tickTemporaryPiecesAtTurnEnd(next, side, spawnedTempKingSide);
 
     // Zugwechsel & automatischer 1-Feld-Vorwärtsschritt der Pillars des nächsten Spielers
     if (!next.winner) {
@@ -804,6 +1024,10 @@
     spawnRowFor,
     pRowFor,
     isKingType,
+    squareColor,
+    hasQueenSideSacrifice,
+    hasAllNonPawnsSacrificed,
+    tempKingTotalLifetime,
     newGame,
     cloneState,
     movesForSquare,

@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,700;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=20261210">
+  <link rel="stylesheet" href="style.css?v=20261211">
   <link rel="stylesheet" href="../shared/menu.css?v=20261209">
 </head>
 <body>
@@ -41,11 +41,17 @@
         <div class="panel gt-panel">
           <h2>Regeln</h2>
           <ul class="rules gt-rules">
-            <li><b>Siegbedingung:</b> Kein Schach oder Schachmatt – wer den gegnerischen <b>König</b> (oder Temporären König) schlägt, gewinnt sofort!</li>
+            <li><b>Siegbedingung:</b> Kein Schach oder Schachmatt – wer den gegnerischen <b>König</b> (oder Temporären König) schlägt, gewinnt sofort! <b>Alternativer Auto-Sieg:</b> Wer alle <b>16 eigenen Startfiguren inkl. König</b> aktiv in sein eigenes P opfert, gewinnt automatisch!</li>
             <li><b>Selbst gezeichnete P-Figur (M1 / M8):</b> Unbeweglich &amp; unzerstörbar. Schlägt <i>jede</i> Figur, die ihr Feld betritt (egal welche Farbe), und gibt ihrem Besitzer <b>+1 Token</b>.</li>
-            <li><b>Tokens einlösen (verbraucht den Zug):</b> Beschwöre direkt vor deiner P-Figur (M2/M7) entweder eine <b>Temporäre Dame</b> (hält 4 Halbzüge, immun gegen P &amp; Pillars) oder einen <b>Pillar</b>.</li>
+            <li><b>Bauern-Upgrades durch eigene Opfer (ins eigene P):</b>
+              <b>Dame:</b> Bauern ziehen bis zu 3 Felder weit wie eine Dame auf freie Felder (inkl. M-Spiegelung).
+              <b>Turm:</b> Bauern schlagen auch das Feld direkt vor &amp; hinter sich.
+              <b>Läufer:</b> Bauern schlagen auch 1 Feld schräg rückwärts (auf der Feldfarbe des geopferten Läufers).
+              <b>Ritter:</b> Bauern dürfen beim Ziehen (2-Feld-Start &amp; 3-Feld-Damenbewegung) über Figuren außer P springen.
+            </li>
+            <li><b>Tokens einlösen (verbraucht den Zug):</b> Beschwöre direkt vor deiner P-Figur (M2/M7) entweder eine <b>Temporäre Dame</b> (verschwindet nach <b>4 eigenen Bewegungen</b>, immun gegen P &amp; Pillars) oder einen <b>Pillar</b>.</li>
             <li><b>Pillars:</b> Rücken zu Beginn jedes eigenen Zuges automatisch 1 Feld vor. Können im eigenen Zug wie eine Dame (außer vertikal) losgeschickt werden: prallen <b>3&times;</b> an Wänden, der rot-grünen Mitte &amp; Temp-Damen ab, zerschmettern jede Figur im Weg und lösen sich beim 4. Wandkontakt auf!</li>
-            <li><b>König-Opferung:</b> Zieht dein König in deine eigene P-Figur, erscheint auf M2/M7 ein <b>Temporärer König</b> (vereint Dame + Springer). Besiegst du den Gegner nicht innerhalb von <b>5 eigenen Zügen</b>, zerfällt er und du verlierst!</li>
+            <li><b>König-Opferung:</b> Zieht dein König in deine eigene P-Figur, erscheint auf M2/M7 ein <b>Temporärer König</b> (Dame + Springer). Lebenszeit: <b>5 + 1 Zug pro geopferter eigener Nicht-Königs-Figur</b>. Alle 4 <b>Queen-Side-Figuren</b> (a-Turm, b-Springer, c-Läufer, Dame) geopfert = immun gegen gegnerischen König/Temp-König. Alle <b>7 Nicht-Bauern</b> geopfert = Teleport auf jedes freie Feld (Schlagen bleibt im normalen Muster)!</li>
             <li><b>Läufer- &amp; Damen-Spiegelung:</b> Diagonale Züge über die rot-grüne Mitte werden horizontal gespiegelt (z.&nbsp;B. <code>c1 &rarr; d2 &rarr; e2</code>, Zug endet auf <code>e2</code>) und wechseln so die Feldfarbe!</li>
           </ul>
         </div>
@@ -137,6 +143,8 @@
             </button>
           </div>
 
+          <div class="buff-strip" id="buff-strip" aria-label="Opfer-Boni"></div>
+
           <!-- Schachbrett im Screenshot-Stil mit Randkoordinaten -->
           <div class="board-frame" id="board-frame">
             <div class="ranks-axis" id="ranks-axis" aria-hidden="true"></div>
@@ -149,8 +157,8 @@
           </div>
 
           <div class="legend">
-            <span><i style="background:#22b14c"></i><i style="background:#ed1c24"></i>Mittelspalte (Wand für Pillars &amp; Spiegel für Läufer/Damen)</span>
-            <span><i style="background:#a855f7"></i>D* = Temp-Dame (Restzüge)</span>
+            <span><i style="background:#2f7d57"></i><i style="background:#a63a3e"></i>Mittelspalte (Wand für Pillars &amp; Spiegel für Läufer/Damen)</span>
+            <span><i style="background:#a855f7"></i>D* = Temp-Dame (Restbewegungen)</span>
             <span><i style="background:#f59e0b"></i>K* = Temp-König (eigene Restzüge)</span>
             <span id="role-text"></span>
           </div>
@@ -225,7 +233,7 @@
           <button type="button" class="token-option" id="token-opt-tq">
             <div class="token-opt-icon" id="token-icon-tq"></div>
             <strong>Option 1: Temporäre Dame</strong>
-            <span>Zieht wie eine Dame, betritt keine P-Felder, wird nach 4 Halbzügen zerstört &amp; blockiert Pillars als Wand.</span>
+            <span>Zieht wie eine Dame, betritt keine P-Felder, verschwindet erst nach 4 eigenen Bewegungen &amp; blockiert Pillars als Wand.</span>
           </button>
           <button type="button" class="token-option" id="token-opt-pil">
             <div class="token-opt-icon" id="token-icon-pil"></div>
@@ -271,8 +279,8 @@
 
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.min.js"></script>
   <script src="../shared/menu-helpers.js?v=20261209b"></script>
-  <script src="engine.js?v=20261210"></script>
+  <script src="engine.js?v=20261211"></script>
   <script src="net.js?v=20261210"></script>
-  <script src="app.js?v=20261210"></script>
+  <script src="app.js?v=20261211"></script>
 </body>
 </html>

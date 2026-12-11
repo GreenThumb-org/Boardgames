@@ -66,35 +66,54 @@ function emptyBoardState(turn = E.WHITE) {
   assert.strictEqual(s.tokens.w, 1, 'Weiß erhält 1 Token für Opferung in eigenes P');
 }
 
-// 4. Temporäre Dame: Lebensdauer exakt 4 Halbzüge (0 -> 1 -> 2 -> 3 -> 4 = zerstört) & darf P nicht betreten
+// 4. Temporäre Dame: Lebensdauer exakt 4 eigene Bewegungen (bleibt bei Zügen anderer Figuren stehen) & darf P nicht betreten
 {
   let s = emptyBoardState('w');
   s.tokens.w = 1;
-  // Weiß löst Token ein (Erhalten: 0)
+  // Weiß löst Token ein (Bewegungen: 4)
   s = E.applyMove(s, { kind: 'token', choice: 'tq' });
   assert(s);
   assert.strictEqual(s.tokens.w, 0);
   assert.strictEqual(s.board[6][4].type, 'tq');
-  assert.strictEqual(s.board[6][4].turnsLeft, 4);
+  assert.strictEqual(s.board[6][4].movesLeft, 4);
 
-  // GegnerZug: 1
+  // GegnerZug & anderer weißer Zug ändern movesLeft NICHT
   s = E.applyMove(s, { from: [0, 8], to: [0, 7] });
-  assert.strictEqual(s.board[6][4].turnsLeft, 3);
+  assert.strictEqual(s.board[6][4].movesLeft, 4, 'Gegnerzug darf movesLeft der Temp-Dame nicht verringern');
+  s = E.applyMove(s, { from: [7, 0], to: [7, 1] }); // Weißer König zieht
+  assert.strictEqual(s.board[6][4].movesLeft, 4, 'Zug einer anderen eigenen Figur darf movesLeft nicht verringern');
+  s = E.applyMove(s, { from: [0, 7], to: [0, 8] });
 
-  // EigenerZug: 2 (Prüfe: Temp-Dame darf M1/M8 nicht betreten)
+  // Bewegung 1 der Temp-Dame (Prüfe: darf M1/M8 nicht betreten)
   const tqMoves = E.movesForSquare(s, 6, 4);
   assert(!tqMoves.some(m => m.to[0] === 7 && m.to[1] === 4), 'Temp-Dame darf eigenes P nicht betreten');
   assert(!tqMoves.some(m => m.to[0] === 0 && m.to[1] === 4), 'Temp-Dame darf gegnerisches P nicht betreten');
   s = E.applyMove(s, { from: [6, 4], to: [4, 4] }); // M2 -> M4
-  assert.strictEqual(s.board[4][4].turnsLeft, 2);
+  assert.strictEqual(s.board[4][4].movesLeft, 3);
 
-  // GegnerZug: 3
-  s = E.applyMove(s, { from: [0, 7], to: [0, 8] });
-  assert.strictEqual(s.board[4][4].turnsLeft, 1);
-
-  // EigenerZug: 4 -> nach diesem Zug sofort zerstört!
+  // Bewegung 2
+  s = E.applyMove(s, { from: [0, 8], to: [0, 7] });
   s = E.applyMove(s, { from: [4, 4], to: [4, 3] }); // M4 -> d4
-  assert.strictEqual(s.board[4][3], null, 'Temp-Dame muss direkt nach Zug 4 zerstört sein');
+  assert.strictEqual(s.board[4][3].movesLeft, 2);
+
+  // Bewegung 3
+  s = E.applyMove(s, { from: [0, 7], to: [0, 8] });
+  s = E.applyMove(s, { from: [4, 3], to: [3, 3] }); // d4 -> d5
+  assert.strictEqual(s.board[3][3].movesLeft, 1);
+
+  // Bewegung 4 -> nach dieser Bewegung sofort zerstört!
+  s = E.applyMove(s, { from: [0, 8], to: [0, 7] });
+  s = E.applyMove(s, { from: [3, 3], to: [2, 3] }); // d5 -> d6
+  assert.strictEqual(s.board[2][3], null, 'Temp-Dame muss direkt nach ihrer 4. Bewegung zerstört sein');
+
+  // Wenn die 4. Bewegung den gegnerischen König schlägt, gewinnt der Spieler trotzdem
+  let sWin = emptyBoardState('w');
+  sWin.board[1][3] = { side: 'w', type: 'tq', movesLeft: 1 };
+  sWin.board[0][8] = null;
+  sWin.board[0][3] = { side: 'b', type: 'k' };
+  sWin = E.applyMove(sWin, { from: [1, 3], to: [0, 3] });
+  assert.strictEqual(sWin.winner, 'w', '4. Bewegung der Temp-Dame auf gegnerischen König gewinnt');
+  assert.strictEqual(sWin.board[0][3], null, 'Temp-Dame verschwindet auch nach dem 4. Zug');
 }
 
 // 5. Token-Blockade, wenn eigener König vor P steht; Schlagen anderer Figuren auf M2
@@ -255,6 +274,135 @@ function emptyBoardState(turn = E.WHITE) {
   assert.strictEqual(pm.filter(m => m.to[0] === 0 && m.to[1] === 4).length, 1, '1 direkter Opferzug auf M8 (P)');
   sP = E.applyMove(sP, { from: [1, 3], to: [0, 4] });
   assert.strictEqual(sP.tokens.b, 1, 'Schwarzes P frisst weißen Bauern -> +1 Token für Schwarz');
+  assert.strictEqual(sP.sacrifices.w.total, 0, 'Opferung in gegnerisches P zählt NICHT als eigenes Opfer');
 }
 
-console.log('ALL SACRAFICIAL CHESS ENGINE TESTS PASSED (11/11 SUITES)!');
+// 12. Auto-Sieg bei 16 eigenen Opfern (inkl. König)
+{
+  // a) König als 16. Opfer
+  let s = emptyBoardState('w');
+  s.board[7][0] = null;
+  s.board[7][5] = { side: 'w', type: 'k', origin: 'k' };
+  s.sacrifices.w.total = 15;
+  s.sacrifices.w.nonKing = 15;
+  s = E.applyMove(s, { from: [7, 5], to: [7, 4] }); // König als 16. Figur ins eigene P
+  assert.strictEqual(s.winner, 'w', '16. Opfer (König) löst sofortigen Auto-Sieg aus');
+
+  // b) König früher geopfert, 16. Figur später geopfert
+  let s2 = emptyBoardState('w');
+  s2.board[7][0] = null;
+  s2.board[5][4] = { side: 'w', type: 'tk', ownTurnsLeft: 10 };
+  s2.board[7][3] = { side: 'w', type: 'p', origin: 'p' };
+  s2.sacrifices.w.total = 15;
+  s2.sacrifices.w.nonKing = 14;
+  s2.sacrifices.w.kingSacrificed = true;
+  s2 = E.applyMove(s2, { from: [7, 3], to: [7, 4] });
+  assert.strictEqual(s2.winner, 'w', '16. Opfer (Bauer nach bereits geopfertem König) löst Auto-Sieg aus');
+}
+
+// 13. Bauern-Upgrades: Dame (3 Felder), Turm (vor/hinter), Läufer (Feldfarbe), Ritter (Springen)
+{
+  // a) Geopferte Dame: 3 Felder weit auf freie Felder (keine Schläge auf Strahl), M-Spiegelung innerhalb 3 Felder
+  let s = emptyBoardState('w');
+  s.board[7][3] = { side: 'w', type: 'q', origin: 'qs-q' };
+  s = E.applyMove(s, { from: [7, 3], to: [7, 4] });
+  assert.strictEqual(s.sacrifices.w.queen, true);
+  s.turn = 'w';
+  s.board[4][2] = { side: 'w', type: 'p', origin: 'p' }; // c4
+  s.board[4][3] = null; // d4 frei
+  s.board[4][4] = null; // M4 frei
+  s.board[4][5] = null; // e4 frei
+  s.board[2][2] = { side: 'b', type: 'r' }; // c6 (2 Felder vor c4) -> blockiert und NICHT schlagbar!
+  const pm = E.movesForSquare(s, 4, 2);
+  assert(pm.some(m => m.to[0] === 4 && m.to[1] === 5), 'Bauer kann 3 Felder nach rechts ziehen (c4->f4? nein c=2+3=5=e4)');
+  assert(pm.some(m => m.to[0] === 1 && m.to[1] === 5 && m.mirrored), 'Bauer kann diagonal mit Spiegelung über d5/d6->e6 ziehen (c4->d5->e5 ist 2, c4->d5->e6? c=2->d=3(r=3)->e=5(r=3) ist step 2!)');
+  assert(!pm.some(m => m.to[0] === 2 && m.to[1] === 2), 'Ohne Ritter-Opfer darf Bauer c6 nicht schlagen oder überspringen');
+  assert(!pm.some(m => m.to[0] === 1 && m.to[1] === 2), 'Ohne Ritter-Opfer kann Bauer nicht über c6 nach c7 springen');
+
+  // b) Geopferter Ritter: Bauer darf über Figuren (außer P) springen
+  s.sacrifices.w.knight = true;
+  const pmKnight = E.movesForSquare(s, 4, 2);
+  assert(!pmKnight.some(m => m.to[0] === 2 && m.to[1] === 2), 'Mit Ritter-Opfer wird Figur auf c6 weiterhin nicht geschlagen');
+  assert(pmKnight.some(m => m.to[0] === 1 && m.to[1] === 2), 'Mit Ritter-Opfer springt Bauer über c6 nach c7 (3. Feld)');
+
+  // Ritter ohne Dame: 2-Feld-Startzug über Figur direkt vor dem Bauern
+  let sStart = emptyBoardState('w');
+  sStart.sacrifices.w.knight = true;
+  sStart.board[6][1] = { side: 'w', type: 'p', origin: 'p' }; // b2
+  sStart.board[5][1] = { side: 'b', type: 'n' }; // b3 blockiert b2
+  const pmStart = E.movesForSquare(sStart, 6, 1);
+  assert(pmStart.some(m => m.to[0] === 4 && m.to[1] === 1 && m.doublePush), 'Mit Ritter-Opfer kann Bauer im 2-Feld-Startzug über b3 nach b4 springen');
+
+  // c) Geopferter Turm: Schlagen direkt vor und direkt hinter dem Bauern
+  let sRook = emptyBoardState('w');
+  sRook.sacrifices.w.rook = true;
+  sRook.board[4][2] = { side: 'w', type: 'p', origin: 'p' }; // c4
+  sRook.board[3][2] = { side: 'b', type: 'p' }; // c5 direkt davor
+  sRook.board[5][2] = { side: 'b', type: 'r' }; // c3 direkt dahinter
+  const pmRook = E.movesForSquare(sRook, 4, 2);
+  assert(pmRook.some(m => m.to[0] === 3 && m.to[1] === 2), 'Mit Turm-Opfer schlägt Bauer direkt vor sich (c5)');
+  assert(pmRook.some(m => m.to[0] === 5 && m.to[1] === 2), 'Mit Turm-Opfer schlägt Bauer direkt hinter sich (c3)');
+
+  // d) Geopferter Läufer: schräg rückwärts schlagen nur auf Feldfarbe des geopferten Läufers
+  let sBish = emptyBoardState('w');
+  // c1 (7,2) ist dunkel, d1 (7,3) ist hell! Läufer steht auf d1 (hell) und opfert sich auf M1 (7,4) -> bishopLight = true
+  sBish.board[7][3] = { side: 'w', type: 'b', origin: 'qs-b' };
+  sBish = E.applyMove(sBish, { from: [7, 3], to: [7, 4] });
+  assert.strictEqual(sBish.sacrifices.w.bishopLight, true);
+  assert.strictEqual(sBish.sacrifices.w.bishopDark, false);
+  sBish.turn = 'w';
+  sBish.board[4][2] = { side: 'w', type: 'p', origin: 'p' }; // c4 (r=4,c=2 -> (4+2)%2=0 -> hell)
+  sBish.board[5][1] = { side: 'b', type: 'n' }; // b3 (r=5,c=1 -> (5+1)%2=0 -> hell!)
+  sBish.board[5][3] = { side: 'b', type: 'n' }; // d3 (r=5,c=3 -> (5+3)%2=0 -> hell!)
+  const pmBish1 = E.movesForSquare(sBish, 4, 2);
+  assert(pmBish1.some(m => m.to[0] === 5 && m.to[1] === 1), 'Heller Läufer erlaubt Rückwärtsschlag auf helles Feld b3');
+  // Bauer auf b4 (4,1 -> dunkel) hat dunkle Rückwärtsfelder a3 (5,0 -> 5+0=5 dunkel) & c3 (5,2 -> 5+2=7 dunkel) -> nicht erlaubt!
+  sBish.board[4][1] = { side: 'w', type: 'p', origin: 'p' };
+  sBish.board[5][0] = { side: 'b', type: 'n' };
+  const pmBish2 = E.movesForSquare(sBish, 4, 1);
+  assert(!pmBish2.some(m => m.to[0] === 5 && m.to[1] === 0), 'Ohne dunklen Läufer kein Rückwärtsschlag auf dunkles Feld a3');
+}
+
+// 14. Temporärer König Boni: Lebenszeit +1 pro Opfer, Queen-Side Immunität, Alle-Nicht-Bauern Teleport
+{
+  let s = emptyBoardState('w');
+  s.board[7][0] = null;
+  s.board[7][5] = { side: 'w', type: 'k', origin: 'k' };
+  // 2 eigene Opfer vorher -> Temp-König muss mit 5 + 2 = 7 Zügen spawnen
+  s.sacrifices.w.total = 2;
+  s.sacrifices.w.nonKing = 2;
+  s.sacrifices.w.origins = ['qs-r', 'qs-n'];
+  s = E.applyMove(s, { from: [7, 5], to: [7, 4] });
+  assert.strictEqual(s.board[6][4].type, 'tk');
+  assert.strictEqual(s.board[6][4].ownTurnsLeft, 7, 'Temp-König startet mit 5 + 2 = 7 Zügen');
+
+  // Weiteres Opfer erhöht Lebenszeit des aktiven Temp-Königs sofort um +1
+  s = E.applyMove(s, { from: [0, 8], to: [0, 7] });
+  s.board[7][3] = { side: 'w', type: 'b', origin: 'qs-b' };
+  s = E.applyMove(s, { from: [7, 3], to: [7, 4] });
+  assert.strictEqual(s.board[6][4].ownTurnsLeft, 7, 'Aktiver Temp-König bekam +1 (auf 8) und am Zugende -1 = 7');
+
+  // Queen-Side Immunität (qs-r, qs-n, qs-b, qs-q): gegnerischer König/Temp-König kann eigenen Temp-König nicht schlagen
+  s.sacrifices.w.origins.push('qs-q');
+  s.board[5][4] = null;
+  s.board[5][5] = { side: 'b', type: 'k' }; // Schwarzer König direkt neben M2 (6,4)
+  s.turn = 'b';
+  const bkMoves = E.movesForSquare(s, 5, 5);
+  assert(!bkMoves.some(m => m.to[0] === 6 && m.to[1] === 4), 'Gegnerischer König darf Queen-Side-geschützten Temp-König nicht schlagen');
+
+  // Aber normale gegnerische Figuren (z. B. Turm) dürfen ihn weiterhin schlagen
+  s.board[6][0] = { side: 'b', type: 'r' };
+  const brMoves = E.movesForSquare(s, 6, 0);
+  assert(brMoves.some(m => m.to[0] === 6 && m.to[1] === 4), 'Gegnerischer Turm darf geschützten Temp-König weiterhin schlagen');
+
+  // Alle 7 Nicht-Bauern geopfert -> Temp-König kann auf jedes freie Feld teleportieren, aber nur im normalen Muster schlagen
+  s.sacrifices.w.origins = ['qs-r', 'qs-n', 'qs-b', 'qs-q', 'ks-b', 'ks-n', 'ks-r'];
+  s.turn = 'w';
+  s.board[2][1] = null; // b6 frei (nicht in normaler Reichweite von M2)
+  s.board[2][0] = { side: 'b', type: 'p' }; // a6 besetzt (nicht in normaler Reichweite von M2)
+  const tkMoves = E.movesForSquare(s, 6, 4);
+  assert(tkMoves.some(m => m.to[0] === 2 && m.to[1] === 1 && m.teleport), 'Temp-König kann auf freies Feld b6 teleportieren');
+  assert(!tkMoves.some(m => m.to[0] === 2 && m.to[1] === 0), 'Temp-König darf besetztes Feld a6 außerhalb seines Musters nicht schlagen');
+}
+
+console.log('ALL SACRAFICIAL CHESS ENGINE TESTS PASSED (14/14 SUITES)!');

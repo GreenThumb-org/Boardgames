@@ -10,8 +10,8 @@
   /* Exakte Brettfarben aus dem hochgeladenen Screenshot */
   --sq-light: #e6e6e6;
   --sq-dark: #7092be;
-  --sq-mid-green: #22b14c;
-  --sq-mid-red: #ed1c24;
+  --sq-mid-green: #2f7d57;
+  --sq-mid-red: #a63a3e;
   --frame-bg: #f6f7f8;
   --frame-ink: #6d737a;
 
@@ -159,6 +159,61 @@ main { max-width: 1120px; margin: 0 auto; padding: 24px 16px 56px; }
   border: 1px solid rgba(0,0,0,.35);
 }
 
+/* ---------- Kompakte Opfer-Buff-Anzeige ---------- */
+.buff-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0 auto 10px;
+  width: calc(var(--bw) + 30px);
+  max-width: 100%;
+}
+.buff-side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: rgba(22, 40, 30, .86);
+  border: 1px solid var(--panel-line);
+  font-size: 12px;
+}
+.buff-side-label {
+  font-weight: 700;
+  color: var(--text);
+  margin-right: 2px;
+  min-width: 58px;
+}
+.buff-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--panel-line);
+  background: rgba(15, 29, 23, .7);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: default;
+}
+.buff-chip.active {
+  background: rgba(228, 185, 74, .18);
+  border-color: rgba(228, 185, 74, .55);
+  color: #fae29c;
+  font-weight: 600;
+}
+.buff-chip.tk.active {
+  background: rgba(239, 68, 68, .22);
+  border-color: rgba(248, 113, 113, .6);
+  color: #fecaca;
+}
+.buff-chip.count {
+  color: var(--text);
+  border-color: rgba(155, 179, 164, .35);
+}
+
 /* ---------- Screenshot-getreuer Brettrahmen mit Koordinaten ---------- */
 .board-frame {
   display: grid;
@@ -200,7 +255,7 @@ main { max-width: 1120px; margin: 0 auto; padding: 24px 16px 56px; }
 .files-axis span.mid-label {
   justify-self: center;
   padding-right: 0;
-  color: #22793a;
+  color: #2f7d57;
   font-weight: 800;
 }
 
@@ -244,11 +299,11 @@ main { max-width: 1120px; margin: 0 auto; padding: 24px 16px 56px; }
 .cell.dark  { background: var(--sq-dark); }
 .cell.mid-green {
   background: var(--sq-mid-green);
-  box-shadow: inset 2px 0 0 rgba(0,0,0,.38), inset -2px 0 0 rgba(0,0,0,.38), inset 0 -1px 0 rgba(0,0,0,.28);
+  box-shadow: inset 2px 0 0 rgba(0,0,0,.32), inset -2px 0 0 rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.14), inset 0 -1px 0 rgba(0,0,0,.28);
 }
 .cell.mid-red {
   background: var(--sq-mid-red);
-  box-shadow: inset 2px 0 0 rgba(0,0,0,.38), inset -2px 0 0 rgba(0,0,0,.38), inset 0 -1px 0 rgba(0,0,0,.28);
+  box-shadow: inset 2px 0 0 rgba(0,0,0,.32), inset -2px 0 0 rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.14), inset 0 -1px 0 rgba(0,0,0,.28);
 }
 
 .cell.last::before {
@@ -274,6 +329,12 @@ main { max-width: 1120px; margin: 0 auto; padding: 24px 16px 56px; }
 .cell.target.mirrored::after {
   background: rgba(168, 85, 247, .78);
   box-shadow: 0 0 0 3px rgba(255,255,255,.7);
+}
+.cell.target.teleport::after {
+  width: 34%; height: 34%;
+  background: rgba(56, 189, 248, .28);
+  border: 2.5px solid #38bdf8;
+  box-shadow: 0 0 0 2px rgba(15, 23, 42, .45);
 }
 .cell.target.capture::after {
   width: 84%; height: 84%;
