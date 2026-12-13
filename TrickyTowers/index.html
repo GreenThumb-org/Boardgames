@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Tricky Towers – Physik-Magier-Duell (1–4 Spieler)</title>
+  <link rel="icon" type="image/svg+xml" href="../shared/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,700;1,500&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../shared/menu.css?v=20261209" />
+  <link rel="stylesheet" href="style.css?v=20261214" />
+  <script src="https://cdn.jsdelivr.net/npm/matter-js@0.20.0/build/matter.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+  <script src="../shared/menu-helpers.js?v=20261209c"></script>
+</head>
+<body>
+  <!-- FULLSCREEN GAME STAGE -->
+  <div id="game-stage" class="game-stage">
+    <canvas id="trickytowers-canvas"></canvas>
+
+    <!-- Minimal Top HUD -->
+    <div id="game-hud" class="game-hud hidden">
+      <div class="hud-left">
+        <button id="btn-menu" class="hud-pill" type="button">Menü</button>
+        <button id="btn-mute" class="hud-pill" type="button" title="Ton an/aus">🔊</button>
+        <span id="hud-room-code" class="hud-pill hud-code hidden">Code: -----</span>
+      </div>
+
+      <div class="hud-center">
+        <span id="hud-mode-badge" class="hud-pill hud-mode-badge">Race · Magie</span>
+      </div>
+
+      <div class="hud-right">
+        <div id="spell-bar" class="spell-bar">
+          <button id="btn-spell-light" class="spell-btn light" type="button" title="Lichtmagie wirken (Q)">
+            <span class="spell-icon" id="spell-light-icon">✨</span>
+            <span class="spell-label" id="spell-light-label">Licht</span>
+            <kbd class="spell-key">Q</kbd>
+          </button>
+          <button id="btn-spell-dark" class="spell-btn dark" type="button" title="Dunkelmagie auf Spitzenreiter (E)">
+            <span class="spell-icon" id="spell-dark-icon">⚡</span>
+            <span class="spell-label" id="spell-dark-label">Dunkel</span>
+            <kbd class="spell-key">E</kbd>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Waiting Banner (when local player finishes early in online match) -->
+    <div id="hud-wait-banner" class="wait-banner hidden">
+      <strong id="wait-banner-title">Runde abgeschlossen</strong>
+      <span id="wait-banner-sub">Warte auf die anderen Zauberer…</span>
+    </div>
+
+    <!-- Mobile / Narrow Viewport Touch Controls -->
+    <div id="touch-controls" class="touch-controls hidden" aria-label="Touch-Steuerung">
+      <div class="touch-cluster">
+        <button id="touch-left" class="touch-btn" type="button" aria-label="Links">◀</button>
+        <button id="touch-drop" class="touch-btn" type="button" aria-label="Schnell fallen">▼</button>
+        <button id="touch-right" class="touch-btn" type="button" aria-label="Rechts">▶</button>
+      </div>
+      <div class="touch-cluster">
+        <button id="touch-light" class="touch-btn spell light" type="button" aria-label="Lichtmagie">✨</button>
+        <button id="touch-dark" class="touch-btn spell dark" type="button" aria-label="Dunkelmagie">⚡</button>
+        <button id="touch-rotate" class="touch-btn rotate" type="button" aria-label="Drehen">↻</button>
+      </div>
+    </div>
+
+    <!-- Match End Overlay -->
+    <div id="gameover-overlay" class="gameover-overlay hidden">
+      <div class="gameover-card">
+        <span id="go-badge" class="go-badge">DUELL BEENDET</span>
+        <h2 id="go-title">Sieger steht fest!</h2>
+        <p id="go-sub" class="go-sub"></p>
+        <div id="go-standings" class="go-standings"></div>
+        <div class="go-actions">
+          <button id="btn-rematch" class="gt-btn primary" type="button">Nochmal spielen</button>
+          <button id="btn-go-lobby" class="gt-btn ghost" type="button">Zur Lobby</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LOBBY OVERLAY (Matte Botanical GreenThumb Menu) -->
+  <div id="lobby-overlay" class="gt-canvas-menu">
+    <header class="gt-topbar">
+      <a class="gt-back" href="../index.html">&larr; Spieleübersicht</a>
+      <span class="gt-brand">GreenThumb<span>Games</span></span>
+    </header>
+
+    <div class="gt-shell">
+      <div class="gt-hero">
+        <div class="gt-hero-head">
+          <h1 class="gt-title">Tricky <span>Towers</span></h1>
+          <span class="gt-pill">1–4 Spieler · Physik &amp; Magie</span>
+        </div>
+        <p class="gt-lead">
+          Staple Tetrominos unter echter Schwerkraft bis über die Ziellinie, halte deinen Turm im Gleichgewicht und sabotiere führende Rivalen mit Licht- und Dunkelmagie!
+        </p>
+      </div>
+
+      <!-- Connect Step -->
+      <div id="connect-step" class="gt-menu-grid">
+        <div class="gt-panel">
+          <h2>Magier-Duell starten</h2>
+          <p class="gt-sub">Tritt gegen clevere KI-Zauberer an, duelliere dich lokal am selben Gerät oder erstelle einen Online-Raum für bis zu 4 Spieler.</p>
+
+          <label class="gt-field" for="input-name">
+            <span>Dein Zauberer-Name</span>
+            <input id="input-name" class="gt-input" type="text" maxlength="14" placeholder="z.B. TurmMagier" />
+          </label>
+
+          <div class="gt-btn-row" style="margin-bottom:14px">
+            <button id="btn-create-room" class="gt-btn primary" type="button">Online-Raum</button>
+            <button id="btn-solo" class="gt-btn" type="button">Solo vs. KI</button>
+            <button id="btn-local2p" class="gt-btn ghost" type="button">Lokal 2P</button>
+          </div>
+
+          <label class="gt-field" for="input-code">
+            <span>Mit Raumcode beitreten</span>
+            <div style="display:flex;gap:10px">
+              <input id="input-code" class="gt-input code-field" type="text" maxlength="5" placeholder="ABCDE" />
+              <button id="btn-join-room" class="gt-btn" type="button">Beitreten</button>
+            </div>
+          </label>
+
+          <div class="solo-options">
+            <div class="option-row">
+              <span class="gt-label">Modus (Solo / Lokal 2P)</span>
+              <div id="solo-mode-group" class="seg-group">
+                <button class="seg-btn active" type="button" data-mode="race">Race</button>
+                <button class="seg-btn" type="button" data-mode="survival">Survival</button>
+                <button class="seg-btn" type="button" data-mode="puzzle">Puzzle</button>
+              </div>
+            </div>
+
+            <div class="option-split">
+              <div>
+                <span class="gt-label">Zaubersprüche</span>
+                <button id="solo-magic-toggle" class="seg-btn active full-width" type="button">Magie: An</button>
+              </div>
+              <div>
+                <span class="gt-label">KI-Gegner (Solo)</span>
+                <div id="solo-bots-group" class="seg-group">
+                  <button class="seg-btn" type="button" data-bots="1">1</button>
+                  <button class="seg-btn active" type="button" data-bots="2">2</button>
+                  <button class="seg-btn" type="button" data-bots="3">3</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <p id="lobby-error" class="gt-error hidden"></p>
+        </div>
+
+        <div class="gt-panel">
+          <h2>Regeln &amp; Steuerung</h2>
+          <ul class="gt-rules">
+            <li><b>Race:</b> Wer zuerst die <b>Ziellinie</b> erreicht und seinen Turm stabil hält, gewinnt sofort.</li>
+            <li><b>Survival:</b> Jede abstürzende Figur kostet <b>1 Herz</b>. Wer am längsten durchhält oder das Steinziel schafft, siegt!</li>
+            <li><b>Puzzle:</b> Staple möglichst viele Steine unterhalb der roten <b>Laser-Grenze</b>, ohne sie zu berühren.</li>
+            <li><b>Magie:</b> <b>Lichtmagie</b> rettet &amp; stärkt deinen eigenen Turm (Ranken, Plattform, Feder). <b>Dunkelmagie</b> trifft den führenden Gegner (Eis, Nebel, Riese, Wind)! Im <b>Pur-Modus</b> entscheidet reine Baukunst.</li>
+          </ul>
+
+          <div class="controls-box">
+            <h3>Steuerung</h3>
+            <div class="controls-grid">
+              <div>
+                <strong>Solo / Online / Spieler 1</strong>
+                <p><kbd>A</kbd> <kbd>D</kbd> Bewegen · <kbd>W</kbd> Drehen · <kbd>S</kbd> Fallen</p>
+                <p><kbd>Q</kbd> Lichtmagie · <kbd>E</kbd> Dunkelmagie</p>
+              </div>
+              <div>
+                <strong>Lokal 2P – Spieler 2</strong>
+                <p><kbd>←</kbd> <kbd>→</kbd> Bewegen · <kbd>↑</kbd> Drehen · <kbd>↓</kbd> Fallen</p>
+                <p><kbd>Shift</kbd> Lichtmagie · <kbd>Enter</kbd> Dunkelmagie</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Room Step -->
+      <div id="room-step" class="gt-menu-grid hidden">
+        <div class="gt-panel">
+          <div class="gt-code-hero">
+            <span class="gt-code-hero-label">Raumcode</span>
+            <div id="room-code-text" class="gt-code-value">-----</div>
+            <div class="gt-copy-row">
+              <button id="btn-copy-code" class="gt-btn sm" type="button">Code kopieren</button>
+              <button id="btn-copy-link" class="gt-btn sm" type="button">Link kopieren</button>
+            </div>
+          </div>
+          <p class="gt-status"><span id="net-status">Verbinde…</span></p>
+          <p id="room-hint" class="gt-status"></p>
+        </div>
+
+        <div class="gt-panel tricky-panel">
+          <div>
+            <span class="gt-label">Spielmodus</span>
+            <div id="room-mode-group" class="seg-group">
+              <button class="seg-btn active" type="button" data-mode="race">Race</button>
+              <button class="seg-btn" type="button" data-mode="survival">Survival</button>
+              <button class="seg-btn" type="button" data-mode="puzzle">Puzzle</button>
+            </div>
+            <p id="room-mode-desc" class="mode-desc">Rennen bis zur Ziellinie – wer oben stabil baut, gewinnt!</p>
+          </div>
+
+          <div>
+            <span class="gt-label">Zaubersprüche</span>
+            <button id="room-magic-toggle" class="seg-btn active full-width" type="button">Magie: An</button>
+          </div>
+
+          <div class="roster-box">
+            <div class="roster-head">
+              <span>Zauberer im Raum (<span id="roster-count">1</span>/4)</span>
+              <span class="muted">Live-Physik</span>
+            </div>
+            <div id="roster-list" class="roster-list"></div>
+          </div>
+
+          <div class="gt-footer-bar">
+            <button id="btn-leave-room" class="gt-btn ghost" type="button">Verlassen</button>
+            <button id="btn-start-match" class="gt-btn primary" type="button">Duell starten</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    window.addEventListener('DOMContentLoaded', function () {
+      if (!window.GTMenu) return;
+      GTMenu.bindCopyLink('btn-copy-link', function () { return (document.getElementById('room-code-text') || {}).textContent; });
+      GTMenu.prefillCodeFromUrl('input-code');
+    });
+  </script>
+  <script type="module" src="js/main.js?v=20261214"></script>
+</body>
+</html>

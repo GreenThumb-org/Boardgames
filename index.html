@@ -565,29 +565,6 @@
       border-top: 2px solid rgba(255, 255, 255, 0.22);
       background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(7, 22, 17, 0.92) 45%);
     }
-
-    .xmas-pill-btn {
-      display: none;
-      align-items: center;
-      gap: 6px;
-      padding: 6px 12px;
-      border-radius: 999px;
-      border: 1px solid rgba(253, 224, 71, 0.45);
-      background: rgba(185, 28, 28, 0.32);
-      color: #fef08a;
-      font: 700 12px/1 var(--gt-font-ui);
-      cursor: pointer;
-      white-space: nowrap;
-    }
-
-    .xmas-pill-btn:hover {
-      background: rgba(185, 28, 28, 0.5);
-      border-color: #fde047;
-    }
-
-    body.theme-xmas .xmas-pill-btn {
-      display: inline-flex;
-    }
   </style>
 </head>
 <body>
@@ -610,7 +587,6 @@
       </div>
       <div class="hub-right">
         <div class="hub-right-row">
-          <button id="xmas-toggle-btn" class="xmas-pill-btn" type="button" title="Weihnachts-Theme ausschalten">🎄 Weihnachts-Theme</button>
           <form id="hub-join-form" class="quick-join" autocomplete="off">
             <input id="hub-join-code" class="quick-join-input" type="text" maxlength="140" placeholder="Code (ABCDE) oder Link…" aria-label="Raumcode oder Einladungslink" spellcheck="false">
             <button id="hub-join-btn" class="gt-btn primary sm" type="submit">Beitreten</button>
@@ -657,9 +633,9 @@
       const DEFAULT_REPO = { owner: 'GreenThumb-org', repo: 'Boardgames' };
       const FALLBACK_FOLDERS = [
         '3ManChess', 'AmoungThumb', 'ArchitectVsRunner', 'Battleship',
-        'ChessVSCheckers', 'Flottenkampf', 'FuchsUndHenne', 'MenschAergereDichNicht', 'PaiSho',
+        'ChessVSCheckers', 'Flottenkampf', 'FuchsUndHenne', 'MenschAergereDichNicht', 'PaiSho', 'Pascheln',
         'PlanetForge', 'PosePop', 'PrismDuel', 'SacraficialChess', 'SlowRoads',
-        'Stack', 'StickBrawl', 'ThumbParty', 'Ubongo', 'UltimateTTT', 'VoxelBlade'
+        'Stack', 'StickBrawl', 'TableHockey', 'ThumbParty', 'TrickyTowers', 'Ubongo', 'UltimateTTT', 'VoxelBlade'
       ];
 
       const CATEGORY_MAP = {
@@ -679,8 +655,11 @@
         'SlowRoads': 'action',
         'Stack': 'action',
         'StickBrawl': 'action',
+        'TableHockey': 'action',
+        'TrickyTowers': 'action',
         'VoxelBlade': 'action',
         'AmoungThumb': 'party',
+        'Pascheln': 'party',
         'PosePop': 'party',
         'ThumbParty': 'party'
       };
@@ -693,7 +672,6 @@
       const joinInput = document.getElementById('hub-join-code');
       const joinBtn = document.getElementById('hub-join-btn');
       const joinStatus = document.getElementById('hub-join-status');
-      const xmasToggleBtn = document.getElementById('xmas-toggle-btn');
       const xmasLightsEl = document.getElementById('xmas-lights');
       const xmasCanvas = document.getElementById('xmas-snow-canvas');
       const footBrandEl = document.getElementById('foot-brand-label');
@@ -811,10 +789,6 @@
       window.addEventListener('resize', () => {
         if (xmasActive) initSnowCanvas();
       });
-
-      if (xmasToggleBtn) {
-        xmasToggleBtn.addEventListener('click', () => setChristmasTheme(false, true));
-      }
 
       // Initialize Christmas theme: session override takes priority, otherwise auto Dec 1 – Jan 1!
       (function initChristmasState() {
