@@ -1,4 +1,4 @@
-/* Pascheln – Tavern Dice Table & Botanical Lobby Styles */
+/* Pascheln – 5-Dice Tavern Table & Yahtzee Spielblock Styles */
 
 * { box-sizing: border-box; }
 
@@ -14,7 +14,7 @@ html, body {
 
 .hidden { display: none !important; }
 
-/* ---------- Game Screen ---------- */
+/* ---------- Game Screen (100vh Desktop Fit) ---------- */
 .pa-game-screen {
   position: fixed;
   inset: 0;
@@ -22,20 +22,22 @@ html, body {
   flex-direction: column;
   background: var(--gt-bg, #152a20);
   color: var(--gt-text, #eaf3ec);
-  padding: 12px 16px 16px;
+  padding: 10px 14px 12px;
   gap: 10px;
+  overflow: hidden;
 }
 
 .pa-hud-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
-  padding: 10px 16px;
-  border-radius: 16px;
+  padding: 8px 14px;
+  border-radius: 14px;
   background: var(--gt-surface, #172e23);
   border: 1px solid var(--gt-line, rgba(173, 214, 189, 0.22));
+  flex-shrink: 0;
 }
 
 .pa-hud-left, .pa-hud-right {
@@ -54,23 +56,40 @@ html, body {
   font-weight: 700;
 }
 
+.pa-hint-pill {
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(205, 226, 145, 0.1);
+  border: 1px solid rgba(205, 226, 145, 0.24);
+  color: var(--gt-muted, #9eb9a8);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.pa-hint-pill.highlight {
+  background: rgba(250, 204, 21, 0.16);
+  border-color: rgba(250, 204, 21, 0.45);
+  color: #fde68a;
+}
+
 .pa-hud-center {
   text-align: center;
 }
 
 .pa-turn-title {
   font-family: 'Fraunces', Georgia, serif;
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 700;
   color: var(--gt-text, #eaf3ec);
+  line-height: 1.15;
 }
 
 .pa-turn-meta {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  font-size: 12.5px;
+  gap: 7px;
+  font-size: 12px;
   color: var(--gt-muted, #9eb9a8);
   margin-top: 2px;
 }
@@ -80,57 +99,26 @@ html, body {
   font-weight: 700;
 }
 
-/* ---------- Players Strip ---------- */
-.players-strip {
+/* ---------- 2-Column Workspace ---------- */
+.pa-workspace {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(350px, 0.95fr);
+  gap: 12px;
+  align-items: stretch;
+}
+
+.pa-table-col {
+  min-width: 0;
+  min-height: 0;
   display: flex;
-  justify-content: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  flex-direction: column;
 }
 
-.p-chip {
-  min-width: 132px;
-  padding: 7px 12px;
-  border-radius: 12px;
-  background: var(--gt-surface, #172e23);
-  border: 1.5px solid var(--gt-line, rgba(173, 214, 189, 0.2));
-  font-size: 12.5px;
-  transition: border-color 0.15s, background 0.15s;
-}
-
-.p-chip.active {
-  border-color: var(--gt-gold, #cde291);
-  background: var(--gt-surface-raised, #1f3c2d);
-}
-
-.p-chip.dead {
-  opacity: 0.45;
-}
-
-.p-chip-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  font-weight: 700;
-}
-
-.p-hearts {
-  color: #fb7185;
-  letter-spacing: 0.05em;
-  font-size: 13px;
-}
-
-.p-chip-roll {
-  margin-top: 3px;
-  font-size: 11.5px;
-  color: var(--gt-muted, #9eb9a8);
-}
-
-/* ---------- Interactive Dice Canvas ---------- */
 .pa-table-wrap {
   flex: 1;
-  min-height: 280px;
+  min-height: 240px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -139,7 +127,7 @@ html, body {
 #dice-canvas {
   width: 100%;
   height: 100%;
-  max-width: 920px;
+  max-width: 880px;
   max-height: 580px;
   display: block;
   cursor: grab;
@@ -150,7 +138,218 @@ html, body {
   cursor: grabbing;
 }
 
-/* ---------- Round / Game Over Modal ---------- */
+/* ---------- Classic Yahtzee Spielblock ---------- */
+.pa-block-col {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+
+.pa-block-card {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  background: var(--gt-surface, #172e23);
+  border: 1px solid var(--gt-line-strong, rgba(173, 214, 189, 0.3));
+  overflow: hidden;
+  box-shadow: 0 12px 32px rgba(4, 12, 8, 0.35);
+}
+
+.pa-block-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 14px 8px;
+  background: var(--gt-surface-inset, #102119);
+  border-bottom: 1px solid var(--gt-line, rgba(173, 214, 189, 0.22));
+  flex-shrink: 0;
+}
+
+.pa-block-title {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--gt-gold, #cde291);
+}
+
+.pa-block-sub {
+  font-size: 11.5px;
+  color: var(--gt-muted, #9eb9a8);
+}
+
+.pa-block-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.pa-block-table {
+  width: 100%;
+  height: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  table-layout: fixed;
+}
+
+.pa-block-table th,
+.pa-block-table td {
+  padding: 3px 7px;
+  border-bottom: 1px solid rgba(173, 214, 189, 0.13);
+  border-right: 1px solid rgba(173, 214, 189, 0.1);
+  text-align: center;
+  vertical-align: middle;
+}
+
+.pa-block-table th:last-child,
+.pa-block-table td:last-child {
+  border-right: none;
+}
+
+.pa-block-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #12261d;
+  color: var(--gt-text, #eaf3ec);
+  font-weight: 700;
+  padding: 6px 6px;
+  font-size: 12px;
+  border-bottom: 1.5px solid rgba(173, 214, 189, 0.28);
+}
+
+.pa-block-table thead th.active-col {
+  background: rgba(205, 226, 145, 0.18);
+  color: #cde291;
+}
+
+.pa-col-cat {
+  width: 38%;
+  text-align: left !important;
+  padding-left: 11px !important;
+}
+
+.pa-p-head {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pa-cat-label {
+  font-weight: 600;
+  color: var(--gt-text, #eaf3ec);
+  display: block;
+  line-height: 1.15;
+}
+
+.pa-cat-hint {
+  font-size: 10px;
+  color: var(--gt-muted, #88a695);
+  font-weight: 500;
+  display: block;
+}
+
+.pa-row-summary td {
+  background: rgba(16, 33, 25, 0.82);
+  font-weight: 700;
+  color: var(--gt-muted, #b5cfc0);
+  padding: 4px 7px;
+  font-size: 12px;
+}
+
+.pa-row-bonus td {
+  background: rgba(16, 33, 25, 0.65);
+  font-weight: 700;
+  color: #cde291;
+  font-size: 11.5px;
+  border-bottom: 2px solid rgba(173, 214, 189, 0.28);
+}
+
+.pa-row-total td {
+  background: #0e1e16;
+  font-weight: 800;
+  font-size: 14px;
+  color: #fde68a;
+  padding: 7px 7px;
+  border-top: 2px solid rgba(205, 226, 145, 0.35);
+  border-bottom: none;
+}
+
+.pa-cell-active-col {
+  background: rgba(205, 226, 145, 0.05);
+}
+
+.pa-cell-filled {
+  font-weight: 700;
+  color: var(--gt-text, #eaf3ec);
+}
+
+.pa-cell-filled.zero {
+  color: rgba(158, 185, 168, 0.45);
+  text-decoration: line-through;
+}
+
+.pa-cell-filled.just-scored {
+  background: rgba(110, 231, 183, 0.22);
+  color: #a7f3d0;
+}
+
+.pa-cell-empty {
+  color: rgba(158, 185, 168, 0.25);
+}
+
+.pa-pick-btn {
+  width: 100%;
+  min-height: 24px;
+  padding: 2px 4px;
+  border-radius: 7px;
+  border: 1.5px dashed rgba(205, 226, 145, 0.45);
+  background: rgba(205, 226, 145, 0.14);
+  color: #fde68a;
+  font: 800 12.5px/1.1 Inter, system-ui, sans-serif;
+  cursor: pointer;
+  transition: transform 0.1s, background 0.12s, border-color 0.12s;
+}
+
+.pa-pick-btn:hover {
+  background: rgba(205, 226, 145, 0.32);
+  border-style: solid;
+  border-color: #fde68a;
+  transform: scale(1.04);
+}
+
+.pa-pick-btn.zero {
+  border-color: rgba(251, 113, 133, 0.32);
+  background: rgba(251, 113, 133, 0.08);
+  color: rgba(251, 164, 178, 0.8);
+  font-weight: 600;
+}
+
+.pa-pick-btn.zero:hover {
+  background: rgba(251, 113, 133, 0.22);
+  border-color: #fb7185;
+  color: #ffe4e6;
+}
+
+.pa-bonus-prog {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--gt-muted, #9eb9a8);
+}
+
+.pa-bonus-hit {
+  color: #6ee7b7;
+  font-weight: 800;
+}
+
+/* ---------- Game Over Modal ---------- */
 .pa-modal-backdrop {
   position: fixed;
   inset: 0;
@@ -163,7 +362,7 @@ html, body {
 }
 
 .pa-modal {
-  width: min(94vw, 480px);
+  width: min(94vw, 520px);
   padding: 24px 26px;
   border-radius: 20px;
   background: var(--gt-surface, #172e23);
@@ -198,54 +397,48 @@ html, body {
 .rm-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
   text-align: left;
 }
 
 .rm-row {
   display: grid;
-  grid-template-columns: 1fr auto auto;
+  grid-template-columns: auto 1fr auto;
   align-items: center;
   gap: 10px;
-  padding: 9px 12px;
-  border-radius: 11px;
+  padding: 10px 13px;
+  border-radius: 12px;
   background: var(--gt-surface-inset, #102119);
   border: 1px solid var(--gt-line, rgba(173, 214, 189, 0.2));
-  font-size: 13px;
+  font-size: 13.5px;
 }
 
-.rm-row.loser {
-  border-color: rgba(251, 113, 133, 0.55);
-  background: rgba(251, 113, 133, 0.12);
+.rm-row.winner {
+  border-color: rgba(250, 204, 21, 0.55);
+  background: rgba(250, 204, 21, 0.12);
+}
+
+.rm-rank {
+  font-weight: 800;
+  color: var(--gt-gold, #cde291);
+  width: 24px;
+}
+
+.rm-detail {
+  font-size: 11px;
+  color: var(--gt-muted, #9eb9a8);
+  display: block;
+  margin-top: 2px;
+}
+
+.rm-pts {
+  font-size: 16px;
+  font-weight: 800;
+  color: #fde68a;
 }
 
 /* ---------- Lobby Helpers ---------- */
 .stack-panel { display: flex; flex-direction: column; gap: 14px; }
-
-.seg-group {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin-top: 6px;
-}
-
-.seg-btn {
-  padding: 9px 10px;
-  border-radius: 10px;
-  border: 1px solid rgba(173, 214, 189, 0.24);
-  background: #102119;
-  color: #9eb9a8;
-  font: 700 12.5px/1.2 Inter, system-ui, sans-serif;
-  cursor: pointer;
-}
-
-.seg-btn.active {
-  background: rgba(205, 226, 145, 0.18);
-  border-color: #cde291;
-  color: #cde291;
-}
-
-.seg-btn:disabled { cursor: default; opacity: 0.72; }
 
 .roster-box {
   padding: 12px 14px;
@@ -279,4 +472,18 @@ html, body {
   font-weight: 600;
 }
 
-.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; flex-shrink: 0; }
+
+/* ---------- Responsive (Narrow / Tablet / Mobile) ---------- */
+@media (max-width: 960px) {
+  .pa-game-screen {
+    overflow-y: auto;
+  }
+  .pa-workspace {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(290px, 44vh) auto;
+  }
+  .pa-hint-pill {
+    display: none;
+  }
+}

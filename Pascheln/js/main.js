@@ -1,15 +1,22 @@
-// Pascheln – Main Controller (Interactive Shake-and-Throw Dice Cup, Solo AI, Local & Online 2–6P)
+// Pascheln – Main Controller (5-Dice Yahtzee / Kniffel Rules, Interactive Dice Cup & Spielblock)
 
 import {
+  DICE_COUNT,
+  MAX_ROLLS,
+  TOTAL_ROUNDS,
+  UPPER_BONUS_THRESHOLD,
   PLAYER_COLORS,
-  evaluateRoll,
+  CATEGORIES,
   createMatchState,
+  getActivePlayerIndex,
   getActivePlayer,
   canRollNow,
   toggleDieLock,
   applyRollResult,
-  finishPlayerTurn,
-  startNextRound,
+  chooseCategory,
+  describeRoll,
+  computeSheetTotals,
+  evaluateAllCategories,
   decideBotAction
 } from './engine.js';
 import { PaschelnAudio } from './audio.js';
@@ -29,7 +36,6 @@ const btnSolo = document.getElementById('btn-solo');
 const btnLocal = document.getElementById('btn-local');
 const btnJoinRoom = document.getElementById('btn-join-room');
 const lobbyError = document.getElementById('lobby-error');
-const livesBtns = Array.from(document.querySelectorAll('#lives-group .seg-btn'));
 
 const roomCodeText = document.getElementById('room-code-text');
 const btnCopyCode = document.getElementById('btn-copy-code');
@@ -45,11 +51,14 @@ const hudRound = document.getElementById('hud-round');
 const hudTurn = document.getElementById('hud-turn');
 const hudRolls = document.getElementById('hud-rolls');
 const hudHand = document.getElementById('hud-hand');
-const playersStrip = document.getElementById('players-strip');
+const hudActionHint = document.getElementById('hud-action-hint');
 const btnQuickRoll = document.getElementById('btn-quick-roll');
-const btnStand = document.getElementById('btn-stand');
 const btnMute = document.getElementById('btn-mute');
 const btnMenu = document.getElementById('btn-menu');
+
+const blockSub = document.getElementById('block-sub');
+const scorecardHead = document.getElementById('scorecard-head');
+const scorecardBody = document.getElementById('scorecard-body');
 
 const roundModal = document.getElementById('round-modal');
 const rmBadge = document.getElementById('rm-badge');
@@ -65,13 +74,16 @@ let net = null;
 let isHost = true;
 let myId = 'local_0';
 let gameMode = 'solo'; // 'solo' | 'local' | 'online'
-let startLives = 3;
 let lobbyPlayers = [];
 let state = null;
 let botTimer = null;
 let isRollingAnim = false;
 
 inputName.value = localStorage.getItem('gt_pa_name') || '';
+
+function emptyLocks() {
+  return Array(DICE_COUNT).fill(false);
+}
 
 function escapeHtml(s) {
   return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -121,33 +133,18 @@ const table = new DiceTableCanvas(canvas, {
     if (!state || state.phase !== 'playing') return;
 
     const ev = applyRollResult(state, finalDice);
-    if (ev && ev.category >= 3) audio.playPaschFanfare();
-    renderHud();
-
-    // Auto-stand if active player used all allowed rolls for this round!
-    if (state.rollsUsed >= state.maxRollsThisRound) {
-      const active = getActivePlayer(state);
-      const shouldAutoStand = active && (active.isBot || gameMode === 'local' || active.id === myId);
-      if (shouldAutoStand) {
-        clearTimeout(botTimer);
-        botTimer = setTimeout(() => {
-          if (state && state.phase === 'playing' && state.rollsUsed >= state.maxRollsThisRound) {
-            performStand(gameMode === 'online' && active.id === myId);
-          }
-        }, 950);
-      }
-    } else {
-      maybeScheduleBot();
-    }
+    if (ev && ev.isYahtzee) audio.playPaschFanfare();
+    renderAll();
+    maybeScheduleBot();
   },
   onDieClick: (dieIdx) => {
-    if (!isMyTurnNow() || isRollingAnim || !state || state.rollsUsed === 0) return;
+    if (!isMyTurnNow() || isRollingAnim || !state || state.rollsUsed === 0 || state.rollsUsed >= MAX_ROLLS) return;
     if (toggleDieLock(state, dieIdx)) {
       audio.playLock(state.locked[dieIdx]);
       if (gameMode === 'online' && net) {
         net.sendAction({ type: 'lock', idx: dieIdx, val: state.locked[dieIdx] });
       }
-      renderHud();
+      renderAll();
     }
   }
 });
@@ -177,11 +174,6 @@ function renderLobby() {
     rosterList.appendChild(row);
   });
 
-  livesBtns.forEach((b) => {
-    b.classList.toggle('active', Number(b.dataset.lives) === startLives);
-    b.disabled = !isHost;
-  });
-
   btnStartMatch.classList.toggle('hidden', !isHost);
   btnStartMatch.disabled = lobbyPlayers.length < 2;
   roomHint.textContent = isHost
@@ -190,37 +182,43 @@ function renderLobby() {
 }
 
 // ---------- Match Flow ----------
-function beginMatch({ nextMode, players, lives }) {
+function beginMatch({ nextMode, players }) {
   clearTimeout(botTimer);
   gameMode = nextMode;
-  startLives = lives || startLives;
-  state = createMatchState(players, { startLives });
+  state = createMatchState(players);
   isRollingAnim = false;
 
   lobbyOverlay.classList.add('hidden');
   roundModal.classList.add('hidden');
   gameScreen.classList.remove('hidden');
   table.resize();
-  table.prepareNextRoll([false, false, false]);
-  renderHud();
+  table.prepareNextRoll(emptyLocks());
+  renderAll();
   maybeScheduleBot();
 }
 
-function performStand(broadcast = true) {
+function performScoreCategory(categoryId, broadcast = true) {
   if (!state || state.phase !== 'playing' || state.rollsUsed === 0 || isRollingAnim) return;
-  if (broadcast && gameMode === 'online' && net) {
-    net.sendAction({ type: 'stand' });
-  }
-  const res = finishPlayerTurn(state);
+  const res = chooseCategory(state, categoryId);
   if (!res) return;
 
-  if (res.phase === 'playing') {
-    table.prepareNextRoll([false, false, false]);
-    renderHud();
-    maybeScheduleBot();
+  if (broadcast && gameMode === 'online' && net) {
+    net.sendAction({ type: 'score', categoryId });
+  }
+
+  if (res.bonusAwarded || res.points >= 30) {
+    audio.playPaschFanfare();
   } else {
-    renderHud();
-    showRoundModal(res.phase === 'game_over');
+    audio.playLock(res.points > 0);
+  }
+
+  if (res.phase === 'game_over') {
+    renderAll();
+    showGameOverModal();
+  } else {
+    table.prepareNextRoll(emptyLocks());
+    renderAll();
+    maybeScheduleBot();
   }
 }
 
@@ -233,14 +231,14 @@ function maybeScheduleBot() {
   botTimer = setTimeout(() => {
     if (!state || state.phase !== 'playing' || isRollingAnim) return;
     const dec = decideBotAction(state);
-    if (dec.action === 'stand') {
-      performStand(false);
+    if (dec.action === 'score' && dec.categoryId) {
+      performScoreCategory(dec.categoryId, false);
     } else {
       state.locked = dec.lock.slice();
-      renderHud();
+      renderAll();
       table.triggerAutomatedRoll(null, state.locked);
     }
-  }, 680);
+  }, 660);
 }
 
 function handleRemoteAction(_actorId, action) {
@@ -248,18 +246,14 @@ function handleRemoteAction(_actorId, action) {
   if (action.type === 'lock') {
     state.locked[action.idx] = !!action.val;
     audio.playLock(state.locked[action.idx]);
-    renderHud();
+    renderAll();
   } else if (action.type === 'roll') {
-    state.locked = Array.isArray(action.locked) ? action.locked.slice() : [false, false, false];
+    state.locked = Array.isArray(action.locked) && action.locked.length === DICE_COUNT
+      ? action.locked.slice()
+      : emptyLocks();
     table.triggerAutomatedRoll(action.dice, state.locked);
-  } else if (action.type === 'stand') {
-    performStand(false);
-  } else if (action.type === 'next_round') {
-    if (startNextRound(state)) {
-      roundModal.classList.add('hidden');
-      table.prepareNextRoll([false, false, false]);
-      renderHud();
-    }
+  } else if (action.type === 'score' && action.categoryId) {
+    performScoreCategory(action.categoryId, false);
   }
 }
 
@@ -267,92 +261,176 @@ function updateControls() {
   if (!state) return;
   const myTurn = isMyTurnNow();
   const canRoll = myTurn && !isRollingAnim && canRollNow(state);
-  const canStand = myTurn && !isRollingAnim && state.rollsUsed > 0;
   btnQuickRoll.disabled = !canRoll;
-  btnStand.disabled = !canStand;
+
+  if (myTurn && state.rollsUsed >= MAX_ROLLS) {
+    hudActionHint.textContent = 'Feld im Block anklicken!';
+    hudActionHint.classList.add('highlight');
+  } else if (myTurn && state.rollsUsed > 0) {
+    hudActionHint.textContent = 'Würfel behalten oder eintragen';
+    hudActionHint.classList.remove('highlight');
+  } else if (myTurn) {
+    hudActionHint.textContent = 'Becher schütteln / Leertaste';
+    hudActionHint.classList.remove('highlight');
+  } else {
+    const active = getActivePlayer(state);
+    hudActionHint.textContent = active ? `${active.name} würfelt…` : 'Warten…';
+    hudActionHint.classList.remove('highlight');
+  }
 }
 
-function renderHud() {
+function renderScorecard() {
+  if (!state) return;
+  const activeIdx = getActivePlayerIndex(state);
+  const myTurn = isMyTurnNow();
+  const canPick = myTurn && !isRollingAnim && state.rollsUsed > 0 && state.phase === 'playing';
+
+  const activePlayer = state.players[activeIdx];
+  const previews = (canPick && activePlayer)
+    ? evaluateAllCategories(state.dice, activePlayer.sheet)
+    : {};
+
+  blockSub.textContent = canPick
+    ? 'Klicke ein freies Feld zum Eintragen'
+    : (state.rollsUsed === 0 ? 'Erst würfeln, dann eintragen' : `${activePlayer?.name || ''} überlegt…`);
+
+  // Header row (Category + 1 column per player)
+  let headHtml = '<tr><th class="pa-col-cat">Kategorie</th>';
+  state.players.forEach((p, idx) => {
+    const isAct = state.phase === 'playing' && idx === activeIdx;
+    headHtml += `<th class="${isAct ? 'active-col' : ''}" title="${escapeHtml(p.name)}">
+      <span class="pa-p-head"><span class="dot" style="background:${p.color}"></span>${escapeHtml(p.name)}</span>
+    </th>`;
+  });
+  headHtml += '</tr>';
+  scorecardHead.innerHTML = headHtml;
+
+  const totalsByPlayer = state.players.map((p) => computeSheetTotals(p.sheet, p.yahtzeeBonuses));
+  const anyYahtzeeBonus = state.players.some((p) => p.yahtzeeBonuses > 0);
+
+  const renderCategoryRow = (cat) => {
+    let html = `<tr><td class="pa-col-cat"><span class="pa-cat-label">${escapeHtml(cat.label)}</span><span class="pa-cat-hint">${escapeHtml(cat.hint)}</span></td>`;
+    state.players.forEach((p, idx) => {
+      const isAct = state.phase === 'playing' && idx === activeIdx;
+      const val = p.sheet[cat.id];
+      const cls = isAct ? 'pa-cell-active-col' : '';
+
+      if (val !== null && val !== undefined) {
+        const isJust = p.lastScored && p.lastScored.categoryId === cat.id;
+        html += `<td class="${cls} pa-cell-filled${val === 0 ? ' zero' : ''}${isJust ? ' just-scored' : ''}">${val}</td>`;
+      } else if (isAct && canPick) {
+        const pts = previews[cat.id] ?? 0;
+        html += `<td class="${cls}"><button class="pa-pick-btn${pts === 0 ? ' zero' : ''}" type="button" data-cat="${cat.id}" title="${pts === 0 ? 'Streichen (0 Punkte)' : `+${pts} Punkte eintragen`}">${pts === 0 ? '0' : `+${pts}`}</button></td>`;
+      } else {
+        html += `<td class="${cls} pa-cell-empty">&ndash;</td>`;
+      }
+    });
+    html += '</tr>';
+    return html;
+  };
+
+  let bodyHtml = '';
+
+  // Upper 6 categories
+  CATEGORIES.filter((c) => c.section === 'upper').forEach((cat) => {
+    bodyHtml += renderCategoryRow(cat);
+  });
+
+  // Upper sum row
+  bodyHtml += '<tr class="pa-row-summary"><td class="pa-col-cat">Summe Oben</td>';
+  totalsByPlayer.forEach((t) => {
+    bodyHtml += `<td>${t.upperSum} <span class="pa-bonus-prog">/ ${UPPER_BONUS_THRESHOLD}</span></td>`;
+  });
+  bodyHtml += '</tr>';
+
+  // Upper Bonus (+35) row
+  bodyHtml += '<tr class="pa-row-bonus"><td class="pa-col-cat">Bonus (+35 ab 63)</td>';
+  totalsByPlayer.forEach((t) => {
+    if (t.upperBonus > 0) {
+      bodyHtml += `<td><span class="pa-bonus-hit">+${t.upperBonus}</span></td>`;
+    } else {
+      bodyHtml += `<td><span class="pa-bonus-prog">noch ${t.upperRemaining}</span></td>`;
+    }
+  });
+  bodyHtml += '</tr>';
+
+  // Lower 7 categories
+  CATEGORIES.filter((c) => c.section === 'lower').forEach((cat) => {
+    bodyHtml += renderCategoryRow(cat);
+  });
+
+  // Optional Extra-Pasch Bonus row (shown when someone earns a +100 Yahtzee bonus)
+  if (anyYahtzeeBonus) {
+    bodyHtml += '<tr class="pa-row-bonus"><td class="pa-col-cat">Extra-Pasch (+100)</td>';
+    totalsByPlayer.forEach((t) => {
+      bodyHtml += `<td>${t.yahtzeeBonus > 0 ? `<span class="pa-bonus-hit">+${t.yahtzeeBonus}</span>` : '&ndash;'}</td>`;
+    });
+    bodyHtml += '</tr>';
+  }
+
+  // Grand Total row
+  bodyHtml += '<tr class="pa-row-total"><td class="pa-col-cat">Gesamt</td>';
+  totalsByPlayer.forEach((t) => {
+    bodyHtml += `<td>${t.grandTotal}</td>`;
+  });
+  bodyHtml += '</tr>';
+
+  scorecardBody.innerHTML = bodyHtml;
+}
+
+function renderAll() {
   if (!state) return;
   const active = getActivePlayer(state);
   const myTurn = isMyTurnNow();
 
-  hudRound.textContent = `Runde ${state.round}`;
-  hudTurn.textContent = active ? `${active.name}${active.id === myId ? ' (Du)' : ''} ist dran` : '-';
-  const isVorleger = state.turnPos === 0;
-  hudRolls.textContent = isVorleger
-    ? `Wurf ${state.rollsUsed} / 3 (Vorleger)`
-    : `Wurf ${state.rollsUsed} / ${state.maxRollsThisRound}`;
+  hudRound.textContent = `Runde ${Math.min(state.round, TOTAL_ROUNDS)} / ${TOTAL_ROUNDS}`;
+  hudTurn.textContent = active ? `${active.name}${active.id === myId && gameMode !== 'local' ? ' (Du)' : ''} ist dran` : '-';
+  hudRolls.textContent = `Wurf ${state.rollsUsed} / ${MAX_ROLLS}`;
 
   if (state.rollsUsed > 0) {
-    const ev = evaluateRoll(state.dice);
-    hudHand.textContent = ev.label;
-    hudHand.classList.remove('hidden');
+    hudHand.textContent = describeRoll(state.dice);
   } else {
     hudHand.textContent = 'Schüttle den Becher!';
-    hudHand.classList.remove('hidden');
   }
 
-  // Players strip with hearts & finalized round roll
-  playersStrip.innerHTML = '';
-  state.players.forEach((p, idx) => {
-    const isAct = state.phase === 'playing' && state.turnOrder[state.turnPos] === idx;
-    const card = document.createElement('div');
-    card.className = 'p-chip' + (isAct ? ' active' : '') + (p.eliminated ? ' dead' : '');
-    const hearts = '♥'.repeat(p.lives) + '♡'.repeat(Math.max(0, startLives - p.lives));
-    const rollStr = p.roundEval ? p.roundEval.shortLabel : (p.eliminated ? 'Raus' : (isAct ? 'Würfelt…' : 'Wartet'));
-    card.innerHTML = `
-      <div class="p-chip-top">
-        <span><span class="dot" style="background:${p.color}"></span>${escapeHtml(p.name)}</span>
-        <span class="p-hearts">${hearts}</span>
-      </div>
-      <div class="p-chip-roll">${escapeHtml(rollStr)}</div>
-    `;
-    playersStrip.appendChild(card);
-  });
+  renderScorecard();
 
   table.syncFromEngine(state.dice, state.locked, {
     showCup: state.rollsUsed === 0,
     canInteract: myTurn && !isRollingAnim && canRollNow(state),
-    canLock: myTurn && !isRollingAnim && state.rollsUsed > 0 && state.rollsUsed < state.maxRollsThisRound
+    canLock: myTurn && !isRollingAnim && state.rollsUsed > 0 && state.rollsUsed < MAX_ROLLS
   });
   updateControls();
 }
 
-function showRoundModal(isGameOver) {
-  const sum = state.lastRoundSummary;
-  if (!sum) return;
+function showGameOverModal() {
+  const standings = state.standings || [];
+  audio.playPaschFanfare();
 
-  if (sum.losers.length > 0) audio.playLoseLife();
-  else audio.playPaschFanfare();
-
-  rmBadge.textContent = isGameOver ? 'SPIEL BEENDET' : `RUNDE ${sum.round} ERGEBNIS`;
-  if (isGameOver) {
-    const champ = state.players.find((p) => p.id === state.winnerId);
-    rmTitle.textContent = champ ? `${champ.name} gewinnt!` : 'Spiel beendet!';
-    rmSub.textContent = sum.losers.length ? `Letzter Verlust: ${sum.losers.join(', ')}` : 'Spannendes Finale!';
-  } else {
-    rmTitle.textContent = sum.isFullTie
-      ? 'Gleichstand – niemand verliert ein Leben!'
-      : `${sum.losers.join(' & ')} verliert 1 Leben!`;
-    rmSub.textContent = `Bester Wurf: ${sum.winners.join(', ')}`;
-  }
+  rmBadge.textContent = 'SPIEL BEENDET · 13 RUNDEN';
+  const champ = standings[0];
+  rmTitle.textContent = champ ? `${champ.name} gewinnt!` : 'Spiel beendet!';
+  rmSub.textContent = champ ? `Sieger mit ${champ.grandTotal} Punkten` : 'Alle Felder ausgefüllt!';
 
   rmList.innerHTML = '';
-  for (const r of sum.rolls) {
+  standings.forEach((r, idx) => {
     const row = document.createElement('div');
-    row.className = 'rm-row' + (r.lostLife ? ' loser' : '');
+    row.className = 'rm-row' + (idx === 0 ? ' winner' : '');
+    const bonusTxt = r.upperBonus > 0 ? ` · Bonus +${r.upperBonus}` : '';
+    const yBonusTxt = r.yahtzeeBonus > 0 ? ` · Extra-Pasch +${r.yahtzeeBonus}` : '';
     row.innerHTML = `
-      <span><span class="dot" style="background:${r.color}"></span>${escapeHtml(r.name)}</span>
-      <strong>${escapeHtml(r.label)}</strong>
-      <span class="p-hearts">${'♥'.repeat(r.lives)}${r.lostLife ? ' (-1)' : ''}</span>
+      <span class="rm-rank">#${idx + 1}</span>
+      <div>
+        <strong><span class="dot" style="background:${r.color}"></span>${escapeHtml(r.name)}</strong>
+        <span class="rm-detail">Oben ${r.upperSum}${bonusTxt} · Unten ${r.lowerSum}${yBonusTxt}</span>
+      </div>
+      <span class="rm-pts">${r.grandTotal} Pkt.</span>
     `;
     rmList.appendChild(row);
-  }
+  });
 
-  const canAdvance = gameMode !== 'online' || isHost;
-  btnNextRound.classList.toggle('hidden', !canAdvance);
-  btnNextRound.textContent = isGameOver ? 'Nochmal spielen' : 'Nächste Runde →';
+  const canRestart = gameMode !== 'online' || isHost;
+  btnNextRound.classList.toggle('hidden', !canRestart);
   roundModal.classList.remove('hidden');
 }
 
@@ -394,13 +472,12 @@ function connectOnline(hostFlag, code) {
       connectStep.classList.remove('hidden');
       showError(err);
     },
-    onLobby: ({ players, startLives: sl }) => {
+    onLobby: ({ players }) => {
       lobbyPlayers = players;
-      startLives = sl;
       renderLobby();
     },
-    onStart: ({ players, lives }) => {
-      beginMatch({ nextMode: 'online', players, lives });
+    onStart: ({ players }) => {
+      beginMatch({ nextMode: 'online', players });
     },
     onAction: (actorId, action) => handleRemoteAction(actorId, action),
     onBackLobby: () => returnToLobby()
@@ -430,12 +507,12 @@ window.addEventListener('keyup', (e) => {
   }
 });
 
-livesBtns.forEach((b) => {
-  b.addEventListener('click', () => {
-    if (!isHost) return;
-    startLives = Number(b.dataset.lives) || 3;
-    net?.setStartLives(startLives);
-  });
+// Delegated click handler on Spielblock buttons
+scorecardBody.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-cat]');
+  if (!btn) return;
+  if (!isMyTurnNow() || isRollingAnim || !state || state.rollsUsed === 0) return;
+  performScoreCategory(btn.dataset.cat, true);
 });
 
 btnSolo.addEventListener('click', () => {
@@ -448,7 +525,7 @@ btnSolo.addEventListener('click', () => {
     { id: 'bot_1', name: 'Wirt Sepp (KI)', color: PLAYER_COLORS[1], isBot: true },
     { id: 'bot_2', name: 'Anna (KI)', color: PLAYER_COLORS[2], isBot: true }
   ];
-  beginMatch({ nextMode: 'solo', players, lives: startLives });
+  beginMatch({ nextMode: 'solo', players });
 });
 
 btnLocal.addEventListener('click', () => {
@@ -460,7 +537,7 @@ btnLocal.addEventListener('click', () => {
     { id: 'local_0', name: 'Spieler 1', color: PLAYER_COLORS[0], isBot: false },
     { id: 'local_1', name: 'Spieler 2', color: PLAYER_COLORS[1], isBot: false }
   ];
-  beginMatch({ nextMode: 'local', players, lives: startLives });
+  beginMatch({ nextMode: 'local', players });
 });
 
 btnCreateRoom.addEventListener('click', () => connectOnline(true, generateRoomCode()));
@@ -486,7 +563,7 @@ btnCopyCode.addEventListener('click', () => {
 
 btnStartMatch.addEventListener('click', () => {
   if (!isHost || !net || lobbyPlayers.length < 2) return;
-  const payload = { players: lobbyPlayers, lives: startLives };
+  const payload = { players: lobbyPlayers };
   net.broadcastStart(payload);
   beginMatch({ nextMode: 'online', ...payload });
 });
@@ -502,31 +579,14 @@ btnQuickRoll.addEventListener('click', () => {
   table.triggerAutomatedRoll(null, state.locked);
 });
 
-btnStand.addEventListener('click', () => {
-  if (!isMyTurnNow() || isRollingAnim || !state || state.rollsUsed === 0) return;
-  performStand(true);
-});
-
 btnNextRound.addEventListener('click', () => {
   if (!state) return;
-  if (state.phase === 'game_over') {
-    if (gameMode === 'online' && isHost && net) {
-      const payload = { players: lobbyPlayers, lives: startLives };
-      net.broadcastStart(payload);
-      beginMatch({ nextMode: 'online', ...payload });
-    } else {
-      beginMatch({ nextMode: gameMode, players: state.players, lives: startLives });
-    }
-    return;
-  }
-  if (startNextRound(state)) {
-    if (gameMode === 'online' && isHost && net) {
-      net.sendAction({ type: 'next_round' });
-    }
-    roundModal.classList.add('hidden');
-    table.prepareNextRoll([false, false, false]);
-    renderHud();
-    maybeScheduleBot();
+  if (gameMode === 'online' && isHost && net) {
+    const payload = { players: lobbyPlayers };
+    net.broadcastStart(payload);
+    beginMatch({ nextMode: 'online', ...payload });
+  } else {
+    beginMatch({ nextMode: gameMode, players: state.players });
   }
 });
 

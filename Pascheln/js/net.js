@@ -2,7 +2,7 @@
 
 import { MAX_PLAYERS, PLAYER_COLORS } from './engine.js';
 
-export const TOPIC_PREFIX = 'greenthumb-pascheln-v1-';
+export const TOPIC_PREFIX = 'greenthumb-pascheln-v2-';
 const MAX_SEEN = 500;
 const JOIN_RETRY_MS = 1400;
 const JOIN_TIMEOUT_MS = 14000;

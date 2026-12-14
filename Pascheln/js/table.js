@@ -4,17 +4,20 @@
 
 export const TABLE_W = 860;
 export const TABLE_H = 540;
+export const DICE_COUNT = 5;
 const PLAY_LEFT = 56;
 const PLAY_RIGHT = TABLE_W - 56;
 const PLAY_TOP = 54;
 const PLAY_BOTTOM = TABLE_H - 134;
-const DIE_SIZE = 62;
+const DIE_SIZE = 58;
 const DIE_HALF = DIE_SIZE / 2;
 
 const KEEP_SLOTS = [
-  { x: TABLE_W / 2 - 96, y: TABLE_H - 66 },
-  { x: TABLE_W / 2,      y: TABLE_H - 66 },
-  { x: TABLE_W / 2 + 96, y: TABLE_H - 66 }
+  { x: TABLE_W / 2 - 176, y: TABLE_H - 66 },
+  { x: TABLE_W / 2 - 88,  y: TABLE_H - 66 },
+  { x: TABLE_W / 2,       y: TABLE_H - 66 },
+  { x: TABLE_W / 2 + 88,  y: TABLE_H - 66 },
+  { x: TABLE_W / 2 + 176, y: TABLE_H - 66 }
 ];
 
 const CUP_HOME = { x: TABLE_W / 2, y: (PLAY_TOP + PLAY_BOTTOM) / 2 };
@@ -74,15 +77,15 @@ export class DiceTableCanvas {
     this.handVy = 0;
     this.prevHandVx = 0;
 
-    // 3 Dice physical entities
-    this.dice = [0, 1, 2].map((i) => ({
+    // 5 Dice physical entities
+    this.dice = Array.from({ length: DICE_COUNT }, (_, i) => ({
       index: i,
-      value: i + 1,
-      displayValue: i + 1,
-      targetValue: i + 1,
+      value: (i % 6) + 1,
+      displayValue: (i % 6) + 1,
+      targetValue: (i % 6) + 1,
       locked: false,
       inCup: true,
-      x: CUP_HOME.x + (i - 1) * 90,
+      x: CUP_HOME.x + (i - 2) * 78,
       y: CUP_HOME.y,
       z: 0,
       vx: 0,
@@ -134,7 +137,7 @@ export class DiceTableCanvas {
 
     if (this.animPhase === 'rolling' || this.animPhase === 'pouring') return;
 
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < DICE_COUNT; i++) {
       const d = this.dice[i];
       d.value = values[i];
       d.displayValue = values[i];
@@ -165,7 +168,7 @@ export class DiceTableCanvas {
     this.cup.y = CUP_HOME.y;
     this.cup.tilt = 0;
 
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < DICE_COUNT; i++) {
       const d = this.dice[i];
       d.locked = !!locked[i];
       d.inCup = !d.locked;
@@ -178,7 +181,7 @@ export class DiceTableCanvas {
   /**
    * Triggers a full shake -> pour -> tumble animation (used by Bots, Remote Players, or Quick-Roll button).
    */
-  triggerAutomatedRoll(forcedValues = null, locked = [false, false, false]) {
+  triggerAutomatedRoll(forcedValues = null, locked = [false, false, false, false, false]) {
     if (this.animPhase === 'pouring' || this.animPhase === 'rolling') return;
     this.prepareNextRoll(locked);
     this.pendingThrowDice = forcedValues ? forcedValues.slice() : null;
@@ -194,7 +197,7 @@ export class DiceTableCanvas {
 
       // 1. Check if clicking a settled die to lock/unlock it!
       if (this.canLockDice && (this.animPhase === 'settled' || this.animPhase === 'ready')) {
-        for (let i = 0; i < 3; i++) {
+        for (let i = 0; i < DICE_COUNT; i++) {
           const d = this.dice[i];
           if (d.inCup) continue;
           if (Math.hypot(pt.x - d.x, pt.y - d.y) <= DIE_HALF + 12) {
@@ -314,23 +317,25 @@ export class DiceTableCanvas {
     const baseThrowVy = Math.max(-280, Math.min(280, this.handVy * 0.45)) || ((Math.random() - 0.5) * 180);
 
     let launchIdx = 0;
-    for (let i = 0; i < 3; i++) {
+    const unlockedCount = this.dice.filter((d) => !d.locked).length;
+    const mid = (unlockedCount - 1) / 2;
+    for (let i = 0; i < DICE_COUNT; i++) {
       const d = this.dice[i];
       if (d.locked) continue;
 
-      const spread = (launchIdx - 1) * 0.52 + (Math.random() - 0.5) * 0.35;
+      const spread = (launchIdx - mid) * 0.42 + (Math.random() - 0.5) * 0.32;
       const cos = Math.cos(spread);
       const sin = Math.sin(spread);
-      const vx = (baseThrowVx * cos - baseThrowVy * sin) * (0.85 + energy * 0.55) + (Math.random() - 0.5) * 210;
-      const vy = (baseThrowVx * sin + baseThrowVy * cos) * (0.85 + energy * 0.55) + (Math.random() - 0.5) * 210;
+      const vx = (baseThrowVx * cos - baseThrowVy * sin) * (0.85 + energy * 0.55) + (Math.random() - 0.5) * 230;
+      const vy = (baseThrowVx * sin + baseThrowVy * cos) * (0.85 + energy * 0.55) + (Math.random() - 0.5) * 220;
 
       d.inCup = false;
       d.settled = false;
       d.targetValue = rolled[i];
       d.value = rolled[i];
-      d.x = this.cup.x + (launchIdx - 1) * 22;
-      d.y = this.cup.y + (Math.random() - 0.5) * 16;
-      d.z = 55 + Math.random() * 40;
+      d.x = this.cup.x + (launchIdx - mid) * 20;
+      d.y = this.cup.y + (Math.random() - 0.5) * 18;
+      d.z = 55 + Math.random() * 44;
       d.vx = vx;
       d.vy = vy;
       d.vz = 150 + energy * 160 + Math.random() * 90;
@@ -515,7 +520,7 @@ export class DiceTableCanvas {
     }
 
     // Smoothly glide locked dice into their bottom Keep Tray slots
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < DICE_COUNT; i++) {
       const d = this.dice[i];
       if (d.locked) {
         const slot = KEEP_SLOTS[i];
@@ -635,8 +640,8 @@ export class DiceTableCanvas {
 
   _drawKeepTray(ctx) {
     ctx.save();
-    // Recessed wooden tray strip at bottom
-    this._roundRect(ctx, TABLE_W / 2 - 170, TABLE_H - 108, 340, 82, 16);
+    // Recessed wooden tray strip at bottom for 5 dice
+    this._roundRect(ctx, TABLE_W / 2 - 246, TABLE_H - 108, 492, 82, 16);
     ctx.fillStyle = 'rgba(11, 28, 20, 0.58)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(205, 226, 145, 0.25)';
@@ -649,7 +654,7 @@ export class DiceTableCanvas {
     ctx.fillText('BEHALTEN (WÜRFEL ANKLICKEN)', TABLE_W / 2, TABLE_H - 114);
 
     for (const slot of KEEP_SLOTS) {
-      this._roundRect(ctx, slot.x - 32, slot.y - 32, 64, 64, 12);
+      this._roundRect(ctx, slot.x - 31, slot.y - 31, 62, 62, 12);
       ctx.fillStyle = 'rgba(7, 18, 13, 0.45)';
       ctx.fill();
       ctx.strokeStyle = 'rgba(205, 226, 145, 0.22)';

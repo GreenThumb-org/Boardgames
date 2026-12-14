@@ -3,12 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Pascheln – Interaktives Würfelbecher-Spiel (1–6 Spieler)</title>
+  <title>Pascheln – 5-Würfel-Spielblock (1–6 Spieler)</title>
+  <link rel="icon" type="image/svg+xml" href="../shared/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,700;1,500&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../shared/menu.css?v=20261209" />
-  <link rel="stylesheet" href="style.css?v=20261213" />
+  <link rel="stylesheet" href="style.css?v=20261214" />
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
   <script src="../shared/menu-helpers.js?v=20261209c"></script>
 </head>
@@ -19,39 +20,58 @@
       <div class="pa-hud-left">
         <button id="btn-menu" class="gt-btn sm ghost" type="button">Menü</button>
         <button id="btn-mute" class="gt-btn sm ghost" type="button" title="Ton an/aus">🔊</button>
-        <span id="hud-round" class="pa-pill">Runde 1</span>
+        <span id="hud-round" class="pa-pill">Runde 1 / 13</span>
       </div>
 
       <div class="pa-hud-center">
         <div id="hud-turn" class="pa-turn-title">Würfler ist dran</div>
         <div class="pa-turn-meta">
-          <span id="hud-rolls">Wurf 0 / 3 (Vorleger)</span>
+          <span id="hud-rolls">Wurf 0 / 3</span>
           <span class="pa-sep">&middot;</span>
           <span id="hud-hand" class="pa-hand-badge">Schüttle den Becher!</span>
         </div>
       </div>
 
       <div class="pa-hud-right">
-        <button id="btn-quick-roll" class="gt-btn sm" type="button">Schütteln &amp; Werfen</button>
-        <button id="btn-stand" class="gt-btn sm primary" type="button" disabled>Stehen bleiben</button>
+        <span id="hud-action-hint" class="pa-hint-pill">Leertaste / Becher ziehen</span>
+        <button id="btn-quick-roll" class="gt-btn sm primary" type="button">Schütteln &amp; Werfen</button>
       </div>
     </header>
 
-    <div id="players-strip" class="players-strip"></div>
+    <main class="pa-workspace">
+      <!-- Left: Interactive 5-Dice Leather Cup Table -->
+      <section class="pa-table-col">
+        <div class="pa-table-wrap">
+          <canvas id="dice-canvas"></canvas>
+        </div>
+      </section>
 
-    <div class="pa-table-wrap">
-      <canvas id="dice-canvas"></canvas>
-    </div>
+      <!-- Right: Classic Yahtzee / Pascheln Spielblock -->
+      <aside class="pa-block-col">
+        <div class="pa-block-card">
+          <div class="pa-block-head">
+            <span class="pa-block-title">Spielblock</span>
+            <span id="block-sub" class="pa-block-sub">Wähle nach dem Wurf ein Feld</span>
+          </div>
+          <div class="pa-block-scroll">
+            <table class="pa-block-table" id="scorecard-table">
+              <thead id="scorecard-head"></thead>
+              <tbody id="scorecard-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </aside>
+    </main>
 
-    <!-- Round Result / Game Over Modal -->
+    <!-- Game Over Modal -->
     <div id="round-modal" class="pa-modal-backdrop hidden">
       <div class="pa-modal">
-        <span id="rm-badge" class="pa-badge">RUNDEN-ERGEBNIS</span>
-        <h2 id="rm-title">Runde beendet</h2>
+        <span id="rm-badge" class="pa-badge">SPIEL BEENDET</span>
+        <h2 id="rm-title">Endergebnis</h2>
         <p id="rm-sub" class="pa-sub"></p>
         <div id="rm-list" class="rm-list"></div>
         <div class="gt-btn-row" style="justify-content:center;margin-top:16px">
-          <button id="btn-next-round" class="gt-btn primary" type="button">Nächste Runde &rarr;</button>
+          <button id="btn-next-round" class="gt-btn primary" type="button">Nochmal spielen</button>
           <button id="btn-modal-lobby" class="gt-btn ghost" type="button">Zur Lobby</button>
         </div>
       </div>
@@ -72,7 +92,7 @@
           <span class="gt-pill">Online &middot; 1–6 Spieler</span>
         </div>
         <p class="gt-lead">
-          Schnapp dir den Leder-Würfelbecher, schüttle ihn kräftig mit Maus, Touch oder Leertaste und wirf 3 Würfel über den grünen Wirtshaus-Filz – Solo gegen KI, lokal oder online mit Freunden!
+          Schnapp dir den Leder-Würfelbecher, wirf 5 Würfel über den grünen Filz und fülle deinen kompletten 13-Felder-Spielblock nach klassischen Yahtzee-Regeln – Solo gegen KI, lokal oder online!
         </p>
       </div>
 
@@ -105,12 +125,12 @@
         </div>
 
         <div class="gt-panel">
-          <h2>Regeln &amp; Wertung</h2>
+          <h2>Regeln &amp; Spielblock</h2>
           <ul class="gt-rules">
-            <li><b>Interaktiver Becher:</b> Halte die Maustaste (oder <b>Leertaste</b>) gedrückt, schüttle den Lederbecher und lass zum Werfen los! Klicke Würfel an, um sie zu <b>behalten</b>.</li>
-            <li><b>Vorleger-Regel:</b> Der erste Spieler einer Runde hat bis zu <b>3 Würfe</b>. Bleibt er schon nach 1 oder 2 Würfen stehen, haben alle anderen ebenfalls nur so viele Würfe!</li>
-            <li><b>Rangfolge:</b> <b>Dreier-Pasch</b> (6-6-6 bis 1-1-1) &gt; <b>Straße</b> (4-5-6 bis 1-2-3) &gt; <b>Paar</b> &gt; <b>Hohe Zahl</b> (z.B. 653).</li>
-            <li><b>Leben:</b> Der schwächste Wurf pro Runde verliert <b>1 Herz</b> – wer zuletzt übrig bleibt, gewinnt!</li>
+            <li><b>5 Würfel &amp; 3 Würfe:</b> Halte die Maustaste (oder <b>Leertaste</b>) gedrückt, schüttle den Lederbecher und wirf! Klicke Würfel an, um sie zu <b>behalten</b>.</li>
+            <li><b>Oberer Block (1er–6er):</b> Zähle alle passenden Augen zusammen. Ab <b>63 Punkten</b> gibt es <b>+35 Bonus</b>!</li>
+            <li><b>Unterer Block:</b> <b>Dreier- &amp; Viererpasch</b> (alle Augen), <b>Full House</b> (25), <b>Kleine Straße</b> (30), <b>Große Straße</b> (40), <b>5er-Pasch</b> (50, jeder weitere +100 Bonus) &amp; <b>Chance</b>.</li>
+            <li><b>13 Runden:</b> Nach jedem Zug trägst du ein freies Feld im Spielblock ein – wer am Ende die meisten Punkte hat, gewinnt!</li>
           </ul>
         </div>
       </div>
@@ -131,19 +151,10 @@
         </div>
 
         <div class="gt-panel stack-panel">
-          <div class="config-row">
-            <span class="gt-label">Start-Leben</span>
-            <div class="seg-group" id="lives-group">
-              <button class="seg-btn active" data-lives="3" type="button">3 Herzen</button>
-              <button class="seg-btn" data-lives="5" type="button">5 Herzen</button>
-              <button class="seg-btn" data-lives="7" type="button">7 Herzen</button>
-            </div>
-          </div>
-
           <div class="roster-box">
             <div class="roster-head">
               <span>Spieler am Tisch (<span id="roster-count">1</span>/6)</span>
-              <span class="muted">Min. 2 Spieler</span>
+              <span class="muted">13 Runden · 5 Würfel</span>
             </div>
             <div id="roster-list" class="roster-list"></div>
           </div>
@@ -164,6 +175,6 @@
       GTMenu.prefillCodeFromUrl('input-code');
     });
   </script>
-  <script type="module" src="js/main.js?v=20261213"></script>
+  <script type="module" src="js/main.js?v=20261214"></script>
 </body>
 </html>
