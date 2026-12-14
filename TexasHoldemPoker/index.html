@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
+  <title>Texas Hold’em Poker – GreenThumbGames</title>
+  <link rel="icon" type="image/svg+xml" href="../shared/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <link rel="stylesheet" href="../shared/menu.css?v=20261214" />
+  <link rel="stylesheet" href="style.css?v=20261214" />
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+  <script src="../shared/menu-helpers.js?v=20261214"></script>
+</head>
+<body>
+  <!-- Canonical GreenThumbGames Topbar -->
+  <header class="gt-topbar">
+    <a class="gt-back" href="../index.html">&larr; Spieleübersicht</a>
+    <div class="gt-topbar-right">
+      <button id="btn-top-code" class="pk-top-pill hidden" type="button" title="Raumcode kopieren">
+        <i class="fa-solid fa-hashtag" aria-hidden="true"></i>
+        <span id="top-code-label">-----</span>
+      </button>
+      <button id="btn-deck-colors" class="pk-top-pill hidden" type="button" title="Zwischen 2-Farben- und 4-Farben-Deck wechseln">
+        <i class="fa-solid fa-swatchbook" aria-hidden="true"></i>
+        <span id="deck-colors-label">2 Farben</span>
+      </button>
+      <button id="btn-mute" class="pk-top-pill pk-icon-pill" type="button" aria-label="Ton umschalten" title="Ton an/aus">
+        <i id="icon-mute" class="fa-solid fa-volume-high" aria-hidden="true"></i>
+      </button>
+      <button id="btn-top-leave" class="pk-top-pill danger hidden" type="button" title="Tisch verlassen">
+        <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
+        <span>Verlassen</span>
+      </button>
+      <span class="gt-brand">GreenThumb<span>Games</span></span>
+    </div>
+  </header>
+
+  <!-- 1. START MENU & LOBBY (Canonical GreenThumb Botanical Layout) -->
+  <main id="view-lobby" class="gt-shell">
+    <div class="gt-hero">
+      <div class="gt-hero-head">
+        <h1 class="gt-title">Texas Hold’em <span>Poker</span></h1>
+        <span class="gt-pill"><i class="fa-solid fa-diamond" aria-hidden="true"></i> Online &middot; 2–6 Spieler</span>
+      </div>
+      <p class="gt-lead">
+        No-Limit Texas Hold’em im privaten Smaragd-Salon: Alle starten mit exakt 1.500 Chips bei steigenden Turnier-Blinds, können sich untereinander Chips übergeben und spielen bis zum letzten Stack oder zur gemeinsamen Endabrechnung.
+      </p>
+    </div>
+
+    <!-- Step 1: Create or Join Room -->
+    <div id="connect-step" class="gt-menu-grid">
+      <section class="gt-panel" aria-labelledby="heading-start">
+        <h2 id="heading-start">Tisch eröffnen oder beitreten</h2>
+        <p class="gt-sub">Erstelle einen privaten Pokersalon für bis zu 6 Personen und teile den 5-stelligen Raumcode oder Einladungslink.</p>
+
+        <label class="gt-field" for="input-name">
+          <span>Dein Name am Tisch</span>
+          <input id="input-name" class="gt-input" type="text" maxlength="18" autocomplete="nickname" placeholder="z.B. James" />
+        </label>
+
+        <div class="gt-btn-row" style="margin-bottom: 18px">
+          <button id="btn-create-room" class="gt-btn primary" type="button">
+            <i class="fa-solid fa-plus" aria-hidden="true"></i>
+            <span>Pokertisch erstellen</span>
+          </button>
+        </div>
+
+        <label class="gt-field" for="input-code" style="margin-bottom: 6px">
+          <span>Mit Raumcode beitreten</span>
+          <div class="pk-join-inline">
+            <input id="input-code" class="gt-input pk-code-inline" type="text" maxlength="5" spellcheck="false" autocomplete="off" placeholder="ABCDE" />
+            <button id="btn-join-room" class="gt-btn" type="button">Beitreten</button>
+          </div>
+        </label>
+        <p id="lobby-error" class="gt-error hidden" role="alert"></p>
+      </section>
+
+      <section class="gt-panel" aria-labelledby="heading-rules">
+        <h2 id="heading-rules">Salon-Regeln</h2>
+        <ul class="gt-rules">
+          <li><b>Fixer Turnier-Stack:</b> Jeder Sitz startet mit exakt <b>1.500 Chips</b>. Alle 5 Hände steigen die Blinds automatisch an (ab 10 / 20).</li>
+          <li><b>No-Limit Hold’em:</b> 2 verdeckte Handkarten + 5 Gemeinschaftskarten (Flop, Turn, River) inklusive offizieller All-In- und Side-Pot-Abrechnung.</li>
+          <li><b>Chips übergeben:</b> Jeder Spieler kann einem Mitspieler jederzeit Chips aus seinem freien Stack zuschieben – zwischen zwei Händen sofort wirksam (rettet auch Spieler bei 0 Chips).</li>
+          <li><b>Turnierende:</b> Gespielt wird, bis ein Champion alle Chips hält oder der Host die Runde zur offiziellen Endabrechnung beendet.</li>
+        </ul>
+      </section>
+    </div>
+
+    <!-- Step 2: Active Waiting Lobby -->
+    <div id="room-step" class="gt-menu-grid hidden">
+      <section class="gt-panel pk-lobby-stack" aria-label="Raumcode und Turniermodus">
+        <div class="gt-code-hero" style="margin-bottom: 0">
+          <span class="gt-code-hero-label">Raumcode</span>
+          <div id="room-code-display" class="gt-code-value">-----</div>
+          <div class="gt-copy-row">
+            <button id="btn-copy-code" class="gt-btn sm" type="button">
+              <i class="fa-regular fa-copy" aria-hidden="true"></i>
+              <span>Code kopieren</span>
+            </button>
+            <button id="btn-copy-link" class="gt-btn sm" type="button">
+              <i class="fa-solid fa-link" aria-hidden="true"></i>
+              <span>Link kopieren</span>
+            </button>
+          </div>
+        </div>
+
+        <p class="gt-status" style="margin: 0">
+          <span id="net-status" class="pk-status-chip">Verbinde…</span>
+        </p>
+
+        <div class="settings-box pk-format-box">
+          <div class="pk-format-row">
+            <span>Start-Stack (fix)</span>
+            <strong>1.500 Chips</strong>
+          </div>
+          <div class="pk-format-row">
+            <span>Start-Blinds</span>
+            <strong>10 / 20 (steigen alle 5 Hände)</strong>
+          </div>
+          <div class="pk-format-row">
+            <span>Chip-Transfer</span>
+            <strong>Direkt unter Spielern aktiv</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="gt-panel pk-lobby-stack" aria-labelledby="heading-seats">
+        <div class="pk-roster-header">
+          <h2 id="heading-seats" style="margin: 0">Sitzplätze am Tisch</h2>
+          <span class="gt-pill"><span id="roster-count">1</span> / 6</span>
+        </div>
+
+        <ul id="lobby-roster" class="pk-roster-list"></ul>
+
+        <p id="lobby-wait-hint" class="gt-sub" style="margin: 0">
+          Mindestens 2 Spieler werden für den Turnierstart benötigt.
+        </p>
+
+        <div class="gt-footer-bar" style="margin-top: auto">
+          <button id="btn-leave-lobby" class="gt-btn ghost" type="button">Verlassen</button>
+          <button id="btn-start-match" class="gt-btn primary" type="button" disabled>
+            <i class="fa-solid fa-play" aria-hidden="true"></i>
+            <span id="btn-start-label">Warte auf Mitspieler…</span>
+          </button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- 2. PRIVATE EMERALD POKER SALON -->
+  <section id="view-game" class="pk-salon hidden" aria-label="Pokertisch">
+    <!-- Salon Top Info & Utility Strip -->
+    <div class="pk-hud-bar">
+      <div class="pk-blind-strip">
+        <span class="pk-hud-chip pk-hud-gold">
+          <i class="fa-solid fa-coins" aria-hidden="true"></i>
+          <span>Hand <b id="hud-hand-num">#1</b></span>
+        </span>
+        <span id="hud-blind-pill" class="pk-hud-chip">
+          <span>Level <b id="hud-blind-lvl">1</b> &middot; Blinds <b id="hud-blind-vals">10 / 20</b></span>
+        </span>
+        <span id="hud-next-blind" class="pk-hud-subtle">Nächstes Level in 5 Händen</span>
+        <span id="hud-last-hand-flag" class="pk-hud-chip pk-hud-warn hidden">
+          <i class="fa-solid fa-flag-checkered" aria-hidden="true"></i>
+          <span>Letzte Hand vor Abrechnung</span>
+        </span>
+      </div>
+
+      <div class="pk-utility-strip">
+        <button id="btn-open-transfer" class="pk-util-btn" type="button" title="Einem Mitspieler Chips übergeben">
+          <i class="fa-solid fa-hand-holding-dollar" aria-hidden="true"></i>
+          <span>Chips geben</span>
+        </button>
+        <button id="btn-open-rankings" class="pk-util-btn" type="button" title="Poker-Handrangfolge anzeigen">
+          <i class="fa-solid fa-ranking-star" aria-hidden="true"></i>
+          <span>Hände</span>
+        </button>
+        <button id="btn-toggle-log" class="pk-util-btn" type="button" title="Tisch-Chronik ein-/ausblenden">
+          <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
+          <span>Chronik</span>
+        </button>
+        <button id="btn-open-abort" class="pk-util-btn danger hidden" type="button" title="Runde manuell beenden & abrechnen">
+          <i class="fa-solid fa-stop" aria-hidden="true"></i>
+          <span>Runde beenden</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Oval Poker Table Stage -->
+    <div id="table-stage" class="pk-table-stage">
+      <!-- Floating Animation Layer for Flying Cards & Chip Stacks -->
+      <div id="fx-layer" class="pk-fx-layer" aria-hidden="true"></div>
+
+      <!-- Sculpted Walnut Rail & Emerald Felt Oval -->
+      <div id="poker-table" class="pk-table-oval">
+        <div class="pk-table-leather">
+          <div class="pk-table-felt">
+            <div class="pk-table-track">
+              <!-- Subtle dealer shoe origin at top center -->
+              <div id="dealer-shoe" class="pk-dealer-shoe" aria-hidden="true">
+                <span>GREEN THUMB SALON</span>
+              </div>
+
+              <!-- Center Felt: Pot Display + 5 Community Cards + Sleek Winner Ribbon -->
+              <div class="pk-board-center">
+                <div id="pot-cluster" class="pk-pot-cluster">
+                  <div id="pot-chips-visual" class="pk-chip-tower" aria-hidden="true"></div>
+                  <div class="pk-pot-readout">
+                    <span class="pk-pot-label">Gesamt-Pot</span>
+                    <strong id="pot-total-val" class="pk-pot-amount">0</strong>
+                  </div>
+                  <div id="side-pots-row" class="pk-side-pots"></div>
+                </div>
+
+                <!-- 5 Community Card Slots -->
+                <div id="community-row" class="pk-community-row" aria-label="Gemeinschaftskarten">
+                  <div class="pk-card-slot" data-slot="0"></div>
+                  <div class="pk-card-slot" data-slot="1"></div>
+                  <div class="pk-card-slot" data-slot="2"></div>
+                  <div class="pk-card-slot" data-slot="3"></div>
+                  <div class="pk-card-slot" data-slot="4"></div>
+                </div>
+
+                <!-- Compact Felt Winner Ribbon (never obscures cards or seats) -->
+                <div id="showdown-banner" class="pk-showdown-ribbon hidden" role="status">
+                  <strong id="showdown-headline">Gewinner</strong>
+                  <span id="showdown-subline"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dynamic Seats Container anchored directly to the oval table rail -->
+        <div id="seats-layer" class="pk-seats-layer"></div>
+      </div>
+
+      <!-- Toast Notification Banner (Chip Transfers & Blind Escalations) -->
+      <div id="salon-toast" class="pk-toast hidden" role="status"></div>
+    </div>
+
+    <!-- Bottom Action Command Dock -->
+    <footer id="action-dock" class="pk-action-dock">
+      <!-- Inter-Hand / Showdown Controls in Dock -->
+      <div id="dock-hand-end" class="pk-dock-handend hidden">
+        <div class="pk-handend-row">
+          <div class="pk-handend-info">
+            <span class="pk-turn-dot"></span>
+            <span id="handend-status-text">Nächste Hand startet in Kürze…</span>
+          </div>
+          <div class="pk-showdown-controls">
+            <div id="reveal-btns" class="pk-reveal-group hidden">
+              <button id="btn-reveal-card0" class="pk-mini-pill gold" type="button" title="Erste Handkarte aufdecken">
+                <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                <span>1. Karte</span>
+              </button>
+              <button id="btn-reveal-card1" class="pk-mini-pill gold" type="button" title="Zweite Handkarte aufdecken">
+                <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                <span>2. Karte</span>
+              </button>
+              <button id="btn-reveal-both" class="pk-mini-pill gold" type="button" title="Beide Handkarten freiwillig zeigen">
+                <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                <span>Beide zeigen</span>
+              </button>
+            </div>
+            <button id="btn-pause-hand" class="pk-mini-pill" type="button">
+              <i id="icon-pause-hand" class="fa-solid fa-pause" aria-hidden="true"></i>
+              <span id="label-pause-hand">Pause für Chip-Tausch</span>
+            </button>
+            <button id="btn-next-hand-now" class="pk-mini-pill primary hidden" type="button">
+              <span>Nächste Hand</span>
+              <i class="fa-solid fa-forward-step" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+        <div class="pk-next-progress">
+          <div id="next-hand-bar" class="pk-next-bar"></div>
+        </div>
+      </div>
+      <!-- Waiting / Status State -->
+      <div id="dock-waiting" class="pk-dock-waiting">
+        <div class="pk-waiting-info">
+          <span id="waiting-status-dot" class="pk-turn-dot"></span>
+          <span id="waiting-text">Warte auf Spielzug…</span>
+        </div>
+        <div class="pk-waiting-extra">
+          <span id="hero-hand-pill-idle" class="pk-hand-strength hidden"></span>
+          <button id="btn-host-skip" class="pk-mini-pill warn hidden" type="button" title="Inaktiven Spieler automatisch Check/Fold ausführen lassen">
+            <i class="fa-solid fa-forward" aria-hidden="true"></i>
+            <span>Zug überspringen</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Active Turn Controls -->
+      <div id="dock-controls" class="pk-dock-controls hidden">
+        <div class="pk-controls-top">
+          <div class="pk-turn-prompt">
+            <span class="pk-your-turn-badge">Du bist am Zug</span>
+            <span id="hero-hand-pill-active" class="pk-hand-strength hidden"></span>
+          </div>
+
+          <div id="raise-composer" class="pk-raise-composer">
+            <div class="pk-presets-row">
+              <button class="pk-preset-btn" data-preset="min" type="button">Min</button>
+              <button class="pk-preset-btn" data-preset="half" type="button">1/2 Pot</button>
+              <button class="pk-preset-btn" data-preset="threequarter" type="button">3/4 Pot</button>
+              <button class="pk-preset-btn" data-preset="pot" type="button">Pot</button>
+              <button class="pk-preset-btn" data-preset="max" type="button">All-In</button>
+            </div>
+            <div class="pk-slider-row">
+              <button id="btn-raise-minus" class="pk-step-btn" type="button" aria-label="Einsatz verringern">
+                <i class="fa-solid fa-minus" aria-hidden="true"></i>
+              </button>
+              <input id="raise-slider" class="pk-slider" type="range" min="20" max="1500" step="10" value="40" aria-label="Einsatzhöhe wählen" />
+              <button id="btn-raise-plus" class="pk-step-btn" type="button" aria-label="Einsatz erhöhen">
+                <i class="fa-solid fa-plus" aria-hidden="true"></i>
+              </button>
+              <input id="raise-input" class="pk-raise-num" type="number" min="20" max="1500" step="10" value="40" aria-label="Einsatz als Zahl" />
+            </div>
+          </div>
+        </div>
+
+        <div class="pk-main-actions">
+          <button id="btn-act-fold" class="pk-act-btn fold" type="button">
+            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            <span>Passen</span>
+          </button>
+          <button id="btn-act-checkcall" class="pk-act-btn call" type="button">
+            <i class="fa-solid fa-check" aria-hidden="true"></i>
+            <span id="label-act-checkcall">Check</span>
+          </button>
+          <button id="btn-act-raise" class="pk-act-btn raise" type="button">
+            <i class="fa-solid fa-arrow-up" aria-hidden="true"></i>
+            <span id="label-act-raise">Erhöhen auf 40</span>
+          </button>
+        </div>
+      </div>
+    </footer>
+
+    <!-- Collapsible Side Drawer: Table Chronicle (Log) -->
+    <aside id="drawer-log" class="pk-drawer hidden" aria-labelledby="heading-log">
+      <div class="pk-drawer-head">
+        <h3 id="heading-log">Tisch-Chronik</h3>
+        <button id="btn-close-log" class="pk-icon-close" type="button" aria-label="Schließen">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+      </div>
+      <ul id="log-list" class="pk-log-list"></ul>
+    </aside>
+
+    <!-- Collapsible Side Drawer: Hand Rankings Cheat Sheet -->
+    <aside id="drawer-rankings" class="pk-drawer hidden" aria-labelledby="heading-rankings">
+      <div class="pk-drawer-head">
+        <h3 id="heading-rankings">Poker-Handrangfolge</h3>
+        <button id="btn-close-rankings" class="pk-icon-close" type="button" aria-label="Schließen">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+      </div>
+      <ol id="rankings-list" class="pk-rankings-list"></ol>
+    </aside>
+  </section>
+
+  <!-- 3. CHIP TRANSFERPOPOVER / DIALOG -->
+  <div id="modal-transfer" class="pk-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="heading-transfer">
+    <div class="pk-modal-card">
+      <div class="pk-modal-head">
+        <h2 id="heading-transfer">Chips an Mitspieler übergeben</h2>
+        <button id="btn-close-transfer" class="pk-icon-close" type="button" aria-label="Schließen">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+      </div>
+      <p id="transfer-timing-note" class="pk-modal-sub">
+        Zwischen zwei Händen sind übergebene Chips sofort spielbereit – während einer laufenden Hand ab der nächsten Hand.
+      </p>
+
+      <div class="pk-field-block">
+        <span class="pk-field-label">Empfänger am Tisch</span>
+        <div id="transfer-targets" class="pk-target-grid"></div>
+      </div>
+
+      <div class="pk-field-block">
+        <div class="pk-transfer-amount-head">
+          <span class="pk-field-label">Betrag wählen</span>
+          <span class="pk-transfer-avail">Verfügbar: <b id="transfer-max-label">0</b> Chips</span>
+        </div>
+
+        <div class="pk-quick-chips">
+          <button class="pk-chip-add" data-add="25" type="button">+25</button>
+          <button class="pk-chip-add" data-add="50" type="button">+50</button>
+          <button class="pk-chip-add" data-add="100" type="button">+100</button>
+          <button class="pk-chip-add" data-add="250" type="button">+250</button>
+          <button class="pk-chip-add" data-add="500" type="button">+500</button>
+          <button class="pk-chip-add" data-set="reset" type="button">Reset</button>
+        </div>
+
+        <div class="pk-slider-row" style="margin-top: 10px">
+          <input id="transfer-slider" class="pk-slider" type="range" min="10" max="1000" step="5" value="100" aria-label="Chip-Betrag per Regler" />
+          <input id="transfer-input" class="pk-raise-num" type="number" min="1" max="1500" step="5" value="100" aria-label="Chip-Betrag als Zahl" />
+        </div>
+      </div>
+
+      <p id="transfer-error" class="gt-error hidden" role="alert"></p>
+
+      <div class="pk-modal-actions">
+        <button id="btn-cancel-transfer" class="gt-btn ghost" type="button">Abbrechen</button>
+        <button id="btn-confirm-transfer" class="gt-btn primary" type="button">
+          <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
+          <span>Chips senden</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. HOST MANUAL END / ABORT CONFIRMATION DIALOG -->
+  <div id="modal-abort" class="pk-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="heading-abort">
+    <div class="pk-modal-card">
+      <div class="pk-modal-head">
+        <h2 id="heading-abort">Pokerrunde beenden &amp; abrechnen</h2>
+        <button id="btn-close-abort" class="pk-icon-close" type="button" aria-label="Schließen">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+      </div>
+      <p class="pk-modal-sub">
+        Wie möchtest du das Turnier beenden? Bei sofortigem Abbruch werden alle Einsätze der noch laufenden Hand fair an die jeweiligen Spieler zurückgebucht, bevor die Endrangliste erstellt wird.
+      </p>
+
+      <div class="pk-abort-choices">
+        <button id="btn-abort-after-hand" class="gt-btn" type="button">
+          <i class="fa-solid fa-flag-checkered" aria-hidden="true"></i>
+          <span>Nach aktueller Hand beenden</span>
+        </button>
+        <button id="btn-abort-now" class="gt-btn primary" type="button">
+          <i class="fa-solid fa-trophy" aria-hidden="true"></i>
+          <span>Sofort beenden &amp; abrechnen</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. MATCH OVER / GRAND FINALE STANDINGS -->
+  <div id="modal-finale" class="pk-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="finale-title">
+    <div class="pk-modal-card pk-finale-card">
+      <div class="pk-finale-header">
+        <div class="pk-trophy-emblem" aria-hidden="true">
+          <i class="fa-solid fa-crown"></i>
+        </div>
+        <h2 id="finale-title">Turniersieger</h2>
+        <p id="finale-subtitle" class="pk-modal-sub"></p>
+      </div>
+
+      <div class="pk-standings-wrap">
+        <table class="pk-standings-table">
+          <thead>
+            <tr>
+              <th>Rang</th>
+              <th>Spieler</th>
+              <th class="num">End-Chips</th>
+              <th class="num">Bilanz</th>
+              <th class="num">Hände</th>
+              <th class="num">Transfers</th>
+            </tr>
+          </thead>
+          <tbody id="finale-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="pk-modal-actions">
+        <button id="btn-finale-lobby" class="gt-btn ghost" type="button">Zurück zur Lobby</button>
+        <button id="btn-finale-rematch" class="gt-btn primary hidden" type="button">
+          <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
+          <span>Neues Turnier starten (1.500 Chips)</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js?v=20261214"></script>
+</body>
+</html>

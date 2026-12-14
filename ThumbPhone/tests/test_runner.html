@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ThumbPhone – Automated Test Runner</title>
+  <link rel="icon" type="image/svg+xml" href="../../shared/favicon.svg" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+      background: #152a20;
+      color: #eaf3ec;
+      padding: 28px;
+      line-height: 1.5;
+    }
+    .container { max-width: 880px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid rgba(173, 214, 189, 0.2);
+    }
+    h1 { font-size: 1.4rem; font-weight: 800; }
+    .summary {
+      font-size: 0.9rem;
+      font-weight: 700;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: #183024;
+    }
+    .summary.pass {
+      background: rgba(110, 231, 183, 0.16);
+      color: #6ee7b7;
+      border: 1px solid rgba(110, 231, 183, 0.4);
+    }
+    .summary.fail {
+      background: rgba(226, 134, 111, 0.18);
+      color: #f8c2b3;
+      border: 1px solid rgba(226, 134, 111, 0.45);
+    }
+    .test-list { display: flex; flex-direction: column; gap: 10px; }
+    .test-row {
+      background: #183024;
+      border: 1px solid rgba(173, 214, 189, 0.18);
+      border-radius: 12px;
+      padding: 12px 16px;
+    }
+    .test-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .badge {
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 6px;
+      margin-right: 10px;
+    }
+    .badge.pass { background: rgba(110, 231, 183, 0.2); color: #6ee7b7; }
+    .badge.fail { background: rgba(226, 134, 111, 0.22); color: #f8c2b3; }
+    .test-name { flex: 1; font-weight: 600; font-size: 0.92rem; }
+    .test-time { font-size: 0.8rem; color: #9eb9a8; font-variant-numeric: tabular-nums; }
+    .test-error {
+      margin-top: 8px;
+      padding: 10px;
+      border-radius: 8px;
+      background: #102119;
+      color: #f8c2b3;
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 0.78rem;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>ThumbPhone – Unit &amp; Large-Lobby Test Runner</h1>
+      <div id="summary" class="summary">Running tests…</div>
+    </header>
+    <div id="test-list" class="test-list"></div>
+  </div>
+
+  <script type="module">
+    import { runAllTests } from './unit.test.mjs';
+
+    const summaryEl = document.getElementById('summary');
+    const listEl = document.getElementById('test-list');
+
+    try {
+      const summary = await runAllTests();
+      window.__TEST_RESULTS__ = summary;
+      const ok = summary.failed === 0 && summary.total > 0;
+      summaryEl.textContent = `${summary.passed}/${summary.total} passed, ${summary.failed} failed`;
+      summaryEl.className = 'summary ' + (ok ? 'pass' : 'fail');
+      document.title = `[${ok ? 'PASS' : 'FAIL'}] ThumbPhone Tests (${summary.passed}/${summary.total})`;
+
+      for (const item of summary.results) {
+        const row = document.createElement('div');
+        row.className = 'test-row';
+        row.innerHTML = `<div class="test-head"><span class="badge ${item.status}">${item.status.toUpperCase()}</span><span class="test-name"></span><span class="test-time">${item.durationMs} ms</span></div>`;
+        row.querySelector('.test-name').textContent = item.name;
+        if (item.error) {
+          const pre = document.createElement('pre');
+          pre.className = 'test-error';
+          pre.textContent = item.error;
+          row.appendChild(pre);
+        }
+        listEl.appendChild(row);
+      }
+    } catch (err) {
+      summaryEl.textContent = 'FATAL LOAD ERROR';
+      summaryEl.className = 'summary fail';
+      const pre = document.createElement('pre');
+      pre.className = 'test-error';
+      pre.textContent = err && err.stack ? err.stack : String(err);
+      listEl.appendChild(pre);
+    }
+  </script>
+</body>
+</html>

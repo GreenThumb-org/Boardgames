@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
+  <title>ThumbPhone – Stille-Post-Zeichenspiel (Beliebig große Lobby)</title>
+  <link rel="icon" type="image/svg+xml" href="../shared/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <link rel="stylesheet" href="../shared/menu.css?v=20261211" />
+  <link rel="stylesheet" href="style.css?v=20261211" />
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+  <script src="../shared/menu-helpers.js?v=20261211"></script>
+</head>
+<body>
+  <!-- Canonical GreenThumbGames Topbar -->
+  <header class="gt-topbar">
+    <a class="gt-back" href="../index.html">&larr; Spieleübersicht</a>
+    <div class="gt-topbar-right">
+      <button id="btn-top-code" class="tp-top-pill hidden" type="button" title="Raumcode kopieren">
+        <i class="fa-solid fa-hashtag" aria-hidden="true"></i>
+        <span id="top-code-label">-----</span>
+      </button>
+      <button id="btn-mute" class="tp-top-pill tp-icon-pill" type="button" aria-label="Ton umschalten" title="Ton an/aus">
+        <i id="icon-mute" class="fa-solid fa-volume-high" aria-hidden="true"></i>
+      </button>
+      <button id="btn-top-lobby" class="tp-top-pill hidden" type="button" title="Zurück zur Lobby">
+        <i class="fa-solid fa-users" aria-hidden="true"></i>
+        <span>Lobby</span>
+      </button>
+      <button id="btn-top-leave" class="tp-top-pill danger hidden" type="button" title="Raum verlassen">
+        <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
+        <span>Verlassen</span>
+      </button>
+      <span class="gt-brand">GreenThumb<span>Games</span></span>
+    </div>
+  </header>
+
+  <!-- 1. MENU & UNLIMITED LOBBY -->
+  <main id="view-lobby" class="gt-shell">
+    <div class="gt-hero">
+      <div class="gt-hero-head">
+        <h1 class="gt-title">Thumb<span>Phone</span></h1>
+        <span class="gt-pill"><i class="fa-solid fa-users" aria-hidden="true"></i> Online &middot; Beliebig große Lobby</span>
+      </div>
+      <p class="gt-lead">
+        Stille Post mit Zeichenblock und ohne Spielerlimit: Jeder denkt sich einen verrückten Satz aus – danach wird reihum gezeichnet, geraten und am Ende jedes Album gemeinsam enthüllt!
+      </p>
+    </div>
+
+    <!-- Step 1: Start / Join -->
+    <div id="connect-step" class="gt-menu-grid">
+      <section class="gt-panel" aria-labelledby="heading-start">
+        <h2 id="heading-start">Spiel starten</h2>
+        <p class="gt-sub">Erstelle eine offene Lobby für beliebig viele Mitspieler oder teste sofort eine Runde mit Zeichen-Bots.</p>
+
+        <label class="gt-field" for="input-name">
+          <span>Dein Name</span>
+          <input id="input-name" class="gt-input" type="text" maxlength="18" autocomplete="nickname" placeholder="z.B. Picasso" />
+        </label>
+
+        <div class="gt-btn-row" style="margin-bottom: 16px">
+          <button id="btn-create-room" class="gt-btn primary" type="button">
+            <i class="fa-solid fa-plus" aria-hidden="true"></i>
+            <span>Lobby erstellen</span>
+          </button>
+          <button id="btn-solo-bots" class="gt-btn ghost" type="button">
+            <i class="fa-solid fa-robot" aria-hidden="true"></i>
+            <span>Solo mit Bots</span>
+          </button>
+        </div>
+
+        <label class="gt-field" for="input-code" style="margin-bottom: 6px">
+          <span>Mit Raumcode beitreten</span>
+          <div class="tp-join-inline">
+            <input id="input-code" class="gt-input tp-code-inline" type="text" maxlength="5" spellcheck="false" autocomplete="off" placeholder="ABCDE" />
+            <button id="btn-join-room" class="gt-btn" type="button">Beitreten</button>
+          </div>
+        </label>
+        <p id="lobby-error" class="gt-error hidden" role="alert"></p>
+      </section>
+
+      <section class="gt-panel" aria-labelledby="heading-rules">
+        <h2 id="heading-rules">So funktioniert’s</h2>
+        <ul class="gt-rules">
+          <li><b>Kein Spielerlimit:</b> Egal ob zu zweit, zu acht oder mit 30+ Leuten im selben Raum – alle Alben wandern gleichzeitig im Kreis weiter.</li>
+          <li><b>Satz &rarr; Bild &rarr; Tipp:</b> Du siehst immer nur das Werk der Person direkt vor dir, niemals den ursprünglichen Start-Satz.</li>
+          <li><b>4 Spielmodi:</b> Klassisch, Blindflug (unsichtbare Tinte!), Kopierwerk (Abzeichnen unter Zeitdruck) und Blitzrunde.</li>
+          <li><b>Große Album-Show:</b> Am Ende präsentiert ihr alle Ketten Schritt für Schritt mit Live-Reaktionen, Zeitraffer und PNG-Download.</li>
+        </ul>
+      </section>
+    </div>
+
+    <!-- Step 2: Active Room Lobby -->
+    <div id="room-step" class="gt-menu-grid hidden">
+      <!-- Left Column: Code + Game Settings -->
+      <section class="gt-panel tp-stack" aria-label="Raumcode und Einstellungen">
+        <div class="gt-code-hero" style="margin-bottom: 0">
+          <span class="gt-code-hero-label">Raumcode</span>
+          <div id="room-code-display" class="gt-code-value">-----</div>
+          <div class="gt-copy-row">
+            <button id="btn-copy-code" class="gt-btn sm" type="button">
+              <i class="fa-regular fa-copy" aria-hidden="true"></i>
+              <span>Code kopieren</span>
+            </button>
+            <button id="btn-copy-link" class="gt-btn sm" type="button">
+              <i class="fa-solid fa-link" aria-hidden="true"></i>
+              <span>Link kopieren</span>
+            </button>
+          </div>
+        </div>
+
+        <p class="gt-status" style="margin: 0">
+          <span id="net-status" class="tp-status-chip">Verbinde…</span>
+        </p>
+
+        <div class="settings-box tp-settings-box">
+          <div>
+            <span class="gt-label">Spielmodus</span>
+            <div id="opt-mode-group" class="seg-group" role="group" aria-label="Spielmodus">
+              <button class="seg-btn active" data-mode="classic" type="button">Klassisch</button>
+              <button class="seg-btn" data-mode="blind" type="button">Blindflug</button>
+              <button class="seg-btn" data-mode="copycat" type="button">Kopierwerk</button>
+              <button class="seg-btn" data-mode="express" type="button">Blitz</button>
+            </div>
+            <p id="mode-desc" class="tp-mode-desc">Satz schreiben, zeichnen und raten im Wechsel – das Original-Prinzip.</p>
+          </div>
+
+          <div class="tp-settings-row">
+            <label class="tp-setting-field" for="opt-chain">
+              <span class="gt-label">Kettenlänge</span>
+              <select id="opt-chain" class="gt-select">
+                <option value="auto" selected>Automatisch (empfohlen)</option>
+                <option value="4">Kurz (4 Schritte)</option>
+                <option value="6">Mittel (6 Schritte)</option>
+                <option value="8">Lang (8 Schritte)</option>
+                <option value="full">Volle Kette (jeder Spieler)</option>
+              </select>
+            </label>
+
+            <label class="tp-setting-field" for="opt-time">
+              <span class="gt-label">Zeichenzeit</span>
+              <select id="opt-time" class="gt-select">
+                <option value="45">Schnell (45 Sek.)</option>
+                <option value="75" selected>Normal (75 Sek.)</option>
+                <option value="105">Entspannt (105 Sek.)</option>
+                <option value="0">Kein Zeitlimit</option>
+              </select>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Unlimited Player Roster -->
+      <section class="gt-panel tp-stack" aria-label="Mitspieler in der Lobby">
+        <div class="tp-roster-header">
+          <div>
+            <h2 style="margin-bottom: 2px">
+              Lobby (<span id="roster-count">1</span> Spieler)
+            </h2>
+            <p id="chain-preview-text" class="tp-subtle">Kein Limit &middot; Alle spielen gleichzeitig</p>
+          </div>
+          <div id="bot-controls" class="tp-bot-controls">
+            <button id="btn-add-bot" class="mini-btn tp-mini-btn" type="button" title="Zeichen-Bot hinzufügen">
+              <i class="fa-solid fa-robot" aria-hidden="true"></i> + Bot
+            </button>
+            <button id="btn-remove-bot" class="mini-btn tp-mini-btn" type="button" title="Bot entfernen">
+              &minus; Bot
+            </button>
+          </div>
+        </div>
+
+        <div class="roster-box tp-roster-box">
+          <div id="roster-grid" class="tp-roster-grid" aria-live="polite"></div>
+        </div>
+
+        <div id="spectator-lobby-note" class="tp-info-banner hidden"></div>
+        <p id="room-hint" class="gt-status" style="margin: 0"></p>
+
+        <div class="gt-footer-bar" style="margin-top: auto">
+          <button id="btn-leave-room" class="gt-btn ghost" type="button">Verlassen</button>
+          <button id="btn-start-match" class="gt-btn primary" type="button">
+            <i class="fa-solid fa-play" aria-hidden="true"></i>
+            <span>Runde starten</span>
+          </button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- 2. ACTIVE GAMEPLAY STAGE (PROMPT / DRAW / GUESS / SPECTATOR) -->
+  <main id="view-play" class="tp-stage hidden">
+    <!-- Unified Top Status & Timer Bar -->
+    <section class="tp-hud-bar" aria-label="Rundenstatus">
+      <div class="tp-hud-left">
+        <span id="hud-step-pill" class="gt-pill">Schritt 1 / 6</span>
+        <div class="tp-progress-Cluster">
+          <span id="hud-ready-text" class="tp-ready-count">0 / 0 fertig</span>
+          <div class="tp-progress-track" aria-hidden="true">
+            <div id="hud-ready-fill" class="tp-progress-fill" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tp-hud-right">
+        <div id="hud-timer-box" class="tp-timer-pill">
+          <i class="fa-regular fa-clock" aria-hidden="true"></i>
+          <span id="hud-timer-text">01:15</span>
+        </div>
+        <button id="btn-host-skip-step" class="gt-btn sm ghost hidden" type="button" title="Aktuellen Schritt für alle abschließen">
+          <i class="fa-solid fa-forward-step" aria-hidden="true"></i>
+          <span>Weiter</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Live Avatar Readiness Strip (scales cleanly to 50+ players) -->
+    <div id="hud-avatar-strip" class="tp-avatar-strip" aria-label="Spielerstatus"></div>
+
+    <!-- 2A. PROMPT TASK (Step 0: Invent a sentence) -->
+    <section id="task-prompt" class="tp-card tp-prompt-card hidden" aria-labelledby="prompt-heading">
+      <div class="tp-prompt-illust" aria-hidden="true">
+        <i class="fa-solid fa-feather-pointed"></i>
+      </div>
+      <h2 id="prompt-heading">Denk dir einen verrückten Satz aus!</h2>
+      <p class="tp-card-sub">Die nächste Person in der Kette muss genau das zeichnen, was du jetzt schreibst.</p>
+
+      <div class="tp-input-stack">
+        <div class="tp-prompt-input-wrap">
+          <input id="input-prompt" class="gt-input tp-big-input" type="text" maxlength="100" autocomplete="off" placeholder="z.B. Ein Pinguin beim Vorstellungsgespräch…" />
+          <button id="btn-random-prompt" class="gt-btn sm" type="button" title="Zufällige Idee würfeln">
+            <i class="fa-solid fa-dice" aria-hidden="true"></i>
+            <span>Idee</span>
+          </button>
+        </div>
+
+        <div class="tp-submit-row">
+          <span id="prompt-status-hint" class="tp-subtle">Bis zu 100 Zeichen</span>
+          <button id="btn-submit-prompt" class="gt-btn primary" type="button">
+            <i class="fa-solid fa-check" aria-hidden="true"></i>
+            <span>Fertig!</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2B. DRAW TASK (Studio Easel) -->
+    <section id="task-draw" class="tp-studio-wrap hidden" aria-label="Zeichenstudio">
+      <!-- Prompt Header above Canvas -->
+      <div class="tp-target-banner">
+        <div class="tp-target-text-col">
+          <span id="draw-instruction-label" class="tp-target-verb">Zeichne:</span>
+          <strong id="draw-prompt-text" class="tp-target-prompt">Ein Pinguin beim Vorstellungsgespräch</strong>
+        </div>
+        <div class="tp-target-actions">
+          <span id="blind-mode-badge" class="tp-mode-tag warn hidden">
+            <i class="fa-solid fa-eye-slash" aria-hidden="true"></i> Blindflug: Tinte verblasst!
+          </span>
+          <button id="btn-toggle-ref" class="gt-btn sm hidden" type="button">
+            <i class="fa-regular fa-image" aria-hidden="true"></i>
+            <span>Vorlage einblenden</span>
+          </button>
+          <button id="btn-submit-draw" class="gt-btn primary" type="button">
+            <i class="fa-solid fa-check" aria-hidden="true"></i>
+            <span>Fertig!</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Copycat Reference Preview Drawer -->
+      <div id="copy-ref-drawer" class="tp-copy-ref hidden">
+        <div class="tp-copy-ref-head">
+          <span>Vorlage der vorherigen Person – präge sie dir ein und zeichne sie nach!</span>
+          <button id="btn-close-ref" class="mini-btn tp-mini-btn" type="button">Ausblenden</button>
+        </div>
+        <canvas id="copy-ref-canvas" class="tp-ref-canvas" width="800" height="500"></canvas>
+      </div>
+
+      <!-- Main Studio Grid: Left Palette, Center Easel, Right Tools -->
+      <div class="tp-easel-layout">
+        <!-- Color Palette Panel -->
+        <aside class="tp-tool-panel tp-palette-panel" aria-label="Farbpalette">
+          <div id="color-grid" class="tp-color-grid"></div>
+          <div class="tp-custom-color-row">
+            <label class="tp-color-picker-label" for="input-custom-color" title="Eigene Farbe wählen">
+              <i class="fa-solid fa-eye-dropper" aria-hidden="true"></i>
+              <span>Farbe</span>
+              <input id="input-custom-color" type="color" value="#131917" />
+            </label>
+            <button id="btn-paper-bg" class="tp-tool-chip" type="button" title="Hintergrund mit gewählter Farbe füllen">
+              <i class="fa-solid fa-fill" aria-hidden="true"></i>
+              <span>Papier</span>
+            </button>
+          </div>
+        </aside>
+
+        <!-- Center 16:10 Drawing Canvas -->
+        <div class="tp-canvas-stage">
+          <div id="canvas-frame" class="tp-canvas-frame">
+            <canvas id="draw-canvas" width="800" height="500"></canvas>
+            <div id="canvas-locked-overlay" class="tp-canvas-locked hidden">
+              <div class="tp-locked-pill">
+                <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+                <span>Zeichnung eingereicht – klicke „Bearbeiten“, falls du noch etwas ändern willst.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tools, Brush Sizes & Undo/Redo -->
+        <aside class="tp-tool-panel tp-tools-aside" aria-label="Zeichenwerkzeuge">
+          <div id="tool-buttons" class="tp-tools-grid" role="group" aria-label="Werkzeugwahl">
+            <button class="tp-tool-btn active" data-tool="brush" type="button" title="Pinsel (B)">
+              <i class="fa-solid fa-paintbrush" aria-hidden="true"></i>
+              <span>Pinsel</span>
+            </button>
+            <button class="tp-tool-btn" data-tool="fill" type="button" title="Fläche füllen (F)">
+              <i class="fa-solid fa-fill-drip" aria-hidden="true"></i>
+              <span>Füllen</span>
+            </button>
+            <button class="tp-tool-btn" data-tool="erase" type="button" title="Radierer (E)">
+              <i class="fa-solid fa-eraser" aria-hidden="true"></i>
+              <span>Radierer</span>
+            </button>
+            <button class="tp-tool-btn" data-tool="line" type="button" title="Gerade Linie (L)">
+              <i class="fa-solid fa-slash" aria-hidden="true"></i>
+              <span>Linie</span>
+            </button>
+            <button class="tp-tool-btn" data-tool="rect" type="button" title="Rechteck (R, Shift = Quadrat)">
+              <i class="fa-regular fa-square" aria-hidden="true"></i>
+              <span>Rechteck</span>
+            </button>
+            <button class="tp-tool-btn" data-tool="ellipse" type="button" title="Kreis / Ellipse (C, Shift = Kreis)">
+              <i class="fa-regular fa-circle" aria-hidden="true"></i>
+              <span>Kreis</span>
+            </button>
+          </div>
+
+          <button id="btn-shape-fill-toggle" class="tp-shape-toggle hidden" type="button">
+            <i class="fa-solid fa-square" aria-hidden="true"></i>
+            <span>Form gefüllt: Aus</span>
+          </button>
+
+          <div id="size-buttons" class="tp-sizes-row" role="group" aria-label="Strichstärke"></div>
+
+          <div class="tp-history-row">
+            <button id="btn-undo" class="tp-tool-chip" type="button" disabled title="Rückgängig (Strg+Z)">
+              <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
+              <span>Zurück</span>
+            </button>
+            <button id="btn-redo" class="tp-tool-chip" type="button" disabled title="Wiederholen (Strg+Y)">
+              <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
+              <span>Vor</span>
+            </button>
+            <button id="btn-clear-canvas" class="tp-tool-chip danger" type="button" title="Blatt leeren">
+              <i class="fa-regular fa-trash-can" aria-hidden="true"></i>
+              <span>Leeren</span>
+            </button>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 2C. GUESS TASK (Describe a drawing) -->
+    <section id="task-guess" class="tp-guess-wrap hidden" aria-labelledby="guess-heading">
+      <div class="tp-guess-header">
+        <h2 id="guess-heading">Was stellt diese Zeichnung dar?</h2>
+        <p class="tp-card-sub">Beschreibe genau, was du erkennst – die nächste Person zeichnet deinen Text!</p>
+      </div>
+
+      <div class="tp-guess-canvas-box">
+        <canvas id="guess-canvas" width="800" height="500"></canvas>
+      </div>
+
+      <div class="tp-card tp-guess-input-card">
+        <div class="tp-prompt-input-wrap">
+          <input id="input-guess" class="gt-input tp-big-input" type="text" maxlength="100" autocomplete="off" placeholder="Was siehst du hier?" />
+          <button id="btn-submit-guess" class="gt-btn primary" type="button">
+            <i class="fa-solid fa-check" aria-hidden="true"></i>
+            <span>Absenden</span>
+          </button>
+        </div>
+        <span id="guess-status-hint" class="tp-subtle">Tipp: Sei konkret und kreativ – keine Buchstaben verraten!</span>
+      </div>
+    </section>
+
+    <!-- 2D. SPECTATOR WAITING VIEW (For late joiners in a running huge lobby) -->
+    <section id="task-spectator" class="tp-card tp-prompt-card hidden">
+      <div class="tp-prompt-illust" aria-hidden="true">
+        <i class="fa-solid fa-binoculars"></i>
+      </div>
+      <h2>Runde läuft gerade!</h2>
+      <p class="tp-card-sub">
+        Du bist als Zuschauer live dabei. Sobald die Alben fertig sind, siehst du die komplette Präsentation mit und spielst in der nächsten Runde automatisch aktiv mit!
+      </p>
+    </section>
+  </main>
+
+  <!-- 3. SHOWTIME / ALBUM PRESENTATION STAGE -->
+  <main id="view-reveal" class="tp-reveal-stage hidden">
+    <header class="tp-reveal-top">
+      <div>
+        <h1 id="reveal-heading" class="tp-reveal-title">Album von <span>Spieler</span></h1>
+        <p id="reveal-subtitle" class="tp-subtle">Gemeinsame Präsentation – reagiert live auf eure Favoriten!</p>
+      </div>
+
+      <div class="tp-reveal-controls">
+        <button id="btn-download-album" class="gt-btn sm" type="button" title="Dieses Album als PNG-Bild herunterladen">
+          <i class="fa-solid fa-download" aria-hidden="true"></i>
+          <span>Album als PNG</span>
+        </button>
+        <button id="btn-reveal-autoplay" class="gt-btn sm ghost hidden" type="button" title="Automatisch alle 3,5 Sek. weiterblättern">
+          <i class="fa-solid fa-play" aria-hidden="true"></i>
+          <span>Auto-Show</span>
+        </button>
+        <button id="btn-reveal-next" class="gt-btn primary hidden" type="button">
+          <span>Nächster Eintrag</span>
+          <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Scrollable Book Tabs for Unlimited Players -->
+    <nav id="reveal-book-tabs" class="tp-book-tabs" aria-label="Spieler-Alben"></nav>
+
+    <!-- Story Feed of the Current Album -->
+    <section id="reveal-timeline" class="tp-timeline" aria-live="polite"></section>
+
+    <!-- Hall of Fame & Post-Show Actions (shown when all books are revealed) -->
+    <section id="reveal-finale-panel" class="gt-panel tp-finale-panel hidden">
+      <div class="tp-finale-head">
+        <h2>Alle Alben enthüllt!</h2>
+        <p class="tp-card-sub">Ihr könnt jetzt frei durch alle Spieler-Alben oben klicken und eure Lieblingsketten als PNG speichern.</p>
+      </div>
+
+      <div id="hall-of-fame" class="tp-hof-grid"></div>
+
+      <div class="gt-footer-bar">
+        <button id="btn-finale-lobby" class="gt-btn" type="button">
+          <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+          <span>Zurück zur Lobby</span>
+        </button>
+        <button id="btn-finale-rematch" class="gt-btn primary hidden" type="button">
+          <i class="fa-solid fa-rotate" aria-hidden="true"></i>
+          <span>Sofort neue Runde starten</span>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    window.addEventListener('DOMContentLoaded', function () {
+      if (!window.GTMenu) return;
+      GTMenu.bindCopyLink('btn-copy-link', function () {
+        return (document.getElementById('room-code-display') || {}).textContent;
+      });
+      GTMenu.prefillCodeFromUrl('input-code');
+    });
+  </script>
+  <script type="module" src="js/main.js?v=20261211"></script>
+</body>
+</html>

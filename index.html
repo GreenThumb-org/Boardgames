@@ -635,7 +635,7 @@
         '3ManChess', 'AmoungThumb', 'ArchitectVsRunner', 'Battleship',
         'ChessVSCheckers', 'Flottenkampf', 'FuchsUndHenne', 'MenschAergereDichNicht', 'PaiSho', 'Pascheln',
         'PlanetForge', 'PosePop', 'PrismDuel', 'SacraficialChess', 'SlowRoads',
-        'Stack', 'StickBrawl', 'TableHockey', 'ThumbParty', 'TrickyTowers', 'Ubongo', 'UltimateTTT', 'VoxelBlade'
+        'Stack', 'StickBrawl', 'TableHockey', 'TexasHoldemPoker', 'ThumbParty', 'ThumbPhone', 'TrickyTowers', 'Ubongo', 'UltimateTTT', 'VoxelBlade'
       ];
 
       const CATEGORY_MAP = {
@@ -649,6 +649,7 @@
         'PaiSho': 'board',
         'PrismDuel': 'board',
         'SacraficialChess': 'board',
+        'TexasHoldemPoker': 'board',
         'Ubongo': 'board',
         'UltimateTTT': 'board',
         'PlanetForge': 'action',
@@ -956,11 +957,12 @@
         let folders = await discoverFromDirectoryListing();
         if (folders.length === 0) folders = await discoverFromGitHubApi();
         if (folders.length > 0) {
-          saveCachedFolders(folders);
-          return folders;
+          const merged = filterFolders([...folders, ...FALLBACK_FOLDERS]);
+          saveCachedFolders(merged);
+          return merged;
         }
         const cached = readCachedFolders();
-        return cached.length > 0 ? cached : FALLBACK_FOLDERS;
+        return cached.length > 0 ? filterFolders([...cached, ...FALLBACK_FOLDERS]) : FALLBACK_FOLDERS;
       }
 
       function cardCategory(card) {

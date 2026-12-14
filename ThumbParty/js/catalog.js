@@ -7,10 +7,10 @@ const IGNORE_DIRS = new Set(['shared', 'node_modules', '.git', '.github', '.vsco
 const CACHE_KEY = 'gt_discovered_game_folders_v1';
 const DEFAULT_REPO = { owner: 'GreenThumb-org', repo: 'Boardgames' };
 const FALLBACK_FOLDERS = [
-  '3ManChess', 'AmoungThumb', 'ArchitectVsRunner', 'Battleship',
+  '3ManChess', 'AmoungThumb', 'ArchitectVsRunner', 'Battleship', 'Bausteine',
   'ChessVSCheckers', 'Flottenkampf', 'FuchsUndHenne', 'MenschAergereDichNicht', 'PaiSho', 'Pascheln',
   'PlanetForge', 'PosePop', 'PrismDuel', 'SlowRoads',
-  'Stack', 'StickBrawl', 'TableHockey', 'TrickyTowers', 'Ubongo', 'UltimateTTT', 'VoxelBlade'
+  'Stack', 'StickBrawl', 'TableHockey', 'TexasHoldemPoker', 'TrickyTowers', 'Ubongo', 'UltimateTTT', 'VoxelBlade'
 ];
 
 // Active discovered catalog (populated dynamically at runtime, or via setCatalogGames in tests)
