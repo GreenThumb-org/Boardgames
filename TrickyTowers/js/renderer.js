@@ -996,7 +996,7 @@ export class TrickyRenderer {
 
   /** @private */
   _drawFinishLine(ctx, tower, spanW) {
-    const fy = -(tower.finishHeightCells || 22) * CELL;
+    const fy = -(tower.finishHeightCells || 18) * CELL;
     const hw = Math.max(ISLAND_W * 0.95, spanW * 0.48);
 
     ctx.save();
@@ -1031,7 +1031,7 @@ export class TrickyRenderer {
 
   /** @private */
   _drawLaserLine(ctx, tower, spanW) {
-    const ly = -(tower.laserHeightCells || 14) * CELL;
+    const ly = -(tower.laserHeightCells || 11) * CELL;
     const hw = Math.max(ISLAND_W * 0.95, spanW * 0.48);
     const violated = (tower.laserViolationTimer || 0) > 0;
     const pulse = 0.65 + 0.35 * Math.sin(this.time * (violated ? 20 : 6));
@@ -1082,7 +1082,7 @@ export class TrickyRenderer {
 
   /** @private */
   _drawFinishHoldRing(ctx, vp, tower) {
-    const fyWorld = -(tower.finishHeightCells || 22) * CELL;
+    const fyWorld = -(tower.finishHeightCells || 18) * CELL;
     const screenY = clamp(vp.anchorY + (fyWorld - vp.camY) * vp.scale, vp.colY + 95, vp.colY + vp.colH - 60);
     const cx = vp.camX;
     const cy = screenY - 36;
@@ -1235,7 +1235,7 @@ export class TrickyRenderer {
       ctx.fillText(`${tower.bricksPlaced || 0} St.`, textLeft + maxH * 16 + 8, subY);
     } else {
       const hCells = (tower.heightCells || 0).toFixed(1);
-      const goalSuffix = mode === 'race' ? ` / ${tower.finishHeightCells || 22}` : '';
+      const goalSuffix = mode === 'race' ? ` / ${tower.finishHeightCells || 18}` : '';
       ctx.fillStyle = '#cbd5e1';
       ctx.font = '600 11px system-ui, -apple-system, sans-serif';
       ctx.fillText(`Höhe ${hCells}${goalSuffix} · ${tower.bricksPlaced || 0} St.`, textLeft, subY);
