@@ -721,6 +721,122 @@ body {
   color: var(--gt-emerald);
 }
 
+/* ---------- Universal Free Join Lobby Panel & Visibility Toggle ---------- */
+.gt-fj-vis-bar {
+  margin: 0 0 14px;
+}
+
+.gt-fj-vis-label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--gt-muted);
+  margin-bottom: 6px;
+}
+
+.gt-fj-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.gt-fj-seg-btn {
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--gt-line-strong);
+  background: var(--gt-surface-inset);
+  color: var(--gt-muted);
+  font: 700 12.5px/1.2 var(--gt-font-ui);
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.gt-fj-seg-btn.active {
+  background: rgba(205, 226, 145, 0.16);
+  border-color: var(--gt-gold);
+  color: var(--gt-gold);
+}
+
+.gt-fj-panel {
+  margin-top: 20px;
+}
+
+.gt-fj-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.gt-fj-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(110, 231, 183, 0.12);
+  border: 1px solid rgba(110, 231, 183, 0.34);
+  color: var(--gt-emerald, #6ee7b7);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.gt-fj-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #52e0a3;
+  box-shadow: 0 0 8px #52e0a3;
+}
+
+.gt-fj-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gt-fj-empty {
+  padding: 14px 16px;
+  border-radius: var(--gt-radius-sm);
+  background: var(--gt-surface-inset);
+  border: 1px dashed var(--gt-line-strong);
+  color: var(--gt-muted);
+  font-size: 13.5px;
+  text-align: center;
+}
+
+.gt-fj-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: var(--gt-radius-sm);
+  background: var(--gt-surface-inset);
+  border: 1px solid var(--gt-line-strong);
+}
+
+.gt-fj-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gt-fj-info strong {
+  font-size: 14px;
+  color: var(--gt-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gt-fj-meta {
+  font-size: 12px;
+  color: var(--gt-muted);
+  font-weight: 600;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .gt-btn, .gt-topbar a.gt-back { transition: none; }
 }

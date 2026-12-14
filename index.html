@@ -10,9 +10,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <link rel="stylesheet" href="shared/menu.css?v=20261209g">
+  <link rel="stylesheet" href="shared/menu.css?v=20261215">
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
-  <script src="shared/menu-helpers.js?v=20261209b"></script>
+  <script src="shared/menu-helpers.js?v=20261215"></script>
+  <script src="shared/free-join.js?v=20261215"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -1377,30 +1378,15 @@
         renderGrid();
       });
 
-      /* ---------- Live Open Free-Join Rooms Watcher (All Games + Blackjack Salon) ---------- */
+      /* ---------- Live Open Free-Join Rooms Watcher (All 27 Games + Blackjack Salon) ---------- */
       (function initOpenTablesHub() {
         const barEl = document.getElementById('open-tables-hub');
         const listEl = document.getElementById('open-tables-hub-list');
         const countBadge = document.getElementById('open-tables-hub-count');
-        if (!barEl || !listEl) return;
+        if (!barEl || !listEl || !window.GTFreeJoin) return;
 
-        const BJ_PREFIX = 'greenthumb-blackjack-tables-v1/';
-        const ALL_PREFIX = 'greenthumb-open-rooms-v1/';
-        const TTL = 32000;
-        const BROKERS = [
-          'wss://broker.emqx.io:8084/mqtt',
-          'wss://broker.hivemq.com:8884/mqtt',
-          'wss://test.mosquitto.org:8081'
-        ];
-        const tables = new Map();
-
-        function renderOpenBar() {
-          const now = Date.now();
-          for (const [k, v] of tables.entries()) {
-            if (now - v.ts > TTL) tables.delete(k);
-          }
-          const items = Array.from(tables.values()).sort((a, b) => (b.playerCount - a.playerCount) || (b.ts - a.ts));
-          if (items.length === 0) {
+        function renderOpenBar(items) {
+          if (!items || items.length === 0) {
             barEl.classList.remove('visible');
             listEl.replaceChildren();
             return;
@@ -1413,17 +1399,23 @@
           for (const t of items) {
             const a = document.createElement('a');
             a.className = 'open-table-card';
-            const baseHref = t.href || 'Blackjack/index.html';
+            const baseHref = t.href || (t.folder + '/index.html');
             a.href = baseHref + '?code=' + encodeURIComponent(t.code) + '&join=1';
 
+            const card = cardsByFolder.get(t.folder);
+            const displayTitle = t.folder === 'Blackjack'
+              ? (t.title || 'Blackjack Salon')
+              : ((card && card.title) || t.title || t.folder);
+
             const nameB = document.createElement('strong');
-            nameB.textContent = t.label;
+            nameB.textContent = displayTitle;
 
             const seats = document.createElement('span');
             seats.className = 'open-table-seats';
+            const hostPrefix = t.hostName ? (t.hostName + ' · ') : '';
             seats.textContent = t.maxPlayers
-              ? (t.playerCount + '/' + t.maxPlayers + ' Spieler')
-              : ('Code ' + t.code);
+              ? (hostPrefix + t.playerCount + '/' + t.maxPlayers + ' Spieler')
+              : (hostPrefix + 'Code ' + t.code);
 
             const cta = document.createElement('span');
             cta.className = 'open-table-join';
@@ -1435,89 +1427,11 @@
           listEl.replaceChildren(frag);
         }
 
-        function ingestBlackjack(code, d) {
-          if (!code || code.length !== 5) return;
-          const key = 'bj:' + code;
-          if (!d || !d.isOpen || d.playerCount >= d.maxPlayers || (d.ts && Date.now() - d.ts > TTL)) {
-            if (tables.delete(key)) renderOpenBar();
-            return;
-          }
-          tables.set(key, {
-            code,
-            href: 'Blackjack/index.html',
-            label: String(d.tableName || 'Blackjack Salon').slice(0, 28),
-            playerCount: Math.max(1, Number(d.playerCount) || 1),
-            maxPlayers: Math.max(1, Number(d.maxPlayers) || 6),
-            ts: d.ts || Date.now()
-          });
-          renderOpenBar();
-        }
-
-        function ingestUniversal(code, d) {
-          if (!code || code.length !== 5) return;
-          const key = 'all:' + code;
-          if (!d || !d.isOpen || !d.folder || (d.ts && Date.now() - d.ts > TTL)) {
-            if (tables.delete(key)) renderOpenBar();
-            return;
-          }
-          if (d.folder === 'Blackjack') return; // Handled by richer Blackjack Salon listing
-          const card = cardsByFolder.get(d.folder);
-          const gameTitle = (card && card.title) || d.title || d.folder;
-          tables.set(key, {
-            code,
-            href: d.href || (d.folder + '/index.html'),
-            label: String(gameTitle).slice(0, 28),
-            playerCount: Math.max(1, Number(d.playerCount) || 1),
-            maxPlayers: Number(d.maxPlayers) || 0,
-            ts: d.ts || Date.now()
-          });
-          renderOpenBar();
-        }
-
-        if (typeof BroadcastChannel !== 'undefined') {
-          try {
-            const bcBj = new BroadcastChannel('gt_blackjack_tables_v1');
-            bcBj.onmessage = (ev) => { if (ev.data) ingestBlackjack(ev.data.code, ev.data.listing); };
-          } catch {}
-          try {
-            const bcAll = new BroadcastChannel('gt_open_rooms_v1');
-            bcAll.onmessage = (ev) => { if (ev.data) ingestUniversal(ev.data.code, ev.data.listing); };
-          } catch {}
-        }
-
-        if (window.mqtt && typeof window.mqtt.connect === 'function') {
-          BROKERS.forEach((url) => {
-            try {
-              const c = window.mqtt.connect(url, {
-                clientId: 'gthub_open_' + Math.random().toString(36).slice(2, 11),
-                clean: true,
-                keepalive: 25,
-                reconnectPeriod: 5000,
-                connectTimeout: 5500
-              });
-              c.on('connect', () => {
-                c.subscribe(BJ_PREFIX + '+', { qos: 0 });
-                c.subscribe(ALL_PREFIX + '+', { qos: 0 });
-              });
-              c.on('message', (topic, buf) => {
-                const t = String(topic || '');
-                const str = buf ? buf.toString() : '';
-                if (t.startsWith(BJ_PREFIX)) {
-                  const code = t.slice(BJ_PREFIX.length).trim().toUpperCase();
-                  if (!str) { ingestBlackjack(code, null); return; }
-                  try { ingestBlackjack(code, JSON.parse(str)); } catch {}
-                } else if (t.startsWith(ALL_PREFIX)) {
-                  const code = t.slice(ALL_PREFIX.length).trim().toUpperCase();
-                  if (!str) { ingestUniversal(code, null); return; }
-                  try { ingestUniversal(code, JSON.parse(str)); } catch {}
-                }
-              });
-              c.on('error', () => {});
-            } catch {}
-          });
-        }
-
-        setInterval(renderOpenBar, 5000);
+        new window.GTFreeJoin.OpenRoomsDirectory({
+          folder: null,
+          includeBlackjack: true,
+          onUpdate: renderOpenBar
+        });
       })();
     })();
   </script>
