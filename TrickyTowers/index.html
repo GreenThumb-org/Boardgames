@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,700;1,500&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../shared/menu.css?v=20261209" />
-  <link rel="stylesheet" href="style.css?v=20261214" />
+  <link rel="stylesheet" href="style.css?v=20261214b" />
   <script src="https://cdn.jsdelivr.net/npm/matter-js@0.20.0/build/matter.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
   <script src="../shared/menu-helpers.js?v=20261209c"></script>
@@ -29,6 +29,9 @@
 
       <div class="hud-center">
         <span id="hud-mode-badge" class="hud-pill hud-mode-badge">Race · Magie</span>
+        <span class="hud-controls-tip" title="Steuerung">
+          <kbd>A/D</kbd> Frei bewegen &middot; <kbd>W</kbd> Drehen &middot; <kbd>S</kbd> Fallen
+        </span>
       </div>
 
       <div class="hud-right">
@@ -236,6 +239,6 @@
       GTMenu.prefillCodeFromUrl('input-code');
     });
   </script>
-  <script type="module" src="js/main.js?v=20261214"></script>
+  <script type="module" src="js/main.js?v=20261214b"></script>
 </body>
 </html>

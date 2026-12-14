@@ -344,7 +344,9 @@ function stopAllMoveRepeats() {
     clearInterval(timer.arr);
   }
   moveTimers.clear();
+  heldMoveKeys.clear();
   for (const w of worlds) {
+    if (w && typeof w.setMoveDir === 'function') w.setMoveDir(0);
     if (w && typeof w.setSoftDrop === 'function') w.setSoftDrop(false);
   }
 }
@@ -575,21 +577,34 @@ function updateSpellHud(snap) {
 
   const lightId = snap.queuedLightSpell ?? snap.lightSpell ?? snap.readyLightSpell ?? null;
   const darkId = snap.queuedDarkSpell ?? snap.darkSpell ?? snap.readyDarkSpell ?? null;
-  const lightReady = Boolean(snap.lightReady ?? lightId);
-  const darkReady = Boolean(snap.darkReady ?? darkId);
+  const lightCd = Math.ceil(snap.lightCooldown || 0);
+  const darkCd = Math.ceil(snap.darkCooldown || 0);
+  const untilNext = snap.bricksUntilNextSpell || 9;
+  const lightReady = Boolean(lightId) && lightCd <= 0;
+  const darkReady = Boolean(darkId) && darkCd <= 0;
 
   const lMeta = getSpellInfo(lightId, 'light');
   const dMeta = getSpellInfo(darkId, 'dark');
 
-  spellLightIcon.textContent = lMeta.icon;
-  spellLightLabel.textContent = lMeta.label;
+  spellLightIcon.textContent = lightReady ? lMeta.icon : (lightCd > 0 ? '⏳' : '✨');
+  spellLightLabel.textContent = lightReady
+    ? lMeta.label
+    : (lightCd > 0 ? `Licht (${lightCd}s)` : `Licht (in ${untilNext} St.)`);
   btnSpellLight.classList.toggle('ready', lightReady);
+  btnSpellLight.title = lightReady
+    ? `${lMeta.label} wirken (Q) – stärkt deinen Turm`
+    : 'Lichtmagie lädt durch Platzieren von Steinen (Q)';
   touchLight.textContent = lMeta.icon;
   touchLight.classList.toggle('ready', lightReady);
 
-  spellDarkIcon.textContent = dMeta.icon;
-  spellDarkLabel.textContent = dMeta.label;
+  spellDarkIcon.textContent = darkReady ? dMeta.icon : (darkCd > 0 ? '⏳' : '⚡');
+  spellDarkLabel.textContent = darkReady
+    ? dMeta.label
+    : (darkCd > 0 ? `Dunkel (${darkCd}s)` : `Dunkel (in ${untilNext} St.)`);
   btnSpellDark.classList.toggle('ready', darkReady);
+  btnSpellDark.title = darkReady
+    ? `${dMeta.label} auf Spitzenreiter wirken (E)`
+    : 'Dunkelmagie lädt durch Platzieren von Steinen (E)';
   touchDark.textContent = dMeta.icon;
   touchDark.classList.toggle('ready', darkReady);
 }
@@ -801,32 +816,42 @@ function loop(now) {
 }
 requestAnimationFrame(loop);
 
-// ---------- Keyboard & Touch Input ----------
-function startMoveRepeat(keyId, worldIdx, dx) {
-  if (moveTimers.has(keyId)) return;
-  const world = worlds[worldIdx];
-  if (!world) return;
-  world.moveActive(dx);
+// ---------- Smooth Grid-Free Keyboard & Touch Input ----------
+const heldMoveKeys = new Map(); // worldIdx -> Set<keyId>
 
-  const entry = { das: null, arr: null };
-  entry.das = setTimeout(() => {
-    entry.arr = setInterval(() => {
-      if (!inGame || matchFinished) {
-        stopMoveRepeat(keyId);
-        return;
-      }
-      worlds[worldIdx]?.moveActive(dx);
-    }, ARR_MS);
-  }, DAS_MS);
-  moveTimers.set(keyId, entry);
+function syncWorldMoveDir(worldIdx) {
+  const set = heldMoveKeys.get(worldIdx);
+  const world = worlds[worldIdx];
+  if (!world || typeof world.setMoveDir !== 'function') return;
+  if (!set || set.size === 0) {
+    world.setMoveDir(0);
+    return;
+  }
+  let left = false;
+  let right = false;
+  for (const k of set) {
+    if (k.includes('left')) left = true;
+    if (k.includes('right')) right = true;
+  }
+  world.setMoveDir((right ? 1 : 0) - (left ? 1 : 0));
+}
+
+function startMoveRepeat(keyId, worldIdx, dx) {
+  let set = heldMoveKeys.get(worldIdx);
+  if (!set) {
+    set = new Set();
+    heldMoveKeys.set(worldIdx, set);
+  }
+  set.add(keyId);
+  syncWorldMoveDir(worldIdx);
 }
 
 function stopMoveRepeat(keyId) {
-  const entry = moveTimers.get(keyId);
-  if (!entry) return;
-  clearTimeout(entry.das);
-  clearInterval(entry.arr);
-  moveTimers.delete(keyId);
+  for (const [worldIdx, set] of heldMoveKeys.entries()) {
+    if (set.delete(keyId)) {
+      syncWorldMoveDir(worldIdx);
+    }
+  }
 }
 
 window.addEventListener('keydown', (e) => {

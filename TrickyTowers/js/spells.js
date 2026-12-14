@@ -76,17 +76,21 @@ export function pickRandomSpell(kind, rng = Math.random) {
   return pool[Math.floor(r * pool.length)];
 }
 
+export const SPELL_INTERVAL_BRICKS = 9;
+export const SPELL_COOLDOWN_SEC = 15;
+
 /**
  * Determines whether a spell should be awarded after placing a brick.
- * Awards every 4 placed bricks when magicEnabled is true, alternating light and dark.
+ * Awards every 9 placed bricks when magicEnabled is true, alternating light and dark,
+ * keeping abilities rarer and more strategic.
  * @param {number} bricksPlaced
  * @param {boolean} magicEnabled
  * @returns {{ award: 'light'|'dark'|null }}
  */
 export function shouldAwardSpell(bricksPlaced, magicEnabled) {
-  if (!magicEnabled || bricksPlaced <= 0 || bricksPlaced % 4 !== 0) {
+  if (!magicEnabled || bricksPlaced <= 0 || bricksPlaced % SPELL_INTERVAL_BRICKS !== 0) {
     return { award: null };
   }
-  const cycleIndex = Math.floor(bricksPlaced / 4);
+  const cycleIndex = Math.floor(bricksPlaced / SPELL_INTERVAL_BRICKS);
   return { award: cycleIndex % 2 === 1 ? 'light' : 'dark' };
 }

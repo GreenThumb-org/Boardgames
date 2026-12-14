@@ -5,11 +5,12 @@
  */
 
 import { CELL, createBagQueue, createSeededRng, rotateCells } from './tetrominoes.js';
-import { pickRandomSpell, shouldAwardSpell } from './spells.js';
+import { pickRandomSpell, shouldAwardSpell, SPELL_COOLDOWN_SEC, SPELL_INTERVAL_BRICKS } from './spells.js';
 
 export const ISLAND_W = 6 * CELL; // 216
 export const ISLAND_H = 40;
 export const FALL_Y = 220;
+export const FREE_MOVE_SPEED = 240; // Smooth continuous horizontal movement (px/s, zero grid locking!)
 
 export const MODE_DEFAULTS = {
   race: { finishHeightCells: 18 },
@@ -199,7 +200,10 @@ export class TowerWorld {
     this.windTimer = 0;
     this.windDir = 1;
     this.wizardAnimTimer = 0;
+    this.lightCooldown = 0;
+    this.darkCooldown = 0;
 
+    this.moveDir = 0; // Continuous free horizontal input (-1, 0, +1)
     this.softDrop = false;
     this.supportShelf = null;
     this._supportBody = null;
@@ -212,16 +216,16 @@ export class TowerWorld {
     if (this.Matter) {
       const { Engine, World, Bodies } = this.Matter;
       this.engine = Engine.create({
-        positionIterations: 12,
-        velocityIterations: 10,
-        constraintIterations: 4,
-        gravity: { x: 0, y: 1.15 },
+        positionIterations: 16,
+        velocityIterations: 12,
+        constraintIterations: 6,
+        gravity: { x: 0, y: 1.0 },
       });
       this.islandBody = Bodies.rectangle(0, ISLAND_H / 2, ISLAND_W, ISLAND_H, {
         isStatic: true,
-        friction: 0.95,
-        frictionStatic: 1.4,
-        restitution: 0.02,
+        friction: 1.0,
+        frictionStatic: 2.4,
+        restitution: 0.0,
         label: 'island',
       });
       World.add(this.engine.world, this.islandBody);
@@ -355,11 +359,95 @@ export class TowerWorld {
     return false;
   }
 
-  moveActive(dx) {
-    if (!this.activeBrick || !this.alive || this.finished) return false;
-    const step = dx * (CELL / 2);
-    const limit = ISLAND_W * 0.95;
-    const newX = clamp(this.activeBrick.x + step, -limit, limit);
+  /**
+   * Bottom-only landing check: returns true ONLY when moving downward from prevY to nextY
+   * hits a supporting surface from ABOVE (bottom of active brick touches top of island/shelf/brick).
+   * Brushing against the SIDE of a brick does NOT trigger landing!
+   */
+  _collidesBottomAt(cells, x, prevY, nextY, cellScale) {
+    const prevBoxes = getActiveCellBoxes(cells, x, prevY, cellScale);
+    const nextBoxes = getActiveCellBoxes(cells, x, nextY, cellScale);
+    const horizEps = 2.0; // Ignore side-grazing contacts!
+    const topTol = 5.0;
+
+    const hitsTopOfBox = (obs) => {
+      for (let i = 0; i < nextBoxes.length; i++) {
+        const pb = prevBoxes[i];
+        const nb = nextBoxes[i];
+        if (nb.maxX > obs.minX + horizEps && nb.minX < obs.maxX - horizEps) {
+          if (pb.maxY <= obs.minY + topTol && nb.maxY >= obs.minY) {
+            return true;
+          }
+        }
+      }
+      return false;
+    };
+
+    const islandBox = {
+      minX: -ISLAND_W / 2,
+      maxX: ISLAND_W / 2,
+      minY: 0,
+      maxY: ISLAND_H,
+    };
+    if (hitsTopOfBox(islandBox)) return true;
+
+    if (this.supportShelf) {
+      const s = this.supportShelf;
+      if (hitsTopOfBox({
+        minX: s.x - s.w / 2,
+        maxX: s.x + s.w / 2,
+        minY: s.y - s.h / 2,
+        maxY: s.y + s.h / 2,
+      })) return true;
+    }
+
+    if (this.Matter) {
+      for (let i = 0; i < this.settledBricks.length; i++) {
+        const body = this.settledBricks[i].body;
+        if (body.position.y > FALL_Y * 0.85) continue;
+        const parts = body.parts.length > 1 ? body.parts.slice(1) : [body];
+        for (let p = 0; p < parts.length; p++) {
+          const part = parts[p];
+          const bnd = part.bounds;
+          // Must have meaningful horizontal overlap and be approaching from above
+          let approachingTop = false;
+          for (let b = 0; b < nextBoxes.length; b++) {
+            const pb = prevBoxes[b];
+            const nb = nextBoxes[b];
+            if (nb.maxX > bnd.min.x + horizEps && nb.minX < bnd.max.x - horizEps) {
+              if (pb.maxY <= bnd.min.y + topTol + 3 && nb.maxY >= bnd.min.y) {
+                if (aabbOverlapsPolygon(nb, part.vertices, 1.5)) {
+                  approachingTop = true;
+                  break;
+                }
+              }
+            }
+          }
+          if (approachingTop) return true;
+        }
+      }
+    } else {
+      for (let i = 0; i < this.settledBricks.length; i++) {
+        const sb = this.settledBricks[i];
+        if (sb.falling) continue;
+        const sbBoxes = getFallbackBrickCellBoxes(sb);
+        for (let b = 0; b < sbBoxes.length; b++) {
+          if (hitsTopOfBox(sbBoxes[b])) return true;
+        }
+      }
+    }
+
+    return false;
+  }
+
+  setMoveDir(dir) {
+    this.moveDir = dir < 0 ? -1 : dir > 0 ? 1 : 0;
+  }
+
+  moveActiveBy(dxPx) {
+    if (!this.activeBrick || !this.alive || this.finished || !dxPx) return false;
+    const limit = ISLAND_W * 0.98;
+    const newX = clamp(this.activeBrick.x + dxPx, -limit, limit);
     if (newX === this.activeBrick.x) return false;
 
     if (
@@ -368,13 +456,17 @@ export class TowerWorld {
         newX,
         this.activeBrick.y,
         this.activeBrick.cellScale,
-        1.0
+        1.5
       )
     ) {
       this.activeBrick.x = newX;
       return true;
     }
     return false;
+  }
+
+  moveActive(dx) {
+    return this.moveActiveBy(dx * (CELL / 2));
   }
 
   rotateActive() {
@@ -408,9 +500,10 @@ export class TowerWorld {
   }
 
   castLightSpell() {
-    if (!this.queuedLightSpell || !this.alive || this.finished) return null;
+    if (!this.queuedLightSpell || !this.alive || this.finished || this.lightCooldown > 0) return null;
     const spellId = this.queuedLightSpell;
     this.queuedLightSpell = null;
+    this.lightCooldown = SPELL_COOLDOWN_SEC;
     this.wizardAnimTimer = 0.7;
 
     if (spellId === 'support') {
@@ -436,9 +529,9 @@ export class TowerWorld {
           shelf.h,
           {
             isStatic: true,
-            friction: 0.95,
-            frictionStatic: 1.4,
-            restitution: 0.02,
+            friction: 1.0,
+            frictionStatic: 2.4,
+            restitution: 0.0,
             label: 'support_shelf',
           }
         );
@@ -457,9 +550,10 @@ export class TowerWorld {
   }
 
   castDarkSpell() {
-    if (!this.queuedDarkSpell || !this.alive || this.finished) return null;
+    if (!this.queuedDarkSpell || !this.alive || this.finished || this.darkCooldown > 0) return null;
     const spellId = this.queuedDarkSpell;
     this.queuedDarkSpell = null;
+    this.darkCooldown = SPELL_COOLDOWN_SEC;
     this.wizardAnimTimer = 0.7;
     this._pendingEvents.push({ type: 'dark_cast', spell: spellId });
     return spellId;
@@ -470,9 +564,10 @@ export class TowerWorld {
     if (spellId === 'giant' || spellId === 'ice') {
       this.nextModifier = spellId;
     } else if (spellId === 'mist') {
-      this.mistTimer = 5.0;
+      this.mistTimer = 4.2;
     } else if (spellId === 'wind') {
-      this.windTimer = 3.2;
+      // Nerfed wind gust: gentle, fair push rather than blowing over the whole tower
+      this.windTimer = 2.0;
       this.windDir = this._rng() < 0.5 ? -1 : 1;
     }
   }
@@ -512,25 +607,33 @@ export class TowerWorld {
     }
 
     candidates.sort((a, b) => a.dist - b.dist);
-    const limit = Math.min(3, candidates.length);
+    // Stabilize with gentle, heavily damped vines (no violent rigid spring-fighting!)
+    newBody.friction = 1.0;
+    newBody.frictionStatic = 3.0;
+    newBody.frictionAir = 0.14;
+    const limit = Math.min(2, candidates.length);
     for (let i = 0; i < limit; i++) {
       const c = candidates[i];
+      const otherBody = c.otherRec.body;
+      otherBody.friction = Math.max(otherBody.friction, 1.0);
+      otherBody.frictionStatic = Math.max(otherBody.frictionStatic, 2.8);
+      otherBody.frictionAir = Math.max(otherBody.frictionAir, 0.1);
       const pointA = {
         x: c.bestA.x - newBody.position.x,
         y: c.bestA.y - newBody.position.y,
       };
       const pointB = {
-        x: c.bestB.x - c.otherRec.body.position.x,
-        y: c.bestB.y - c.otherRec.body.position.y,
+        x: c.bestB.x - otherBody.position.x,
+        y: c.bestB.y - otherBody.position.y,
       };
       const constraint = Constraint.create({
         bodyA: newBody,
-        bodyB: c.otherRec.body,
+        bodyB: otherBody,
         pointA,
         pointB,
-        stiffness: 0.35,
-        damping: 0.2,
-        length: Math.max(1, c.dist),
+        stiffness: 0.025,
+        damping: 0.85,
+        length: Math.max(2, c.dist),
       });
       World.add(this.engine.world, constraint);
       this.ivyLinks.push({
@@ -705,7 +808,7 @@ export class TowerWorld {
 
     const windBias =
       this.windTimer > 0 && newest.modifier !== 'petrify'
-        ? this.windDir * CELL * 0.55
+        ? this.windDir * CELL * 0.22
         : 0;
 
     const towerOverhang = Math.abs(avgX + windBias - baseX) > supportRadius;
@@ -740,24 +843,29 @@ export class TowerWorld {
 
     if (this.Matter) {
       const { Bodies, Body, World } = this.Matter;
-      let friction = 0.85;
-      let frictionStatic = 1.3;
-      let restitution = 0.02;
-      let frictionAir = 0.015;
-      let density = 0.0025;
+      let friction = 0.96;
+      let frictionStatic = 2.2;
+      let restitution = 0.0; // Zero bounce for consistent, solid stacking!
+      let frictionAir = 0.045;
+      let density = 0.0032;
 
       if (ab.modifier === 'petrify') {
-        density = 0.012;
+        density = 0.014;
         friction = 1.0;
-        frictionStatic = 2.0;
+        frictionStatic = 3.0;
         restitution = 0.0;
-        frictionAir = 0.025;
+        frictionAir = 0.08;
+      } else if (ab.modifier === 'ivy') {
+        friction = 1.0;
+        frictionStatic = 3.0;
+        restitution = 0.0;
+        frictionAir = 0.14;
       } else if (ab.modifier === 'ice') {
-        friction = 0.04;
-        frictionStatic = 0.08;
-        restitution = 0.03;
-        frictionAir = 0.008;
-        density = 0.0022;
+        friction = 0.06;
+        frictionStatic = 0.12;
+        restitution = 0.0;
+        frictionAir = 0.015;
+        density = 0.0026;
       }
 
       let avgC = 0;
@@ -771,8 +879,8 @@ export class TowerWorld {
           Bodies.rectangle(
             ab.x + c * size,
             ab.y + r * size,
-            size - 0.5,
-            size - 0.5,
+            size - 0.2,
+            size - 0.2,
             {
               friction,
               frictionStatic,
@@ -791,7 +899,7 @@ export class TowerWorld {
         frictionStatic,
         restitution,
         frictionAir,
-        slop: 0.01,
+        slop: 0.005,
       });
 
       World.add(this.engine.world, body);
@@ -901,6 +1009,8 @@ export class TowerWorld {
       // Update timers
       if (this.mistTimer > 0) this.mistTimer = Math.max(0, this.mistTimer - subDt);
       if (this.windTimer > 0) this.windTimer = Math.max(0, this.windTimer - subDt);
+      if (this.lightCooldown > 0) this.lightCooldown = Math.max(0, this.lightCooldown - subDt);
+      if (this.darkCooldown > 0) this.darkCooldown = Math.max(0, this.darkCooldown - subDt);
       if (this.wizardAnimTimer > 0) {
         this.wizardAnimTimer = Math.max(0, this.wizardAnimTimer - subDt);
       }
@@ -923,50 +1033,42 @@ export class TowerWorld {
         continue;
       }
 
-      // Advance active falling brick
+      // Advance active falling brick (free continuous X movement + bottom-only landing!)
       if (this.activeBrick) {
+        if (this.moveDir !== 0) {
+          this.moveActiveBy(this.moveDir * FREE_MOVE_SPEED * subDt);
+        }
+
         const speed = this.softDrop ? SOFT_DROP_SPEED : NORMAL_DROP_SPEED;
         const prevY = this.activeBrick.y;
         const nextY = prevY + speed * subDt;
 
         if (
-          this._collidesAt(
+          this._collidesBottomAt(
             this.activeBrick.cells,
             this.activeBrick.x,
+            prevY,
             nextY,
-            this.activeBrick.cellScale,
-            0
+            this.activeBrick.cellScale
           )
         ) {
-          // Binary search exact contact height to avoid initial interpenetration
+          // Binary search exact bottom contact height to avoid initial interpenetration
           let lo = prevY;
           let hi = nextY;
-          if (
-            this._collidesAt(
-              this.activeBrick.cells,
-              this.activeBrick.x,
-              lo,
-              this.activeBrick.cellScale,
-              0
-            )
-          ) {
-            hi = lo;
-          } else {
-            for (let iter = 0; iter < 8; iter++) {
-              const mid = (lo + hi) * 0.5;
-              if (
-                this._collidesAt(
-                  this.activeBrick.cells,
-                  this.activeBrick.x,
-                  mid,
-                  this.activeBrick.cellScale,
-                  0
-                )
-              ) {
-                hi = mid;
-              } else {
-                lo = mid;
-              }
+          for (let iter = 0; iter < 8; iter++) {
+            const mid = (lo + hi) * 0.5;
+            if (
+              this._collidesBottomAt(
+                this.activeBrick.cells,
+                this.activeBrick.x,
+                prevY,
+                mid,
+                this.activeBrick.cellScale
+              )
+            ) {
+              hi = mid;
+            } else {
+              lo = mid;
             }
           }
           this.activeBrick.y = lo;
@@ -986,20 +1088,34 @@ export class TowerWorld {
         }
       }
 
-      // Step physics world
+      // Step physics world (with gentle wind gust & angular jitter stabilization!)
       if (this.Matter) {
         if (this.windTimer > 0) {
           for (let i = 0; i < this.settledBricks.length; i++) {
             const rec = this.settledBricks[i];
             if (rec.modifier === 'petrify') continue;
-            const heightFactor = clamp(-rec.body.position.y / (CELL * 10), 0.15, 1.0);
+            const heightFactor = clamp(-rec.body.position.y / (CELL * 12), 0.12, 0.85);
             this.Matter.Body.applyForce(rec.body, rec.body.position, {
-              x: this.windDir * 0.0038 * rec.body.mass * heightFactor,
+              x: this.windDir * 0.00055 * rec.body.mass * heightFactor,
               y: 0,
             });
           }
         }
         this.Matter.Engine.update(this.engine, subDt * 1000);
+        // Damp micro-jitter & rotational wobble so stacked towers feel solid & consistent
+        for (let i = 0; i < this.settledBricks.length; i++) {
+          const rec = this.settledBricks[i];
+          const b = rec.body;
+          if (b.position.y > FALL_Y * 0.7) continue;
+          const angDamp = rec.modifier === 'ivy' ? 0.82 : 0.92;
+          if (Math.abs(b.angularVelocity) < 0.08) {
+            this.Matter.Body.setAngularVelocity(b, b.angularVelocity * angDamp);
+          }
+          if (Math.hypot(b.velocity.x, b.velocity.y) < 0.14 && Math.abs(b.angularVelocity) < 0.015) {
+            this.Matter.Body.setVelocity(b, { x: b.velocity.x * 0.7, y: b.velocity.y * 0.7 });
+            this.Matter.Body.setAngularVelocity(b, 0);
+          }
+        }
       } else {
         for (let i = 0; i < this.settledBricks.length; i++) {
           const b = this.settledBricks[i];
@@ -1009,7 +1125,7 @@ export class TowerWorld {
             b.y += b.vy * subDt;
             b.angle += b.angVel * subDt;
           } else if (this.windTimer > 0 && b.modifier !== 'petrify' && b.y < -CELL) {
-            b.x += this.windDir * 12 * subDt;
+            b.x += this.windDir * 3.5 * subDt;
           }
         }
         if (this.windTimer > 0) {
@@ -1177,6 +1293,9 @@ export class TowerWorld {
       puzzleScore: this.puzzleScore,
       queuedLightSpell: this.queuedLightSpell,
       queuedDarkSpell: this.queuedDarkSpell,
+      lightCooldown: this.lightCooldown,
+      darkCooldown: this.darkCooldown,
+      bricksUntilNextSpell: SPELL_INTERVAL_BRICKS - (this.bricksPlaced % SPELL_INTERVAL_BRICKS),
       nextModifier: this.nextModifier,
       mistTimer: this.mistTimer,
       windTimer: this.windTimer,

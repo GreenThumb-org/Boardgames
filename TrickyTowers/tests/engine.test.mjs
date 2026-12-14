@@ -7,6 +7,8 @@ import {
 } from '../js/tetrominoes.js';
 import {
   SPELL_META,
+  SPELL_INTERVAL_BRICKS,
+  SPELL_COOLDOWN_SEC,
   shouldAwardSpell
 } from '../js/spells.js';
 import { TowerWorld } from '../js/physics.js';
@@ -57,14 +59,39 @@ test('rotateCells performs 4-step 90° clockwise rotation and wraps cleanly', ()
   assert.deepEqual(r4, orig);
 });
 
-test('Pure Mode disables spell awards while Magic Mode awards spells every 4 bricks', () => {
-  assert.equal(shouldAwardSpell(4, false).award, null);
-  assert.equal(shouldAwardSpell(8, false).award, null);
+test('Pure Mode disables spell awards while Magic Mode awards spells every 9 bricks with cooldown', () => {
+  assert.equal(SPELL_INTERVAL_BRICKS, 9);
+  assert.equal(SPELL_COOLDOWN_SEC, 15);
+  assert.equal(shouldAwardSpell(9, false).award, null);
+  assert.equal(shouldAwardSpell(18, false).award, null);
 
-  assert.equal(shouldAwardSpell(3, true).award, null);
-  assert.equal(shouldAwardSpell(4, true).award, 'light');
-  assert.equal(shouldAwardSpell(8, true).award, 'dark');
+  assert.equal(shouldAwardSpell(4, true).award, null);
+  assert.equal(shouldAwardSpell(9, true).award, 'light');
+  assert.equal(shouldAwardSpell(18, true).award, 'dark');
   assert.ok(SPELL_META.ivy && SPELL_META.wind);
+});
+
+test('Free continuous horizontal movement (no grid snap) and side contact does not prematurely lock brick', () => {
+  const w = new TowerWorld({ id: 'fm1', mode: 'race', seed: 12, magicEnabled: false });
+  // Place a brick at x = 0 so it sits on the island
+  forceLandActive(w, 0);
+  assert.equal(w.bricksPlaced, 1);
+
+  // Move next active brick smoothly using free continuous movement (non-grid offset)
+  const startX = w.activeBrick.x;
+  w.setMoveDir(1);
+  w.step(0.05);
+  w.setMoveDir(0);
+  const movedX = w.activeBrick.x;
+  assert.ok(movedX > startX && movedX < startX + CELL / 2, `Expected smooth sub-grid movement, got delta=${movedX - startX}`);
+
+  // Position active brick right beside the settled brick's vertical side wall (no bottom support underneath)
+  const settled = w.settledBricks[0];
+  w.activeBrick.x = settled.x + CELL * 2.1; // right beside it, off the side
+  w.activeBrick.y = settled.y - 2; // same vertical level (grazing side, not above)
+  const beforeCount = w.bricksPlaced;
+  w.step(0.05);
+  assert.equal(w.bricksPlaced, beforeCount, 'Side contact must NOT lock the falling brick');
 });
 
 test('Survival mode starts with 3 hearts, deducts hearts on fall-off, and eliminates at 0', () => {

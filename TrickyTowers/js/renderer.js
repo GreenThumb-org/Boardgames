@@ -250,18 +250,19 @@ export class TrickyRenderer {
       this._renderTowerColumn(ctx, tower, origIdx, vp, mode, isPrimary, towers.length);
     }
 
-    // Column separators on top of clipped viewports
+    // Column separators on top of clipped viewports (below top HUD bar)
     if (slots.length > 1) {
+      const topY = slots[0].y || 0;
       for (let s = 1; s < slots.length; s++) {
         const divX = slots[s].x;
-        const grad = ctx.createLinearGradient(divX, 0, divX, h);
+        const grad = ctx.createLinearGradient(divX, topY, divX, h);
         grad.addColorStop(0, 'rgba(196, 181, 253, 0.1)');
         grad.addColorStop(0.5, 'rgba(196, 181, 253, 0.42)');
         grad.addColorStop(1, 'rgba(196, 181, 253, 0.12)');
         ctx.strokeStyle = grad;
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(divX, 0);
+        ctx.moveTo(divX, topY);
         ctx.lineTo(divX, h);
         ctx.stroke();
       }
@@ -356,14 +357,16 @@ export class TrickyRenderer {
   _computeColumnLayout(towers, myIndex, w, h) {
     const n = towers.length;
     if (n === 0) return [];
+    const topPad = 64; // Reserve clean non-overlapping space for the top HUD bar
+    const colH = Math.max(240, h - topPad);
     if (n === 1) {
-      return [{ tower: towers[0], origIdx: 0, x: 0, y: 0, colW: w, colH: h, isPrimary: true }];
+      return [{ tower: towers[0], origIdx: 0, x: 0, y: topPad, colW: w, colH, isPrimary: true }];
     }
     if (n === 2) {
       const half = w * 0.5;
       return [
-        { tower: towers[0], origIdx: 0, x: 0, y: 0, colW: half, colH: h, isPrimary: myIndex === 0 },
-        { tower: towers[1], origIdx: 1, x: half, y: 0, colW: half, colH: h, isPrimary: myIndex === 1 },
+        { tower: towers[0], origIdx: 0, x: 0, y: topPad, colW: half, colH, isPrimary: myIndex === 0 },
+        { tower: towers[1], origIdx: 1, x: half, y: topPad, colW: half, colH, isPrimary: myIndex === 1 },
       ];
     }
 
@@ -372,7 +375,7 @@ export class TrickyRenderer {
     const rivalCount = n - 1;
     const rivalW = (w - mainW) / rivalCount;
     const slots = [
-      { tower: towers[safeMyIdx], origIdx: safeMyIdx, x: 0, y: 0, colW: mainW, colH: h, isPrimary: true },
+      { tower: towers[safeMyIdx], origIdx: safeMyIdx, x: 0, y: topPad, colW: mainW, colH, isPrimary: true },
     ];
     let rx = mainW;
     for (let i = 0; i < n; i++) {
@@ -381,9 +384,9 @@ export class TrickyRenderer {
         tower: towers[i],
         origIdx: i,
         x: rx,
-        y: 0,
+        y: topPad,
         colW: rivalW,
-        colH: h,
+        colH,
         isPrimary: false,
       });
       rx += rivalW;
