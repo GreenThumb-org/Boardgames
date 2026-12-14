@@ -167,4 +167,14 @@ test('WizardAI controls active brick cleanly without throwing', () => {
   assert.ok(JSON.stringify(w.getCompactNetworkSnapshot()).length < 4000);
 });
 
+test('Compact network snapshot preserves exact finishHeightCells & laserHeightCells for rivals', () => {
+  const w = new TowerWorld({ mode: 'race', seed: 42 });
+  const localSnap = w.getRenderSnapshot();
+  const netSnap = w.getCompactNetworkSnapshot();
+  assert.equal(netSnap.finishHeightCells, localSnap.finishHeightCells);
+  assert.equal(netSnap.laserHeightCells, localSnap.laserHeightCells);
+  assert.equal(netSnap.finishHeightCells, 18);
+  assert.equal(netSnap.laserHeightCells, 11);
+});
+
 console.log(`\nAll ${passed} Tricky Towers tests passed!`);

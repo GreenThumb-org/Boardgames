@@ -216,16 +216,17 @@ export class TowerWorld {
     if (this.Matter) {
       const { Engine, World, Bodies } = this.Matter;
       this.engine = Engine.create({
-        positionIterations: 16,
-        velocityIterations: 12,
-        constraintIterations: 6,
+        positionIterations: 10,
+        velocityIterations: 8,
+        constraintIterations: 4,
         gravity: { x: 0, y: 1.0 },
       });
       this.islandBody = Bodies.rectangle(0, ISLAND_H / 2, ISLAND_W, ISLAND_H, {
         isStatic: true,
-        friction: 1.0,
-        frictionStatic: 2.4,
+        friction: 0.9,
+        frictionStatic: 1.4,
         restitution: 0.0,
+        slop: 0.05,
         label: 'island',
       });
       World.add(this.engine.world, this.islandBody);
@@ -361,21 +362,27 @@ export class TowerWorld {
 
   /**
    * Bottom-only landing check: returns true ONLY when moving downward from prevY to nextY
-   * hits a supporting surface from ABOVE (bottom of active brick touches top of island/shelf/brick).
-   * Brushing against the SIDE of a brick does NOT trigger landing!
+   * brings the bottom of the active brick into contact with a supporting surface from ABOVE
+   * (works for flat AND tilted bricks, with zero vertical sink-in and side-grazing immunity).
    */
   _collidesBottomAt(cells, x, prevY, nextY, cellScale) {
     const prevBoxes = getActiveCellBoxes(cells, x, prevY, cellScale);
     const nextBoxes = getActiveCellBoxes(cells, x, nextY, cellScale);
-    const horizEps = 2.0; // Ignore side-grazing contacts!
-    const topTol = 5.0;
+    const horizEps = 2.0; // Shrink horizontally only so brushing a side wall does NOT trigger landing
+
+    const shrinkHoriz = (box) => ({
+      minX: box.minX + horizEps,
+      maxX: box.maxX - horizEps,
+      minY: box.minY,
+      maxY: box.maxY,
+    });
 
     const hitsTopOfBox = (obs) => {
       for (let i = 0; i < nextBoxes.length; i++) {
         const pb = prevBoxes[i];
         const nb = nextBoxes[i];
         if (nb.maxX > obs.minX + horizEps && nb.minX < obs.maxX - horizEps) {
-          if (pb.maxY <= obs.minY + topTol && nb.maxY >= obs.minY) {
+          if (pb.maxY <= obs.minY + 1.0 && nb.maxY >= obs.minY) {
             return true;
           }
         }
@@ -408,22 +415,18 @@ export class TowerWorld {
         const parts = body.parts.length > 1 ? body.parts.slice(1) : [body];
         for (let p = 0; p < parts.length; p++) {
           const part = parts[p];
-          const bnd = part.bounds;
-          // Must have meaningful horizontal overlap and be approaching from above
-          let approachingTop = false;
           for (let b = 0; b < nextBoxes.length; b++) {
-            const pb = prevBoxes[b];
-            const nb = nextBoxes[b];
-            if (nb.maxX > bnd.min.x + horizEps && nb.minX < bnd.max.x - horizEps) {
-              if (pb.maxY <= bnd.min.y + topTol + 3 && nb.maxY >= bnd.min.y) {
-                if (aabbOverlapsPolygon(nb, part.vertices, 1.5)) {
-                  approachingTop = true;
-                  break;
-                }
-              }
+            const pbH = shrinkHoriz(prevBoxes[b]);
+            const nbH = shrinkHoriz(nextBoxes[b]);
+            // Contact from above: horizontally-inset box was clear at prevY, and touches at nextY
+            // with zero vertical inset (eps = 0) so the brick NEVER sinks into the brick below!
+            if (
+              aabbOverlapsPolygon(nbH, part.vertices, 0) &&
+              !aabbOverlapsPolygon(pbH, part.vertices, 0)
+            ) {
+              return true;
             }
           }
-          if (approachingTop) return true;
         }
       }
     } else {
@@ -456,7 +459,7 @@ export class TowerWorld {
         newX,
         this.activeBrick.y,
         this.activeBrick.cellScale,
-        1.5
+        0.5
       )
     ) {
       this.activeBrick.x = newX;
@@ -529,9 +532,10 @@ export class TowerWorld {
           shelf.h,
           {
             isStatic: true,
-            friction: 1.0,
-            frictionStatic: 2.4,
+            friction: 0.9,
+            frictionStatic: 1.4,
             restitution: 0.0,
+            slop: 0.05,
             label: 'support_shelf',
           }
         );
@@ -608,16 +612,16 @@ export class TowerWorld {
 
     candidates.sort((a, b) => a.dist - b.dist);
     // Stabilize with gentle, heavily damped vines (no violent rigid spring-fighting!)
-    newBody.friction = 1.0;
-    newBody.frictionStatic = 3.0;
-    newBody.frictionAir = 0.14;
+    newBody.friction = 0.95;
+    newBody.frictionStatic = 1.6;
+    newBody.frictionAir = 0.08;
     const limit = Math.min(2, candidates.length);
     for (let i = 0; i < limit; i++) {
       const c = candidates[i];
       const otherBody = c.otherRec.body;
-      otherBody.friction = Math.max(otherBody.friction, 1.0);
-      otherBody.frictionStatic = Math.max(otherBody.frictionStatic, 2.8);
-      otherBody.frictionAir = Math.max(otherBody.frictionAir, 0.1);
+      otherBody.friction = Math.max(otherBody.friction, 0.95);
+      otherBody.frictionStatic = Math.max(otherBody.frictionStatic, 1.5);
+      otherBody.frictionAir = Math.max(otherBody.frictionAir, 0.06);
       const pointA = {
         x: c.bestA.x - newBody.position.x,
         y: c.bestA.y - newBody.position.y,
@@ -842,29 +846,40 @@ export class TowerWorld {
     const size = CELL * ab.cellScale;
 
     if (this.Matter) {
+      // Safety depenetration: if a settled brick shifted into the falling brick's corner,
+      // lift slightly so the new rigid body NEVER spawns overlapping an existing body!
+      let liftGuard = 0;
+      while (
+        liftGuard < 16 &&
+        this._collidesAt(ab.cells, ab.x, ab.y, ab.cellScale, 0.4)
+      ) {
+        ab.y -= 1.5;
+        liftGuard++;
+      }
+
       const { Bodies, Body, World } = this.Matter;
-      let friction = 0.96;
-      let frictionStatic = 2.2;
+      let friction = 0.85;
+      let frictionStatic = 1.25;
       let restitution = 0.0; // Zero bounce for consistent, solid stacking!
-      let frictionAir = 0.045;
+      let frictionAir = 0.03;
       let density = 0.0032;
 
       if (ab.modifier === 'petrify') {
-        density = 0.014;
-        friction = 1.0;
-        frictionStatic = 3.0;
+        density = 0.012;
+        friction = 0.95;
+        frictionStatic = 1.6;
+        restitution = 0.0;
+        frictionAir = 0.06;
+      } else if (ab.modifier === 'ivy') {
+        friction = 0.95;
+        frictionStatic = 1.6;
         restitution = 0.0;
         frictionAir = 0.08;
-      } else if (ab.modifier === 'ivy') {
-        friction = 1.0;
-        frictionStatic = 3.0;
-        restitution = 0.0;
-        frictionAir = 0.14;
       } else if (ab.modifier === 'ice') {
         friction = 0.06;
         frictionStatic = 0.12;
         restitution = 0.0;
-        frictionAir = 0.015;
+        frictionAir = 0.012;
         density = 0.0026;
       }
 
@@ -879,13 +894,15 @@ export class TowerWorld {
           Bodies.rectangle(
             ab.x + c * size,
             ab.y + r * size,
-            size - 0.2,
-            size - 0.2,
+            size - 0.6,
+            size - 0.6,
             {
+              chamfer: { radius: 1.5 },
               friction,
               frictionStatic,
               restitution,
               density,
+              slop: 0.05,
             }
           )
         );
@@ -899,7 +916,7 @@ export class TowerWorld {
         frictionStatic,
         restitution,
         frictionAir,
-        slop: 0.005,
+        slop: 0.05,
       });
 
       World.add(this.engine.world, body);
@@ -914,6 +931,7 @@ export class TowerWorld {
         dark: ab.dark,
         cellScale: ab.cellScale,
         modifier: ab.modifier,
+        settleGrace: 0.15,
         body,
       };
       this.settledBricks.push(rec);
@@ -1102,17 +1120,36 @@ export class TowerWorld {
           }
         }
         this.Matter.Engine.update(this.engine, subDt * 1000);
-        // Damp micro-jitter & rotational wobble so stacked towers feel solid & consistent
+        // Prevent unrealistic solver explosions & damp micro-jitter so towers feel solid
         for (let i = 0; i < this.settledBricks.length; i++) {
           const rec = this.settledBricks[i];
           const b = rec.body;
           if (b.position.y > FALL_Y * 0.7) continue;
-          const angDamp = rec.modifier === 'ivy' ? 0.82 : 0.92;
+
+          // Freshly landed grace: kill any artificial upward bounce from initial contact
+          if (rec.settleGrace > 0) {
+            rec.settleGrace = Math.max(0, rec.settleGrace - subDt);
+            if (b.velocity.y < -0.15) {
+              this.Matter.Body.setVelocity(b, { x: b.velocity.x * 0.5, y: 0 });
+            }
+          }
+
+          // Clamp extreme solver impulse spikes so blocks can NEVER "explode" apart
+          const vx = clamp(b.velocity.x, -8, 8);
+          const vy = clamp(b.velocity.y, -3.5, 14);
+          if (vx !== b.velocity.x || vy !== b.velocity.y) {
+            this.Matter.Body.setVelocity(b, { x: vx, y: vy });
+          }
+          if (Math.abs(b.angularVelocity) > 0.22) {
+            this.Matter.Body.setAngularVelocity(b, clamp(b.angularVelocity, -0.22, 0.22));
+          }
+
+          const angDamp = rec.modifier === 'ivy' ? 0.82 : 0.9;
           if (Math.abs(b.angularVelocity) < 0.08) {
             this.Matter.Body.setAngularVelocity(b, b.angularVelocity * angDamp);
           }
-          if (Math.hypot(b.velocity.x, b.velocity.y) < 0.14 && Math.abs(b.angularVelocity) < 0.015) {
-            this.Matter.Body.setVelocity(b, { x: b.velocity.x * 0.7, y: b.velocity.y * 0.7 });
+          if (Math.hypot(b.velocity.x, b.velocity.y) < 0.16 && Math.abs(b.angularVelocity) < 0.018) {
+            this.Matter.Body.setVelocity(b, { x: b.velocity.x * 0.65, y: b.velocity.y * 0.65 });
             this.Matter.Body.setAngularVelocity(b, 0);
           }
         }
@@ -1350,6 +1387,8 @@ export class TowerWorld {
       hearts: this.hearts,
       bricksPlaced: this.bricksPlaced,
       heightCells: this.heightCells,
+      finishHeightCells: this.finishHeightCells,
+      laserHeightCells: this.laserHeightCells,
       finishHoldTimer: round2(this.finishHoldTimer),
       alive: this.alive,
       finished: this.finished,

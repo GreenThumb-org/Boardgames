@@ -507,6 +507,8 @@ function startOnlineMatch({ seed, mode, magicEnabled, players }) {
       mode: activeMode,
       alive: true,
       heightCells: 0,
+      finishHeightCells: MODE_DEFAULTS.race.finishHeightCells,
+      laserHeightCells: MODE_DEFAULTS.puzzle.laserHeightCells,
       bricksPlaced: 0,
       hearts: MODE_DEFAULTS?.[activeMode]?.hearts ?? 3,
       maxHearts: MODE_DEFAULTS?.[activeMode]?.hearts ?? 3,
@@ -538,7 +540,9 @@ function getAllTowerSnapshots() {
       id: p.id,
       name: p.name,
       wizardColor: p.color || WIZARD_COLORS[idx % WIZARD_COLORS.length],
-      mode: activeMode
+      mode: activeMode,
+      finishHeightCells: remote.finishHeightCells ?? MODE_DEFAULTS.race.finishHeightCells,
+      laserHeightCells: remote.laserHeightCells ?? MODE_DEFAULTS.puzzle.laserHeightCells
     };
   });
 }
