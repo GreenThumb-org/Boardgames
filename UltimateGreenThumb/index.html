@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="color-scheme" content="dark" />
+  <title>Ultimate GreenThumb – Party-Platformer &amp; Map-Editor (1–6 Spieler)</title>
+  <link rel="icon" type="image/svg+xml" href="../shared/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <link rel="stylesheet" href="../shared/menu.css?v=20261214" />
+  <link rel="stylesheet" href="style.css?v=20261214" />
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+  <script src="../shared/menu-helpers.js?v=20261214"></script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- ==================== IN-GAME HUD ==================== -->
+  <div id="hud" class="hud hidden">
+    <div class="hud-bar">
+      <div class="hud-group">
+        <button id="btn-hud-menu" class="hud-btn" type="button">
+          <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+          <span id="lbl-hud-menu">Lobby</span>
+        </button>
+        <button id="btn-hud-mute" class="hud-btn icon-only" type="button" aria-label="Ton umschalten" title="Ton an/aus">
+          <i id="icon-hud-mute" class="fa-solid fa-volume-high" aria-hidden="true"></i>
+        </button>
+        <span id="hud-map-pill" class="hud-tag">Scheune &amp; Gewächshaus</span>
+      </div>
+
+      <div id="hud-scores" class="hud-scores"></div>
+
+      <div class="hud-group">
+        <button id="btn-hud-code" class="hud-btn hidden" type="button" title="Raumcode kopieren">
+          <i class="fa-solid fa-key" aria-hidden="true"></i>
+          <span id="lbl-hud-code">-----</span>
+        </button>
+        <span id="hud-phase-pill" class="hud-tag accent">Runde 1</span>
+      </div>
+    </div>
+
+    <div id="hud-controls-hint" class="hud-hint">
+      Maus oder WASD: Cursor &amp; Laufen &middot; Klick / Leertaste: Greifen, Bauen &amp; Sprung (Wandsprung!) &middot; R: Drehen &middot; F: Spiegeln &middot; Shift: Sprint
+    </div>
+  </div>
+
+  <!-- ==================== MAP EDITOR UI ==================== -->
+  <div id="editor-ui" class="editor-ui hidden">
+    <header class="editor-topbar">
+      <div class="editor-topbar-left">
+        <button id="btn-editor-exit" class="hud-btn" type="button">
+          <i class="fa-solid fa-chevron-left" aria-hidden="true"></i> Zur Lobby
+        </button>
+        <input id="editor-map-title" class="editor-title-input" type="text" maxlength="40" placeholder="Map-Name eingeben…" aria-label="Map-Name" />
+      </div>
+
+      <div class="editor-topbar-actions">
+        <button id="btn-editor-undo" class="hud-btn" type="button" title="Rückgängig (Strg+Z)">
+          <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
+        </button>
+        <button id="btn-editor-redo" class="hud-btn" type="button" title="Wiederholen (Strg+Y)">
+          <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
+        </button>
+        <button id="btn-editor-test" class="hud-btn highlight" type="button">
+          <i class="fa-solid fa-play" aria-hidden="true"></i> <span>Live testen</span>
+        </button>
+        <button id="btn-editor-play-now" class="hud-btn" type="button" title="Match sofort auf dieser Map starten">
+          <i class="fa-solid fa-gamepad" aria-hidden="true"></i> <span>Match starten</span>
+        </button>
+        <button id="btn-editor-github-modal" class="hud-btn primary-cta" type="button">
+          <i class="fa-brands fa-github" aria-hidden="true"></i> <span>Auf GitHub speichern</span>
+        </button>
+      </div>
+    </header>
+
+    <aside id="editor-sidebar" class="editor-sidebar">
+      <section class="ed-section">
+        <h3>Werkzeuge</h3>
+        <div class="ed-tool-grid" id="ed-core-tools">
+          <button class="ed-tool-btn active" data-tool="terrain" type="button">
+            <i class="fa-solid fa-cubes" aria-hidden="true"></i> Erde/Stein
+          </button>
+          <button class="ed-tool-btn" data-tool="terrain_ice" type="button">
+            <i class="fa-solid fa-snowflake" aria-hidden="true"></i> Eis-Boden
+          </button>
+          <button class="ed-tool-btn" data-tool="erase" type="button">
+            <i class="fa-solid fa-eraser" aria-hidden="true"></i> Radierer
+          </button>
+          <button class="ed-tool-btn" data-tool="start" type="button">
+            <i class="fa-solid fa-person-running" aria-hidden="true"></i> Startpunkt
+          </button>
+          <button class="ed-tool-btn" data-tool="goal" type="button">
+            <i class="fa-solid fa-flag-checkered" aria-hidden="true"></i> Zielfahne
+          </button>
+        </div>
+      </section>
+
+      <section class="ed-section">
+        <div class="ed-row-between">
+          <h3>Bauteile &amp; Fallen</h3>
+          <div class="ed-mini-btns">
+            <button id="btn-ed-rot" class="ed-mini-btn" type="button" title="Drehen (R)">R <i class="fa-solid fa-Sync fa-rotate" aria-hidden="true"></i></button>
+            <button id="btn-ed-flip" class="ed-mini-btn" type="button" title="Spiegeln (F)">F <i class="fa-solid fa-arrows-left-right" aria-hidden="true"></i></button>
+          </div>
+        </div>
+        <label class="ed-toggle-row">
+          <input id="chk-ed-indestructible" type="checkbox" checked />
+          <span>Bombenfest (Basis-Terrain)</span>
+        </label>
+        <div id="ed-parts-palette" class="ed-parts-grid"></div>
+      </section>
+
+      <section class="ed-section">
+        <h3>Welt &amp; Map-Gimmicks</h3>
+        <label class="ed-field">
+          <span>Biom / Hintergrund</span>
+          <select id="sel-ed-biome" class="ed-select">
+            <option value="greenhouse">Scheune &amp; Gewächshaus</option>
+            <option value="rooftops">Hochhaus-Dachgärten</option>
+            <option value="watermill">Alte Wassermühle</option>
+            <option value="frost">Frost-Wintergarten</option>
+            <option value="furnace">Kompost-Schmelzofen</option>
+          </select>
+        </label>
+        <label class="ed-field">
+          <span>Map-Größe</span>
+          <select id="sel-ed-size" class="ed-select">
+            <option value="standard">Standard (36×20)</option>
+            <option value="wide">Breit (46×22)</option>
+            <option value="tall">Hoch (34×26)</option>
+          </select>
+        </label>
+        <label class="ed-field">
+          <span>Boden-Gefahr</span>
+          <select id="sel-ed-hazard" class="ed-select">
+            <option value="abyss">Tiefer Abgrund</option>
+            <option value="lava">Brodelnde Glut (Lava)</option>
+            <option value="water">Reißender Mühlbach</option>
+            <option value="solid">Sicherer Boden</option>
+          </select>
+        </label>
+
+        <label class="ed-toggle-row">
+          <input id="chk-ed-wind" type="checkbox" />
+          <span>Frost-Windböen aktiv</span>
+        </label>
+        <label class="ed-toggle-row">
+          <input id="chk-ed-wheel" type="checkbox" />
+          <span>Drehendes Mühlrad (Klick setzt Mitte)</span>
+        </label>
+        <label class="ed-toggle-row">
+          <input id="chk-ed-pendulum" type="checkbox" />
+          <span>Abriss-Pendel (Klick setzt Anker)</span>
+        </label>
+
+        <div class="ed-bottom-actions">
+          <button id="btn-ed-import" class="ed-sec-btn" type="button">
+            <i class="fa-solid fa-file-import" aria-hidden="true"></i> JSON laden
+          </button>
+          <button id="btn-ed-clear" class="ed-sec-btn danger" type="button">
+            <i class="fa-solid fa-trash-can" aria-hidden="true"></i> Leeren
+          </button>
+          <input id="file-ed-import" type="file" accept=".json,application/json" class="hidden" />
+        </div>
+      </section>
+    </aside>
+
+    <div id="editor-footer-hint" class="editor-footer-hint">
+      Linksklick / Ziehen: Platzieren &middot; Rechtsklick: Löschen &middot; R: Drehen &middot; F: Spiegeln &middot; Strg+Z: Rückgängig
+    </div>
+  </div>
+
+  <!-- ==================== GITHUB SAVE & PUBLISH MODAL ==================== -->
+  <div id="github-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="gh-modal-heading">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="gh-modal-heading"><i class="fa-brands fa-github" aria-hidden="true"></i> Map speichern &amp; auf GitHub veröffentlichen</h2>
+        <button id="btn-gh-close" class="icon-close" type="button" aria-label="Schließen">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+      </div>
+
+      <div class="modal-grid">
+        <label class="gt-field">
+          <span>Map-Name</span>
+          <input id="gh-map-name" class="gt-input" type="text" maxlength="40" placeholder="z.B. Dornen-Gewächshaus" />
+        </label>
+        <label class="gt-field">
+          <span>Ersteller / Autor</span>
+          <input id="gh-map-author" class="gt-input" type="text" maxlength="24" placeholder="Dein Name" />
+        </label>
+      </div>
+
+      <div class="modal-grid">
+        <label class="gt-field">
+          <span>Kurzbeschreibung</span>
+          <input id="gh-map-desc" class="gt-input" type="text" maxlength="140" placeholder="Was macht diese Map besonders?" />
+        </label>
+        <label class="gt-field">
+          <span>Schwierigkeit</span>
+          <select id="gh-map-diff" class="gt-input">
+            <option value="Leicht">Leicht</option>
+            <option value="Mittel" selected>Mittel</option>
+            <option value="Knackig">Knackig</option>
+            <option value="Chaos">Chaos</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="gh-box">
+        <h3>Direkter GitHub-API-Upload ins Repository</h3>
+        <p class="gh-note">
+          Speichert die Map direkt als JSON in <code id="gh-target-path">GreenThumb-org/Boardgames/UltimateGreenThumb/maps/</code>.
+          Das Token wird ausschließlich lokal in deinem Browser gespeichert.
+        </p>
+        <div class="modal-grid repo-override-grid">
+          <label class="gt-field">
+            <span>GitHub Owner / Org</span>
+            <input id="gh-repo-owner" class="gt-input" type="text" placeholder="GreenThumb-org" />
+          </label>
+          <label class="gt-field">
+            <span>Repository &amp; Branch</span>
+            <div class="split-inputs">
+              <input id="gh-repo-name" class="gt-input" type="text" placeholder="Boardgames" />
+              <input id="gh-repo-branch" class="gt-input branch-in" type="text" placeholder="main" />
+            </div>
+          </label>
+        </div>
+        <label class="gt-field">
+          <span>GitHub Personal Access Token (Fine-Grained mit <em>Contents: Read &amp; Write</em>)</span>
+          <input id="gh-pat-input" class="gt-input" type="password" autocomplete="off" placeholder="github_pat_..." />
+        </label>
+        <div class="gh-action-row">
+          <button id="btn-gh-api-push" class="gt-btn primary" type="button">
+            <i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> Direkt auf GitHub committen
+          </button>
+          <button id="btn-gh-web-commit" class="gt-btn" type="button">
+            <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> 1-Klick Web-Commit (ohne Token)
+          </button>
+        </div>
+      </div>
+
+      <div class="gh-local-row">
+        <button id="btn-gh-save-local" class="gt-btn ghost" type="button">
+          <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Lokal im Browser speichern
+        </button>
+        <button id="btn-gh-download-json" class="gt-btn ghost" type="button">
+          <i class="fa-solid fa-download" aria-hidden="true"></i> Als .json herunterladen
+        </button>
+      </div>
+
+      <p id="gh-status-msg" class="gh-status hidden"></p>
+    </div>
+  </div>
+
+  <!-- ==================== MATCH OVER OVERLAY ==================== -->
+  <div id="gameover-overlay" class="modal-backdrop hidden">
+    <div class="modal-card victory-modal">
+      <h2 id="go-winner-title">Sieger steht fest!</h2>
+      <p id="go-winner-sub" class="gh-note">Endstand nach einem chaotischen Parcours-Match</p>
+      <div id="go-standings" class="standings-list"></div>
+      <div class="gh-action-row">
+        <button id="btn-go-rematch" class="gt-btn primary" type="button">
+          <i class="fa-solid fa-rotate-right" aria-hidden="true"></i> Revanche spielen
+        </button>
+        <button id="btn-go-lobby" class="gt-btn ghost" type="button">
+          <i class="fa-solid fa-house" aria-hidden="true"></i> Zurück zur Lobby
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN LOBBY OVERLAY ==================== -->
+  <div id="lobby-overlay" class="gt-canvas-menu">
+    <header class="gt-topbar">
+      <a class="gt-back" href="../index.html">&larr; Spieleübersicht</a>
+      <div class="gt-topbar-right">
+        <button id="btn-top-editor" class="top-editor-btn" type="button">
+          <i class="fa-solid fa-hammer" aria-hidden="true"></i> Map-Editor
+        </button>
+        <span class="gt-brand">GreenThumb<span>Games</span></span>
+      </div>
+    </header>
+
+    <div class="gt-shell ugt-shell">
+      <div class="gt-hero ugt-hero">
+        <div class="gt-hero-head">
+          <h1 class="gt-title">Ultimate <span>GreenThumb</span></h1>
+          <span class="gt-pill">Online &amp; Lokal &middot; 1–6 Spieler</span>
+        </div>
+        <p class="gt-lead">
+          Schnappt euch gleichzeitig Blöcke &amp; Fallen aus der Party-Box, baut gemeinsam einen tödlichen Garten-Parcours und sprintet zur Zielfahne – schaffen es alle, gibt es null Punkte!
+        </p>
+      </div>
+
+      <!-- VIEW 1: CONNECT & SETUP -->
+      <div id="connect-view" class="ugt-lobby-grid">
+        <!-- Left Column: Start Mode, Room Join & Character -->
+        <div class="gt-panel ugt-stack">
+          <h2>Mitspielen &amp; Charakter wählen</h2>
+
+          <label class="gt-field" for="input-name">
+            <span>Dein Spielername</span>
+            <input id="input-name" class="gt-input" type="text" maxlength="16" placeholder="z.B. GartenProfi" />
+          </label>
+
+          <div>
+            <span class="gt-label">Dein Charakter</span>
+            <div id="char-picker" class="char-grid"></div>
+          </div>
+
+          <div class="mode-actions">
+            <button id="btn-create-room" class="gt-btn primary" type="button">
+              <i class="fa-solid fa-globe" aria-hidden="true"></i> Online-Raum erstellen
+            </button>
+            <button id="btn-start-solo" class="gt-btn" type="button">
+              <i class="fa-solid fa-robot" aria-hidden="true"></i> Solo vs. Bots
+            </button>
+            <button id="btn-start-local" class="gt-btn ghost" type="button">
+              <i class="fa-solid fa-users" aria-hidden="true"></i> Lokal (2–6P)
+            </button>
+          </div>
+
+          <div class="local-config-box">
+            <div class="config-split">
+              <div>
+                <span class="gt-label">Lokale Spieler (Couch)</span>
+                <div id="local-players-group" class="seg-row">
+                  <button class="seg-chip active" data-lp="2" type="button">2P</button>
+                  <button class="seg-chip" data-lp="3" type="button">3P</button>
+                  <button class="seg-chip" data-lp="4" type="button">4P</button>
+                  <button class="seg-chip" data-lp="5" type="button">5P</button>
+                  <button class="seg-chip" data-lp="6" type="button">6P</button>
+                </div>
+              </div>
+              <div>
+                <span class="gt-label">KI-Bots dazu (max. 6 gesamt)</span>
+                <div id="bots-group" class="seg-row">
+                  <button class="seg-chip" data-bots="0" type="button">0</button>
+                  <button class="seg-chip" data-bots="1" type="button">1</button>
+                  <button class="seg-chip" data-bots="2" type="button">2</button>
+                  <button class="seg-chip active" data-bots="3" type="button">3</button>
+                  <button class="seg-chip" data-bots="5" type="button">5</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="config-split" style="margin-top:10px">
+              <div>
+                <span class="gt-label">Ziel-Punkte für Sieg</span>
+                <div id="wins-group" class="seg-row">
+                  <button class="seg-chip" data-score="8" type="button">8 Pkt.</button>
+                  <button class="seg-chip active" data-score="12" type="button">12 Pkt.</button>
+                  <button class="seg-chip" data-score="18" type="button">18 Pkt.</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <label class="gt-field" for="input-code">
+            <span>Online-Raum mit 5-stelligem Code beitreten</span>
+            <div class="join-row">
+              <input id="input-code" class="gt-input code-input" type="text" maxlength="5" placeholder="ABCDE" />
+              <button id="btn-join-room" class="gt-btn" type="button">Beitreten</button>
+            </div>
+          </label>
+          <p id="lobby-error" class="gt-error hidden"></p>
+        </div>
+
+        <!-- Right Column: 5 Predefined Maps + GitHub Community Maps + Map Editor -->
+        <div class="gt-panel ugt-stack">
+          <div class="map-panel-head">
+            <h2>Map auswählen</h2>
+            <div class="map-head-btns">
+              <button id="btn-refresh-github" class="mini-action-btn" type="button" title="Community-Maps live von GitHub neu laden">
+                <i class="fa-brands fa-github" aria-hidden="true"></i> Aktualisieren
+              </button>
+              <button id="btn-open-editor" class="mini-action-btn accent" type="button">
+                <i class="fa-solid fa-plus" aria-hidden="true"></i> Neue Map bauen
+              </button>
+            </div>
+          </div>
+
+          <div class="map-filter-tabs" id="map-filter-tabs" role="tablist">
+            <button class="map-tab active" data-tab="all" type="button">Alle Maps</button>
+            <button class="map-tab" data-tab="predefined" type="button">5 Offizielle Maps</button>
+            <button class="map-tab" data-tab="github" type="button">GitHub Community</button>
+            <button class="map-tab" data-tab="local" type="button">Meine Entwürfe</button>
+          </div>
+
+          <div id="map-list" class="map-list"></div>
+
+          <div class="controls-summary">
+            <div><strong>P1:</strong> WASD + Maus/Space, R (Drehen), F (Spiegeln), Shift (Sprint)</div>
+            <div><strong>P2:</strong> Pfeiltasten + Enter, <code>.</code> (Drehen), <code>,</code> (Spiegeln) &middot; <strong>P3:</strong> IJKL + U/O/P &middot; <strong>P4:</strong> Num 8456 + 0 &middot; <strong>1–6 Gamepads</strong> werden automatisch erkannt!</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW 2: ONLINE WAITING ROOM (UP TO 6 PLAYERS) -->
+      <div id="room-view" class="gt-panel ugt-room-panel hidden">
+        <div class="room-top">
+          <div>
+            <h2>Online-Lobby (<span id="roster-count">1</span> / 6 Spieler)</h2>
+            <p id="net-status" class="gh-note">Verbinde…</p>
+          </div>
+          <div class="room-code-cluster">
+            <span id="room-code-display" class="room-code-pill">-----</span>
+            <button id="btn-copy-code" class="gt-btn ghost" type="button">Code kopieren</button>
+            <button id="btn-copy-link" class="gt-btn ghost" type="button">Link kopieren</button>
+          </div>
+        </div>
+
+        <div id="roster-list" class="roster-grid"></div>
+
+        <div class="room-settings-bar">
+          <div>
+            <span class="gt-label">Gewählte Map:</span>
+            <strong id="room-map-name">Scheune &amp; Gewächshaus</strong>
+          </div>
+          <div id="host-room-controls" class="host-room-controls">
+            <label class="inline-opt">
+              <span>Bots auffüllen:</span>
+              <select id="sel-room-bots" class="ed-select compact">
+                <option value="0" selected>Keine Bots</option>
+                <option value="1">+1 Bot</option>
+                <option value="2">+2 Bots</option>
+                <option value="3">+3 Bots</option>
+                <option value="4">+4 Bots</option>
+              </select>
+            </label>
+            <label class="inline-opt">
+              <span>Ziel:</span>
+              <select id="sel-room-score" class="ed-select compact">
+                <option value="8">8 Punkte</option>
+                <option value="12" selected>12 Punkte</option>
+                <option value="18">18 Punkte</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div class="room-bottom-actions">
+          <button id="btn-start-online" class="gt-btn primary" type="button">
+            <i class="fa-solid fa-play" aria-hidden="true"></i> Match starten
+          </button>
+          <span id="room-guest-hint" class="gh-note hidden">Warte auf den Host zum Starten…</span>
+          <button id="btn-leave-room" class="gt-btn ghost" type="button">Raum verlassen</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js?v=20261214"></script>
+</body>
+</html>
