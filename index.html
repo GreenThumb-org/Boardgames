@@ -258,6 +258,87 @@
       box-shadow: 0 0 0 3px rgba(205, 227, 141, 0.18);
     }
 
+    /* ---------- Live Open Free-Join Tables Strip ---------- */
+    .open-tables-bar {
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+      padding: 16px 20px;
+      margin-bottom: 26px;
+      border-radius: 16px;
+      background: var(--gt-surface);
+      border: 1px solid rgba(230, 200, 117, 0.36);
+      box-shadow: 0 12px 28px rgba(5, 12, 8, 0.34);
+    }
+
+    .open-tables-bar.visible {
+      display: flex;
+    }
+
+    .open-tables-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .open-tables-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 14.5px;
+      font-weight: 800;
+      color: var(--gt-text);
+    }
+
+    .open-live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #52e0a3;
+    }
+
+    .open-tables-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .open-table-card {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 10px 8px 14px;
+      border-radius: 999px;
+      background: var(--gt-surface-inset);
+      border: 1px solid var(--gt-line-strong);
+      text-decoration: none;
+      color: var(--gt-text);
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .open-table-card:hover {
+      border-color: var(--gt-gold);
+      background: var(--gt-surface-raised);
+    }
+
+    .open-table-seats {
+      color: #e6c875;
+      font-weight: 700;
+    }
+
+    .open-table-join {
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: var(--gt-gold);
+      color: var(--gt-gold-ink);
+      font-size: 12px;
+      font-weight: 800;
+    }
+
     /* ---------- Airy Minimalist Game Grid & Cards ---------- */
     .grid {
       display: grid;
@@ -613,6 +694,17 @@
       </div>
     </div>
 
+    <section id="open-tables-hub" class="open-tables-bar" aria-label="Offene Tische zum direkten Beitreten">
+      <div class="open-tables-head">
+        <span class="open-tables-title">
+          <span class="open-live-dot" aria-hidden="true"></span>
+          <span>Offene Blackjack-Tische (Free Join)</span>
+        </span>
+        <span id="open-tables-hub-count" class="badge">Live</span>
+      </div>
+      <div id="open-tables-hub-list" class="open-tables-chips"></div>
+    </section>
+
     <p id="grid-status" class="grid-status">Suche Spieleordner…</p>
     <div class="grid" id="games-grid"></div>
   </main>
@@ -632,7 +724,7 @@
       const CACHE_KEY = 'gt_discovered_game_folders_v2';
       const DEFAULT_REPO = { owner: 'GreenThumb-org', repo: 'Boardgames' };
       const FALLBACK_FOLDERS = [
-        '3ManChess', 'AmoungThumb', 'ArchitectVsRunner', 'Battleship',
+        '3ManChess', 'AmoungThumb', 'ArchitectVsRunner', 'Battleship', 'Blackjack',
         'ChessVSCheckers', 'Flottenkampf', 'FuchsUndHenne', 'MenschAergereDichNicht', 'PaiSho', 'Pascheln',
         'PlanetForge', 'PosePop', 'PrismDuel', 'SacraficialChess', 'SlowRoads',
         'Stack', 'StickBrawl', 'TableHockey', 'TexasHoldemPoker', 'ThumbParty', 'ThumbPhone', 'TrickyTowers', 'Ubongo', 'UltimateTTT', 'VoxelBlade'
@@ -642,6 +734,7 @@
         '3ManChess': 'board',
         'ArchitectVsRunner': 'board',
         'Battleship': 'board',
+        'Blackjack': 'board',
         'ChessVSCheckers': 'board',
         'Flottenkampf': 'board',
         'FuchsUndHenne': 'board',
@@ -1090,6 +1183,108 @@
 
         renderGrid();
       });
+
+      /* ---------- Live Open Free-Join Tables Watcher (Blackjack) ---------- */
+      (function initOpenTablesHub() {
+        const barEl = document.getElementById('open-tables-hub');
+        const listEl = document.getElementById('open-tables-hub-list');
+        const countBadge = document.getElementById('open-tables-hub-count');
+        if (!barEl || !listEl) return;
+
+        const PREFIX = 'greenthumb-blackjack-tables-v1/';
+        const TTL = 32000;
+        const BROKERS = [
+          'wss://broker.emqx.io:8084/mqtt',
+          'wss://broker.hivemq.com:8884/mqtt',
+          'wss://test.mosquitto.org:8081'
+        ];
+        const tables = new Map();
+
+        function renderOpenBar() {
+          const now = Date.now();
+          for (const [k, v] of tables.entries()) {
+            if (now - v.ts > TTL) tables.delete(k);
+          }
+          const items = Array.from(tables.values()).sort((a, b) => (b.playerCount - a.playerCount) || (b.ts - a.ts));
+          if (items.length === 0) {
+            barEl.classList.remove('visible');
+            listEl.replaceChildren();
+            return;
+          }
+          barEl.classList.add('visible');
+          if (countBadge) {
+            countBadge.textContent = items.length === 1 ? '1 Tisch offen' : (items.length + ' Tische offen');
+          }
+          const frag = document.createDocumentFragment();
+          for (const t of items) {
+            const a = document.createElement('a');
+            a.className = 'open-table-card';
+            a.href = 'Blackjack/index.html?code=' + encodeURIComponent(t.code) + '&join=1';
+
+            const nameB = document.createElement('strong');
+            nameB.textContent = t.tableName || 'Blackjack Salon';
+
+            const seats = document.createElement('span');
+            seats.className = 'open-table-seats';
+            seats.textContent = t.playerCount + '/' + t.maxPlayers + ' Plätze';
+
+            const cta = document.createElement('span');
+            cta.className = 'open-table-join';
+            cta.textContent = 'Platz nehmen';
+
+            a.append(nameB, seats, cta);
+            frag.appendChild(a);
+          }
+          listEl.replaceChildren(frag);
+        }
+
+        function ingest(code, d) {
+          if (!code || code.length !== 5) return;
+          if (!d || !d.isOpen || d.playerCount >= d.maxPlayers || (d.ts && Date.now() - d.ts > TTL)) {
+            if (tables.delete(code)) renderOpenBar();
+            return;
+          }
+          tables.set(code, {
+            code,
+            tableName: String(d.tableName || 'Blackjack Salon').slice(0, 28),
+            playerCount: Math.max(1, Number(d.playerCount) || 1),
+            maxPlayers: Math.max(1, Number(d.maxPlayers) || 6),
+            ts: d.ts || Date.now()
+          });
+          renderOpenBar();
+        }
+
+        if (typeof BroadcastChannel !== 'undefined') {
+          try {
+            const bc = new BroadcastChannel('gt_blackjack_tables_v1');
+            bc.onmessage = (ev) => { if (ev.data) ingest(ev.data.code, ev.data.listing); };
+          } catch {}
+        }
+
+        if (window.mqtt && typeof window.mqtt.connect === 'function') {
+          BROKERS.forEach((url) => {
+            try {
+              const c = window.mqtt.connect(url, {
+                clientId: 'gthub_bj_' + Math.random().toString(36).slice(2, 11),
+                clean: true,
+                keepalive: 25,
+                reconnectPeriod: 5000,
+                connectTimeout: 5500
+              });
+              c.on('connect', () => { c.subscribe(PREFIX + '+', { qos: 0 }); });
+              c.on('message', (topic, buf) => {
+                const code = String(topic || '').slice(PREFIX.length).trim().toUpperCase();
+                const str = buf ? buf.toString() : '';
+                if (!str) { ingest(code, null); return; }
+                try { ingest(code, JSON.parse(str)); } catch {}
+              });
+              c.on('error', () => {});
+            } catch {}
+          });
+        }
+
+        setInterval(renderOpenBar, 5000);
+      })();
     })();
   </script>
 </body>

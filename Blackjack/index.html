@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
+  <title>Blackjack Salon – GreenThumbGames</title>
+  <link rel="icon" type="image/svg+xml" href="../shared/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <link rel="stylesheet" href="../shared/menu.css?v=20261214" />
+  <link rel="stylesheet" href="style.css?v=20261214" />
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+  <script src="../shared/menu-helpers.js?v=20261214"></script>
+</head>
+<body>
+  <!-- Canonical GreenThumbGames Topbar -->
+  <header class="gt-topbar">
+    <a class="gt-back" href="../index.html">&larr; Spieleübersicht</a>
+    <div class="gt-topbar-right">
+      <button id="btn-top-code" class="bj-top-pill hidden" type="button" title="Raumcode kopieren">
+        <i class="fa-solid fa-hashtag" aria-hidden="true"></i>
+        <span id="hud-room-code">-----</span>
+      </button>
+      <button id="btn-top-link" class="bj-top-pill hidden" type="button" title="Einladungslink kopieren">
+        <i class="fa-solid fa-link" aria-hidden="true"></i>
+        <span>Link</span>
+      </button>
+      <button id="btn-toggle-public" class="bj-top-pill hidden" type="button" title="Sichtbarkeit in „Offene Tische“ umschalten">
+        <i id="icon-public" class="fa-solid fa-earth-europe" aria-hidden="true"></i>
+        <span id="label-public">Öffentlich</span>
+      </button>
+      <button id="btn-deck-colors" class="bj-top-pill hidden" type="button" title="Zwischen 2-Farben- und 4-Farben-Deck wechseln">
+        <i class="fa-solid fa-swatchbook" aria-hidden="true"></i>
+        <span id="deck-colors-label">2 Farben</span>
+      </button>
+      <button id="btn-mute" class="bj-top-pill bj-icon-pill" type="button" aria-label="Ton umschalten" title="Ton an/aus">
+        <i id="icon-mute" class="fa-solid fa-volume-high" aria-hidden="true"></i>
+      </button>
+      <button id="btn-top-leave" class="bj-top-pill danger hidden" type="button" title="Tisch verlassen">
+        <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
+        <span>Verlassen</span>
+      </button>
+      <span class="gt-brand">GreenThumb<span>Games</span></span>
+    </div>
+  </header>
+
+  <!-- 1. START MENU & LIVE OPEN TABLES DIRECTORY (Free Join) -->
+  <main id="view-lobby" class="gt-shell">
+    <div class="gt-hero">
+      <div class="gt-hero-head">
+        <h1 class="gt-title">Blackjack <span>Salon</span></h1>
+        <span class="gt-pill"><i class="fa-solid fa-spade" aria-hidden="true"></i> Bot-Dealer &middot; 1–6 Spieler (Free Join)</span>
+      </div>
+      <p class="gt-lead">
+        Klassisches Casino-Blackjack im privaten Smaragd-Salon gegen den Bot-Dealer (zieht bis 16, steht ab 17): Eröffne sofort deinen eigenen Tisch oder nimm per 1-Klick-Free-Join direkt an einem offenen Tisch Platz.
+      </p>
+    </div>
+
+    <div class="gt-menu-grid">
+      <!-- Left Column: Open a Table or Join by Code -->
+      <section class="gt-panel" aria-labelledby="heading-create">
+        <h2 id="heading-create">Tisch eröffnen oder Code eingeben</h2>
+        <p class="gt-sub">Du sitzt sofort am Tisch (1.500 Start-Chips) und kannst direkt allein gegen den Bot-Dealer starten, während bis zu 5 weitere Mitspieler jederzeit dazukommen können.</p>
+
+        <label class="gt-field" for="input-name">
+          <span>Dein Name am Tisch</span>
+          <input id="input-name" class="gt-input" type="text" maxlength="18" autocomplete="nickname" placeholder="z.B. Victoria" />
+        </label>
+
+        <label class="gt-field" for="input-table-name">
+          <span>Tischname (optional)</span>
+          <input id="input-table-name" class="gt-input" type="text" maxlength="26" placeholder="z.B. Smaragd Salon #1" />
+        </label>
+
+        <div class="gt-field">
+          <span>Tisch-Sichtbarkeit</span>
+          <div class="seg-group" role="group" aria-label="Tisch-Sichtbarkeit">
+            <button id="vis-public" class="seg-btn active" type="button">
+              <i class="fa-solid fa-door-open" aria-hidden="true"></i> Offen (Free Join)
+            </button>
+            <button id="vis-private" class="seg-btn" type="button">
+              <i class="fa-solid fa-lock" aria-hidden="true"></i> Privat (nur Code)
+            </button>
+          </div>
+        </div>
+
+        <div class="gt-btn-row" style="margin-bottom: 18px">
+          <button id="btn-create-room" class="gt-btn primary" type="button">
+            <i class="fa-solid fa-play" aria-hidden="true"></i>
+            <span>Blackjack-Tisch eröffnen</span>
+          </button>
+        </div>
+
+        <label class="gt-field" for="input-code" style="margin-bottom: 6px">
+          <span>Direkt per 5-stelligem Raumcode beitreten</span>
+          <div class="bj-join-inline">
+            <input id="input-code" class="gt-input bj-code-inline" type="text" maxlength="5" spellcheck="false" autocomplete="off" placeholder="ABCDE" />
+            <button id="btn-join-room" class="gt-btn" type="button">Beitreten</button>
+          </div>
+        </label>
+        <p id="lobby-error" class="gt-error hidden" role="alert"></p>
+      </section>
+
+      <!-- Right Column: Live Open Tables Browser + Compact Rules -->
+      <div class="bj-lobby-right-col">
+        <section class="gt-panel" aria-labelledby="heading-open-tables">
+          <div class="bj-open-head">
+            <h2 id="heading-open-tables" style="margin: 0">Offene Tische</h2>
+            <span class="bj-live-pill">
+              <span class="bj-live-dot"></span>
+              <span id="open-tables-count">Live</span>
+            </span>
+          </div>
+          <p class="gt-sub" style="margin-bottom: 14px">
+            Alle öffentlichen Tische mit freien Plätzen (max. 6 Spieler) erscheinen hier automatisch in Echtzeit.
+          </p>
+
+          <div id="open-tables-list" class="bj-open-list">
+            <div class="bj-open-empty">
+              <i class="fa-solid fa-chair" aria-hidden="true"></i>
+              <span>Aktuell kein offener Tisch aktiv – eröffne links direkt den ersten Tisch!</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="gt-panel" aria-labelledby="heading-bj-rules">
+          <h2 id="heading-bj-rules">Tischregeln</h2>
+          <ul class="gt-rules">
+            <li><b>Bot-Dealer:</b> Zieht zwingend bis einschließlich <b>16</b> und hält ab <b>17</b> (Soft &amp; Hard 17).</li>
+            <li><b>Auszahlungen:</b> Natürlicher Blackjack zahlt <b>3:2</b>, regulärer Sieg <b>1:1</b>, Gleichstand ist <b>Push</b> (Einsatz zurück).</li>
+            <li><b>Volle Optionen:</b> Hit, Stand, Double Down, Paar-Split, Surrender sowie <b>2:1-Versicherung</b> bei Dealer-Ass.</li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- 2. PRIVATE EMERALD BLACKJACK SALON -->
+  <section id="view-game" class="bj-salon hidden" aria-label="Blackjack-Tisch">
+    <!-- Top Salon HUD & Utility Bar -->
+    <div class="bj-hud-bar">
+      <div class="bj-info-strip">
+        <span class="bj-hud-chip gold">
+          <i class="fa-solid fa-coins" aria-hidden="true"></i>
+          <span>Runde <b id="hud-round-num">#1</b></span>
+        </span>
+        <span class="bj-hud-chip">
+          <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
+          <span>6-Deck-Schuh: <b id="hud-shoe-count">312</b></span>
+        </span>
+        <span class="bj-hud-chip">
+          <i class="fa-solid fa-users" aria-hidden="true"></i>
+          <span>Plätze: <b id="hud-seat-count">1 / 6</b></span>
+        </span>
+        <span id="hud-net-pill" class="bj-hud-subtle">Tisch live</span>
+      </div>
+
+      <div class="bj-utility-strip">
+        <button id="btn-open-transfer" class="bj-util-btn" type="button" title="Einem Mitspieler am Tisch Chips übergeben">
+          <i class="fa-solid fa-hand-holding-dollar" aria-hidden="true"></i>
+          <span>Chips geben</span>
+        </button>
+        <button id="btn-open-rules" class="bj-util-btn" type="button" title="Blackjack-Auszahlungen & Regeln">
+          <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+          <span>Auszahlungen</span>
+        </button>
+        <button id="btn-toggle-log" class="bj-util-btn" type="button" title="Tisch-Chronik ein-/ausblenden">
+          <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
+          <span>Chronik</span>
+        </button>
+        <button id="btn-end-session" class="bj-util-btn danger hidden" type="button" title="Tisch-Session beenden & Endabrechnung anzeigen">
+          <i class="fa-solid fa-trophy" aria-hidden="true"></i>
+          <span>Abrechnen</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Semicircular Blackjack Table Stage -->
+    <div class="bj-table-stage">
+      <!-- Floating FX Layer for Flying Cards & Ceramic Chips -->
+      <div id="fx-layer" class="bj-fx-layer" aria-hidden="true"></div>
+
+      <!-- Sculpted Walnut & Leather Blackjack Semicircle Arch -->
+      <div id="bj-table" class="bj-table-arch">
+        <div class="bj-table-leather">
+          <div class="bj-table-felt">
+            <div class="bj-table-inner-line">
+              <!-- Brass 6-Deck Card Shoe Visual at Top-Right -->
+              <div id="card-shoe" class="bj-card-shoe" aria-hidden="true">
+                <div class="bj-shoe-body">
+                  <div class="bj-shoe-card-lip"></div>
+                </div>
+                <span>6-DECK SHOE</span>
+              </div>
+
+              <!-- Top Center: Bot Dealer Station -->
+              <div class="bj-dealer-zone">
+                <div class="bj-dealer-header">
+                  <span class="bj-dealer-badge">
+                    <i class="fa-solid fa-user-tie" aria-hidden="true"></i>
+                    <span>Bot-Dealer</span>
+                  </span>
+                  <span id="dealer-total-pill" class="bj-value-pill hidden">0</span>
+                </div>
+
+                <div id="dealer-cards" class="bj-dealer-cards" aria-label="Karten des Dealers"></div>
+                <div id="dealer-status-line" class="bj-dealer-status"></div>
+              </div>
+
+              <!-- Classic Casino Felt Etched Ribbon -->
+              <div class="bj-felt-motto" aria-hidden="true">
+                <span>BLACKJACK ZAHLT 3 ZU 2</span>
+                <span class="bj-motto-sep">&bull;</span>
+                <span>DEALER ZIEHT BIS 16 &amp; STEHT AB 17</span>
+                <span class="bj-motto-sep">&bull;</span>
+                <span>VERSICHERUNG 2 ZU 1</span>
+              </div>
+
+              <!-- Curved Arc of 6 Player Betting Boxes -->
+              <div id="boxes-arc" class="bj-boxes-arc" aria-label="Spielerplätze 1 bis 6"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Salon Toast -->
+      <div id="salon-toast" class="bj-toast hidden" role="status"></div>
+    </div>
+
+    <!-- Bottom Context-Aware Command Console -->
+    <footer id="action-dock" class="bj-action-dock">
+      <!-- A. Betting Phase Console (Chip Selector Tray + Confirm) -->
+      <div id="dock-betting" class="bj-dock-row hidden">
+        <div class="bj-bet-summary">
+          <span class="bj-bet-prompt" id="bet-prompt-label">Wähle deinen Einsatz:</span>
+          <strong class="bj-bet-readout" id="bet-staged-readout">0 Chips</strong>
+          <span id="bet-timer-pill" class="bj-timer-pill hidden">Start in 14s</span>
+        </div>
+
+        <div id="chip-tray" class="bj-chip-tray" role="group" aria-label="Spielchips zum Setzen">
+          <button class="bj-tray-chip c10" data-chip="10" type="button"><span>10</span></button>
+          <button class="bj-tray-chip c25" data-chip="25" type="button"><span>25</span></button>
+          <button class="bj-tray-chip c50" data-chip="50" type="button"><span>50</span></button>
+          <button class="bj-tray-chip c100" data-chip="100" type="button"><span>100</span></button>
+          <button class="bj-tray-chip c250" data-chip="250" type="button"><span>250</span></button>
+          <button class="bj-tray-chip c500" data-chip="500" type="button"><span>500</span></button>
+        </div>
+
+        <div class="bj-bet-actions">
+          <button id="btn-bet-clear" class="bj-mini-btn" type="button">Leeren</button>
+          <button id="btn-bet-rebet" class="bj-mini-btn" type="button">Vorheriger</button>
+          <button id="btn-bet-double" class="bj-mini-btn" type="button">2&times;</button>
+          <button id="btn-refill-solo" class="bj-act-btn gold hidden" type="button">
+            <i class="fa-solid fa-coins" aria-hidden="true"></i>
+            <span>Neuer Stack (1.500)</span>
+          </button>
+          <button id="btn-bet-confirm" class="bj-act-btn primary" type="button">
+            <i class="fa-solid fa-check" aria-hidden="true"></i>
+            <span id="label-bet-confirm">Einsatz bestätigen</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- B. Insurance Decision Console (Dealer shows Ace) -->
+      <div id="dock-insurance" class="bj-dock-row hidden">
+        <div class="bj-bet-summary">
+          <span class="bj-your-turn-badge">Dealer zeigt ein Ass</span>
+          <span id="insurance-prompt-text">2:1-Versicherung gegen Dealer-Blackjack abschließen?</span>
+        </div>
+        <div class="bj-bet-actions">
+          <button id="btn-ins-decline" class="bj-act-btn secondary" type="button">
+            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            <span>Keine Versicherung</span>
+          </button>
+          <button id="btn-ins-accept" class="bj-act-btn gold" type="button">
+            <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+            <span id="label-ins-accept">Versichern</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- C. Player Turn Actions (Hit / Stand / Double / Split / Surrender) -->
+      <div id="dock-turn" class="bj-dock-row hidden">
+        <div class="bj-bet-summary">
+          <span class="bj-your-turn-badge">Du bist am Zug</span>
+          <strong id="turn-hand-label" class="bj-bet-readout">Hand: 18</strong>
+        </div>
+        <div class="bj-bet-actions">
+          <button id="btn-act-hit" class="bj-act-btn primary" type="button">
+            <i class="fa-solid fa-plus" aria-hidden="true"></i>
+            <span>Karte ziehen (Hit)</span>
+          </button>
+          <button id="btn-act-stand" class="bj-act-btn secondary" type="button">
+            <i class="fa-solid fa-hand" aria-hidden="true"></i>
+            <span>Halten (Stand)</span>
+          </button>
+          <button id="btn-act-double" class="bj-act-btn gold" type="button">
+            <i class="fa-solid fa-angles-up" aria-hidden="true"></i>
+            <span>Verdoppeln</span>
+          </button>
+          <button id="btn-act-split" class="bj-act-btn secondary" type="button">
+            <i class="fa-solid fa-code-branch" aria-hidden="true"></i>
+            <span>Teilen (Split)</span>
+          </button>
+          <button id="btn-act-surrender" class="bj-act-btn fold" type="button">
+            <i class="fa-regular fa-flag" aria-hidden="true"></i>
+            <span>Aufgeben</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- D. Waiting / Bot-Dealer Drawing Console -->
+      <div id="dock-waiting" class="bj-dock-row">
+        <div class="bj-bet-summary">
+          <span class="bj-live-dot"></span>
+          <span id="waiting-status-text">Warte auf Mitspieler…</span>
+        </div>
+        <div class="bj-bet-actions">
+          <button id="btn-host-deal-now" class="bj-mini-btn gold hidden" type="button">
+            <i class="fa-solid fa-play" aria-hidden="true"></i>
+            <span>Jetzt austeilen</span>
+          </button>
+          <button id="btn-host-skip" class="bj-mini-btn warn hidden" type="button">
+            <i class="fa-solid fa-forward" aria-hidden="true"></i>
+            <span>Zug überspringen</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- E. Round End Summary & Next Round Bar -->
+      <div id="dock-round-end" class="bj-dock-roundend hidden">
+        <div class="bj-roundend-top">
+          <div class="bj-bet-summary">
+            <span class="bj-live-dot"></span>
+            <span id="roundend-text">Nächste Einsatzrunde startet gleich…</span>
+          </div>
+          <div class="bj-bet-actions">
+            <button id="btn-pause-round" class="bj-mini-btn" type="button">
+              <i id="icon-pause-round" class="fa-solid fa-pause" aria-hidden="true"></i>
+              <span id="label-pause-round">Pause für Chip-Tausch</span>
+            </button>
+            <button id="btn-next-round-now" class="bj-mini-btn gold hidden" type="button">
+              <span>Nächste Runde</span>
+              <i class="fa-solid fa-forward-step" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+        <div class="bj-next-progress">
+          <div id="next-round-bar" class="bj-next-bar"></div>
+        </div>
+      </div>
+    </footer>
+
+    <!-- Side Drawer: Payouts & Blackjack Reference -->
+    <aside id="drawer-rules" class="bj-drawer hidden" aria-labelledby="heading-drawer-rules">
+      <div class="bj-drawer-head">
+        <h3 id="heading-drawer-rules">Auszahlungen &amp; Regeln</h3>
+        <button id="btn-close-rules" class="bj-icon-close" type="button" aria-label="Schließen">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div class="bj-rules-sheet">
+        <div class="bj-payout-item">
+          <strong>Natürlicher Blackjack</strong>
+          <span>3 : 2</span>
+        </div>
+        <div class="bj-payout-item">
+          <strong>Regulärer Gewinn</strong>
+          <span>1 : 1</span>
+        </div>
+        <div class="bj-payout-item">
+          <strong>Versicherung (Dealer-Ass)</strong>
+          <span>2 : 1</span>
+        </div>
+        <div class="bj-payout-item">
+          <strong>Push (Gleichstand)</strong>
+          <span>Einsatz zurück</span>
+        </div>
+        <div class="bj-payout-item">
+          <strong>Aufgeben (Surrender)</strong>
+          <span>1/2 Einsatz zurück</span>
+        </div>
+        <p class="bj-rules-note">
+          Der Bot-Dealer spielt streng nach offizieller Casino-Regel mit einem 6-Deck-Schuh (312 Karten): Bei <b>16 oder weniger</b> muss er eine weitere Karte ziehen, ab <b>17 oder höher</b> muss er halten.
+        </p>
+      </div>
+    </aside>
+
+    <!-- Side Drawer: Table Chronicle -->
+    <aside id="drawer-log" class="bj-drawer hidden" aria-labelledby="heading-drawer-log">
+      <div class="bj-drawer-head">
+        <h3 id="heading-drawer-log">Tisch-Chronik</h3>
+        <button id="btn-close-log" class="bj-icon-close" type="button" aria-label="Schließen">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+      </div>
+      <ul id="log-list" class="bj-log-list"></ul>
+    </aside>
+  </section>
+
+  <!-- 3. CHIP TRANSFER DIALOG -->
+  <div id="modal-transfer" class="bj-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="heading-transfer">
+    <div class="bj-modal-card">
+      <div class="bj-modal-head">
+        <h2 id="heading-transfer">Chips an Mitspieler übergeben</h2>
+        <button id="btn-close-transfer" class="bj-icon-close" type="button" aria-label="Schließen">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+      </div>
+      <p id="transfer-timing-note" class="bj-modal-sub">
+        In der Einsatzphase und zwischen Runden sind übergebene Chips sofort verfügbar.
+      </p>
+
+      <div class="bj-field-block">
+        <span class="bj-field-label">Mitspieler am Tisch</span>
+        <div id="transfer-targets" class="bj-target-grid"></div>
+      </div>
+
+      <div class="bj-field-block">
+        <div class="bj-transfer-head">
+          <span class="bj-field-label">Chip-Betrag</span>
+          <span class="bj-transfer-avail">Frei: <b id="transfer-max-label">0</b> Chips</span>
+        </div>
+        <div class="bj-quick-chips">
+          <button class="bj-chip-add" data-add="25" type="button">+25</button>
+          <button class="bj-chip-add" data-add="50" type="button">+50</button>
+          <button class="bj-chip-add" data-add="100" type="button">+100</button>
+          <button class="bj-chip-add" data-add="250" type="button">+250</button>
+          <button class="bj-chip-add" data-set="reset" type="button">Reset</button>
+        </div>
+        <div class="bj-slider-row">
+          <input id="transfer-slider" class="bj-slider" type="range" min="1" max="1000" step="5" value="100" aria-label="Chip-Betrag per Regler" />
+          <input id="transfer-input" class="bj-num-input" type="number" min="1" max="1500" step="5" value="100" aria-label="Chip-Betrag als Zahl" />
+        </div>
+      </div>
+
+      <p id="transfer-error" class="gt-error hidden" role="alert"></p>
+
+      <div class="bj-modal-actions">
+        <button id="btn-cancel-transfer" class="gt-btn ghost" type="button">Abbrechen</button>
+        <button id="btn-confirm-transfer" class="gt-btn primary" type="button">
+          <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
+          <span>Chips senden</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. SESSION END STANDINGS DIALOG -->
+  <div id="modal-finale" class="bj-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="finale-title">
+    <div class="bj-modal-card bj-finale-card">
+      <div class="bj-finale-header">
+        <div class="bj-trophy-emblem" aria-hidden="true">
+          <i class="fa-solid fa-crown"></i>
+        </div>
+        <h2 id="finale-title">Salon-Endabrechnung</h2>
+        <p id="finale-subtitle" class="bj-modal-sub"></p>
+      </div>
+
+      <div class="bj-standings-wrap">
+        <table class="bj-standings-table">
+          <thead>
+            <tr>
+              <th>Rang</th>
+              <th>Spieler</th>
+              <th class="num">End-Chips</th>
+              <th class="num">Bilanz</th>
+              <th class="num">Siege</th>
+              <th class="num">Blackjacks</th>
+            </tr>
+          </thead>
+          <tbody id="finale-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="bj-modal-actions">
+        <button id="btn-finale-leave" class="gt-btn ghost" type="button">Salon verlassen</button>
+        <button id="btn-finale-rematch" class="gt-btn primary hidden" type="button">
+          <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
+          <span>Neue Session starten (1.500 Chips)</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js?v=20261214"></script>
+</body>
+</html>
