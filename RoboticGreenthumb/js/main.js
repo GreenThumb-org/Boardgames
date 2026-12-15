@@ -122,7 +122,7 @@ class RoboticGreenthumbApp {
     this.viewState = {
       mySeat: 0,
       myTeam: 1,
-      tool: 'analyze', // 'analyze' | 'build' | 'road' | 'battle' | 'rocket'
+      tool: 'analyze', // 'analyze' | 'build' | 'road' | 'removeRoad' | 'battle' | 'rocket'
       buildType: null,
       buildRot: 0,
       ghostTile: null,
@@ -150,6 +150,10 @@ class RoboticGreenthumbApp {
       lastX: 0,
       lastY: 0,
       moved: false
+    };
+    this.roadRemoveDrag = {
+      active: false,
+      lastKey: null
     };
 
     this._rafId = null;
@@ -589,7 +593,7 @@ class RoboticGreenthumbApp {
         this.ui.toast(res.reason || 'Action failed.', 'error');
       } else if (cmd.type === 'placeBuilding') {
         this.sfx.play('build');
-      } else if (cmd.type === 'buildRoad') {
+      } else if (cmd.type === 'buildRoad' || cmd.type === 'removeRoad') {
         this.sfx.play('road');
       } else if (cmd.type === 'battleAttack' && res?.ok) {
         this.ui.toast(`Dispatched ${res.dispatchedCount} Battle Robot(s)!`, 'success');
@@ -643,6 +647,7 @@ class RoboticGreenthumbApp {
     if (this.sim.map) {
       for (const t of this.sim.map.tiles) {
         t.buildingId = null;
+        t.road = false;
         t.roadOwner = null;
         t.roadTeam = null;
         t.powderTimer = 0;
@@ -661,7 +666,7 @@ class RoboticGreenthumbApp {
       if (Array.isArray(snap.roads)) {
         for (const [rx, ry, owner, team] of snap.roads) {
           const tile = this.sim.map.getTile(rx, ry);
-          if (tile) { tile.roadOwner = owner; tile.roadTeam = team; }
+          if (tile) { tile.road = true; tile.roadOwner = owner; tile.roadTeam = team; }
         }
       }
       if (Array.isArray(snap.powders)) {
@@ -687,9 +692,13 @@ class RoboticGreenthumbApp {
     this.viewState.roadCost = 0;
     this.viewState.rocketSourceBuilding = null;
     this.viewState.bannerText = '';
+    this.roadRemoveDrag.active = false;
+    this.roadRemoveDrag.lastKey = null;
 
     if (tool === 'road') {
-      this.viewState.bannerText = 'Road Tool: Click a start tile, then click destination to pave shortest path.';
+      this.viewState.bannerText = 'Road Tool: Click start & destination to pave · Right-click an allied road tile to remove.';
+    } else if (tool === 'removeRoad') {
+      this.viewState.bannerText = 'Remove Road Tool (X): Click or drag over allied road tiles to remove (+0.05 Cement refund).';
     } else if (tool === 'battle') {
       this._refreshBattleInfo();
       this.viewState.bannerText = 'Battle Tool: Select a highlighted enemy building within 10 tiles to attack.';
@@ -775,6 +784,9 @@ class RoboticGreenthumbApp {
     document.getElementById('btn-tool-road')?.addEventListener('click', () => {
       this.setTool(this.viewState.tool === 'road' ? 'analyze' : 'road');
     });
+    document.getElementById('btn-tool-remove-road')?.addEventListener('click', () => {
+      this.setTool(this.viewState.tool === 'removeRoad' ? 'analyze' : 'removeRoad');
+    });
     document.getElementById('btn-cam-home')?.addEventListener('click', () => this.centerCameraOnBase());
     document.getElementById('btn-mute')?.addEventListener('click', () => {
       this.sfx.muted = !this.sfx.muted;
@@ -849,7 +861,13 @@ class RoboticGreenthumbApp {
 
       if (e.button === 0) {
         const tile = this.renderer.screenToTile(sx, sy);
-        this._handleLeftClick(tile);
+        if (this.viewState.tool === 'removeRoad') {
+          this.roadRemoveDrag.active = true;
+          this.roadRemoveDrag.lastKey = null;
+          this._tryRemoveRoadAtTile(tile, false);
+        } else {
+          this._handleLeftClick(tile);
+        }
       }
     });
 
@@ -875,6 +893,11 @@ class RoboticGreenthumbApp {
       const tile = this.renderer.screenToTile(sx, sy);
       this.viewState.hoverTile = tile;
 
+      if (this.roadRemoveDrag.active && this.viewState.tool === 'removeRoad') {
+        this._tryRemoveRoadAtTile(tile, true);
+        return;
+      }
+
       if (this.viewState.tool === 'build' && this.viewState.buildType) {
         if (!this.viewState.ghostNudged) {
           const def = BUILDINGS[this.viewState.buildType];
@@ -891,10 +914,25 @@ class RoboticGreenthumbApp {
     });
 
     window.addEventListener('mouseup', (e) => {
+      if (e.button === 0 && this.roadRemoveDrag.active) {
+        this.roadRemoveDrag.active = false;
+        this.roadRemoveDrag.lastKey = null;
+      }
       if (this.drag.active && e.button === this.drag.button) {
         const wasRightClick = this.drag.button === 2 && !this.drag.moved;
         this.drag.active = false;
         if (wasRightClick) {
+          if (this.viewState.tool === 'road' && this.sim) {
+            const rect = this.canvas.getBoundingClientRect();
+            const tile = this.renderer.screenToTile(e.clientX - rect.left, e.clientY - rect.top);
+            if (this._isAlliedRoadTile(tile)) {
+              this.dispatchCommand({ type: 'removeRoad', x: tile.x, y: tile.y });
+              if (this.viewState.roadStart) {
+                this._updateRoadPreview(this.viewState.hoverTile || tile);
+              }
+              return;
+            }
+          }
           if (this.viewState.tool !== 'analyze') {
             this.setTool('analyze');
           } else {
@@ -915,6 +953,28 @@ class RoboticGreenthumbApp {
       this.renderer.zoomAtScreenPoint(factor, sx, sy);
       this.renderer.clampCamera(this.sim.map);
     }, { passive: false });
+  }
+
+  _isAlliedRoadTile(tile) {
+    if (!this.sim || !tile || !this.sim.map?.inBounds(tile.x, tile.y)) return false;
+    const t = this.sim.map.getTile(tile.x, tile.y);
+    return Boolean(t && t.roadTeam === this.myTeam && (t.roadOwner !== null || t.road || t.roadTeam != null));
+  }
+
+  _tryRemoveRoadAtTile(tile, silentIfEmpty = false) {
+    if (!this.sim || !tile || !this.sim.map?.inBounds(tile.x, tile.y)) return;
+    const key = `${tile.x},${tile.y}`;
+    if (this.roadRemoveDrag.lastKey === key) return;
+    this.roadRemoveDrag.lastKey = key;
+
+    if (!this._isAlliedRoadTile(tile)) {
+      if (!silentIfEmpty) {
+        this.sfx.play('error');
+        this.ui.toast('Click an allied road tile to remove it.', 'error');
+      }
+      return;
+    }
+    this.dispatchCommand({ type: 'removeRoad', x: tile.x, y: tile.y });
   }
 
   _handleLeftClick(tile) {
@@ -1030,6 +1090,8 @@ class RoboticGreenthumbApp {
         this.setTool(this.viewState.tool === 'battle' ? 'analyze' : 'battle');
       } else if (key === 'q') {
         this.setTool(this.viewState.tool === 'road' ? 'analyze' : 'road');
+      } else if (key === 'x') {
+        this.setTool(this.viewState.tool === 'removeRoad' ? 'analyze' : 'removeRoad');
       } else if (key === '1') {
         this.setTool('analyze');
       } else if (key === 'h') {
@@ -1059,19 +1121,26 @@ class RoboticGreenthumbApp {
     if (!this.sim) return;
 
     // Check buildings owned by local player with `autoRoadPending`
-    for (const b of this.sim.buildings || []) {
-      if (b.owner === this.mySeat && b.autoRoadPending) {
-        b.autoRoadPending = false;
-        const door = getBuildingDoorTile(b);
-        this.viewState.tool = 'road';
-        this.viewState.roadStart = { x: door.x, y: door.y };
-        this.viewState.roadPath = [door];
-        this.viewState.roadCost = 0;
-        this.viewState.bannerText = 'Building Captured! Click your road network to connect logistics.';
-        this.sfx.play('capture');
-        this.ui.toast('Enemy building captured! Auto Road Tool activated.', 'success');
-        this.refreshHUD();
-        break;
+    if (this.viewState.tool !== 'removeRoad') {
+      for (const b of this.sim.buildings || []) {
+        if (b.owner === this.mySeat && b.autoRoadPending && !b._disconnectedByRoadRemoval) {
+          b.autoRoadPending = false;
+          const door = getBuildingDoorTile(b);
+          const isCaptured = b.state !== 'blueprint';
+          this.viewState.tool = 'road';
+          this.viewState.roadStart = { x: door.x, y: door.y };
+          this.viewState.roadPath = [door];
+          this.viewState.roadCost = 0;
+          if (isCaptured) {
+            this.viewState.bannerText = 'Building Captured! Click your road network to connect logistics.';
+            this.sfx.play('capture');
+            this.ui.toast('Enemy building captured! Auto Road Tool activated.', 'success');
+          } else {
+            this.viewState.bannerText = 'Road Tool: Click your road network to connect the new building (Esc to skip).';
+          }
+          this.refreshHUD();
+          break;
+        }
       }
     }
 

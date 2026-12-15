@@ -35,7 +35,9 @@ import {
 
 const MAX_ROBOTS_PER_PLAYER = 40;
 const RETURN_DETOUR_RADIUS = 8;
-const HEAD_ON_DEADLOCK_SEC = 1.2;
+const LANE_OFFSET = 0.22;
+const DEADLOCK_WATCHDOG_SEC = 2.0;
+const DEADLOCK_PHASE_SEC = 1.2;
 
 const HARVESTER_BUILDINGS = new Set(['woodcutter', 'farm']);
 const MINER_BUILDINGS = new Set(['quarry', 'ironMine', 'quartzMine', 'oilPump']);
@@ -111,6 +113,50 @@ function getBuildingCenter(b) {
   const def = BUILDINGS[b.type];
   const { w, h } = getRotatedFootprint(def, b.rot);
   return { x: b.x + w / 2, y: b.y + h / 2 };
+}
+
+/**
+ * Returns ALL walkable tiles adjacent to the entire perimeter of any 3x3, 4x3, or 4x4 building,
+ * ordered with allied road tiles first (door prioritized), followed by walkable land tiles.
+ */
+export function getBuildingAccessTiles(map, b) {
+  if (!map || !b) return [];
+  const def = BUILDINGS[b.type];
+  if (!def) return [];
+  const { w, h } = getRotatedFootprint(def, b.rot || 0);
+  const door = getBuildingDoorTile(b);
+  const roadTiles = [];
+  const landTiles = [];
+  const seen = new Set();
+
+  const tryAdd = (tx, ty) => {
+    const k = tileKey(tx, ty);
+    if (seen.has(k)) return;
+    seen.add(k);
+    const t = getTile(map, tx, ty);
+    if (!t || isWaterTile(t) || t.buildingId != null) return;
+    const isDoor = Boolean(door && tx === door.x && ty === door.y);
+    const isAlliedRoad = isRoadTile(t) && (getRoadTeam(t) === 0 || getRoadTeam(t) === b.team);
+    const entry = { x: tx, y: ty, isRoad: isAlliedRoad, isDoor };
+    if (isAlliedRoad) {
+      if (isDoor) roadTiles.unshift(entry);
+      else roadTiles.push(entry);
+    } else {
+      if (isDoor) landTiles.unshift(entry);
+      else landTiles.push(entry);
+    }
+  };
+
+  for (let dx = 0; dx < w; dx++) {
+    tryAdd(b.x + dx, b.y - 1);
+    tryAdd(b.x + dx, b.y + h);
+  }
+  for (let dy = 0; dy < h; dy++) {
+    tryAdd(b.x - 1, b.y + dy);
+    tryAdd(b.x + w, b.y + dy);
+  }
+
+  return roadTiles.length > 0 ? [...roadTiles, ...landTiles] : landTiles;
 }
 
 function getRequiredInputs(b) {
@@ -541,6 +587,7 @@ export class GameSimulation {
       }
 
       // Spawn starter robots: 3 Carrier, 2 Builder, 1 Harvester, 1 Miner, 1 Technician
+      // Distribute across open perimeter tiles (never trapped inside the Main Base footprint!)
       const starterRoster = [
         'carrier', 'carrier', 'carrier',
         'builder', 'builder',
@@ -548,14 +595,15 @@ export class GameSimulation {
         'miner',
         'charger'
       ];
+      const baseAccess = getBuildingAccessTiles(this.map, base);
+      const spawnPool = baseAccess.length > 0 ? baseAccess : [spawnTile];
       for (let rIdx = 0; rIdx < starterRoster.length; rIdx++) {
-        const offsetX = ((rIdx % 3) - 1) * 0.25;
-        const offsetY = (Math.floor(rIdx / 3) - 1) * 0.25;
+        const st = spawnPool[rIdx % spawnPool.length];
         this.spawnRobot(
           player.seat,
           starterRoster[rIdx],
-          spawnTile.x + 0.5 + offsetX,
-          spawnTile.y + 0.5 + offsetY
+          st.x + 0.5,
+          st.y + 0.5
         );
       }
     }
@@ -711,16 +759,24 @@ export class GameSimulation {
       this.map.clearFarmCrops(b.id);
     }
 
-    // Release any garrisoned robots
+    // Release any garrisoned robots onto open perimeter tiles
     if (b.garrisonIds && b.garrisonIds.length > 0) {
-      const door = getBuildingDoorTile(b);
-      for (const rid of b.garrisonIds) {
+      const access = getBuildingAccessTiles(this.map, b);
+      const fallback = getBuildingDoorTile(b);
+      const pool = access.length > 0 ? access : [fallback];
+      for (let idxG = 0; idxG < b.garrisonIds.length; idxG++) {
+        const rid = b.garrisonIds[idxG];
         const r = this._robotById.get(rid);
         if (r) {
+          const st = pool[idxG % pool.length];
           r.state = 'idle';
           r.garrisonBuildingId = null;
-          r.x = door.x + 0.5;
-          r.y = door.y + 0.5;
+          r.x = st.x + 0.5;
+          r.y = st.y + 0.5;
+          r.laneOffsetX = 0;
+          r.laneOffsetY = 0;
+          r.stuckTimer = 0;
+          r.phaseTimer = 0;
         }
       }
       b.garrisonIds = [];
@@ -771,6 +827,10 @@ export class GameSimulation {
       y,
       vx: 0,
       vy: 0,
+      dirX: 0,
+      dirY: 0,
+      laneOffsetX: 0,
+      laneOffsetY: 0,
       facing: 0,
       hp: def.maxHp || 35,
       maxHp: def.maxHp || 35,
@@ -781,6 +841,8 @@ export class GameSimulation {
       pathIndex: 0,
       carry: null,
       waitTimer: 0,
+      stuckTimer: 0,
+      phaseTimer: 0,
       workTimer: 0,
       ammoShots: type === 'battle' ? AMMO_SHOTS_PER_UNIT : 0,
       fireCooldown: 0,
@@ -906,6 +968,18 @@ export class GameSimulation {
     if (t.node === RESOURCE_NODES.TREE || t.node === RESOURCE_NODES.CROP) {
       t.node = RESOURCE_NODES.NONE;
     }
+    // Clear pending road flags on adjacent allied buildings
+    for (let i = 0; i < this.buildings.length; i++) {
+      const b = this.buildings[i];
+      if (b.team !== team) continue;
+      const def = BUILDINGS[b.type];
+      if (!def) continue;
+      const { w, h } = getRotatedFootprint(def, b.rot || 0);
+      if (x >= b.x - 1 && x <= b.x + w && y >= b.y - 1 && y <= b.y + h) {
+        b.autoRoadPending = false;
+        b._disconnectedByRoadRemoval = false;
+      }
+    }
   }
 
   _stampPowderZone(x, y, w, h, powderColor, duration = POWDER_DURATION_SEC) {
@@ -1030,9 +1104,8 @@ export class GameSimulation {
       buildProgress: 0
     });
 
-    const door = getBuildingDoorTile(b);
-    const dt = getTile(this.map, door.x, door.y);
-    b.autoRoadPending = !(dt && isRoadTile(dt) && getRoadTeam(dt) === player.team);
+    const access = getBuildingAccessTiles(this.map, b);
+    b.autoRoadPending = !access.some(a => a.isRoad);
 
     this._addBuilding(b);
     this._stampBuildingOnMap(b);
@@ -1166,6 +1239,110 @@ export class GameSimulation {
     };
   }
 
+  removeRoadTile(seat, x, y) {
+    const player = this.getPlayer(seat);
+    if (!player || player.defeated) {
+      return { ok: false, reason: 'Invalid player.' };
+    }
+
+    const tx = Math.floor(x);
+    const ty = Math.floor(y);
+    const t = getTile(this.map, tx, ty);
+    if (!t) {
+      return { ok: false, reason: 'Out of map bounds.' };
+    }
+    if (!isRoadTile(t) || getRoadTeam(t) !== player.team) {
+      return { ok: false, reason: 'No allied road on this tile.' };
+    }
+
+    // Clear road tile ownership & flags
+    t.road = false;
+    t.hasRoad = false;
+    t.roadOwner = null;
+    t.roadTeam = null;
+
+    // Refund exact 0.05 Cement (50% of road cost) to player's Main Base
+    const base = this.getPlayerBase(seat);
+    const refund = 0.05;
+    if (base && base.outputs) {
+      base.outputs.cement = Math.round(
+        Math.min(BASE_MAX_BUFFER, (base.outputs.cement || 0) + refund) * 100
+      ) / 100;
+    }
+
+    // Update road connectivity on adjacent allied buildings
+    for (let i = 0; i < this.buildings.length; i++) {
+      const b = this.buildings[i];
+      if (b.team !== player.team) continue;
+      const def = BUILDINGS[b.type];
+      if (!def) continue;
+      const { w, h } = getRotatedFootprint(def, b.rot || 0);
+      const isAdjacent =
+        (tx >= b.x - 1 && tx <= b.x + w && ty >= b.y - 1 && ty <= b.y + h) &&
+        !(tx >= b.x && tx < b.x + w && ty >= b.y && ty < b.y + h);
+      if (isAdjacent) {
+        const access = getBuildingAccessTiles(this.map, b);
+        const hasRoad = access.some(a => a.isRoad);
+        b.autoRoadPending = !hasRoad;
+        b._disconnectedByRoadRemoval = !hasRoad;
+      }
+    }
+
+    // Clear invalid paths on active carriers/robots traversing this tile so they repath immediately
+    for (let i = 0; i < this.robots.length; i++) {
+      const r = this.robots[i];
+      if (r.state === 'garrisoned' || !r.path || r.pathIndex >= r.path.length) continue;
+
+      let usesRemovedTile = false;
+      for (let p = r.pathIndex; p < r.path.length; p++) {
+        if (r.path[p].x === tx && r.path[p].y === ty) {
+          usesRemovedTile = true;
+          break;
+        }
+      }
+      if (!usesRemovedTile) continue;
+
+      const oldLast = r.path[r.path.length - 1];
+      r.path = [];
+      r.pathIndex = 0;
+
+      if (r.task) {
+        let repathed = false;
+        if (r.task.type === 'carrier') {
+          const targetId = r.task.stage === 'pickup' ? r.task.sourceId : r.task.destId;
+          const targetB = this.getBuilding(targetId);
+          repathed = Boolean(targetB && this._routeRobotToBuildingDoor(r, targetB));
+        } else if (r.task.type === 'build' || r.task.type === 'garrison' || r.task.type === 'charge') {
+          const targetB = this.getBuilding(r.task.buildingId);
+          repathed = Boolean(targetB && this._routeRobotToBuildingDoor(r, targetB));
+        } else if (r.task.type === 'gather') {
+          if (r.task.stage === 'toNode') {
+            repathed = this._routeRobotToTile(r, r.task.nodeX, r.task.nodeY);
+          } else if (r.task.stage === 'return') {
+            const targetB = this.getBuilding(r.task.buildingId);
+            repathed = Boolean(targetB && this._routeRobotToBuildingDoor(r, targetB));
+          }
+        } else if (r.task.type === 'technician') {
+          if (r.task.mode === 'repair') {
+            const targetB = this.getBuilding(r.task.targetId);
+            repathed = Boolean(targetB && this._routeRobotToBuildingDoor(r, targetB));
+          } else if (r.task.mode === 'chargeRobot') {
+            const targetR = this.getRobot(r.task.targetId);
+            repathed = Boolean(targetR && this._routeRobotToTile(r, targetR.x, targetR.y));
+          }
+        }
+        if (!repathed) {
+          r.task = null;
+          r.state = 'idle';
+        }
+      } else if (oldLast) {
+        this._routeRobotToTile(r, oldLast.x, oldLast.y, r.type === 'battle');
+      }
+    }
+
+    return { ok: true, x: tx, y: ty, refund };
+  }
+
   // --------------------------------------------------------------------------
   // Unified Command Processor
   // --------------------------------------------------------------------------
@@ -1191,6 +1368,11 @@ export class GameSimulation {
         const ex = cmd.endX != null ? cmd.endX : cmd.to?.x;
         const ey = cmd.endY != null ? cmd.endY : cmd.to?.y;
         return this.buildRoad(seat, sx, sy, ex, ey);
+      }
+      case 'removeRoad': {
+        const rx = cmd.x != null ? cmd.x : cmd.tile?.x;
+        const ry = cmd.y != null ? cmd.y : cmd.tile?.y;
+        return this.removeRoadTile(seat, rx, ry);
       }
       case 'setPriority':
         return this.setBuildingPriority(seat, cmd.buildingId, cmd.priority);
@@ -1391,8 +1573,9 @@ export class GameSimulation {
           if (b.cycleTimer >= def.cycleSec) {
             b.cycleTimer -= def.cycleSec;
             this._consumeInputs(b, rDef.cost);
-            const door = getBuildingDoorTile(b);
-            const spawned = this.spawnRobot(b.owner, rType, door.x + 0.5, door.y + 0.5);
+            const access = getBuildingAccessTiles(this.map, b);
+            const spawnSpot = access[0] || getBuildingDoorTile(b);
+            const spawned = this.spawnRobot(b.owner, rType, spawnSpot.x + 0.5, spawnSpot.y + 0.5);
             const p = this.getPlayer(b.owner);
             if (spawned && p) p.totalStats.robotsBuilt++;
           }
@@ -1491,7 +1674,7 @@ export class GameSimulation {
   }
 
   // --------------------------------------------------------------------------
-  // Single-Lane Road Occupancy & Robot Tick Logic
+  // Two-Lane Right-Hand Road Occupancy & Robot Tick Logic
   // --------------------------------------------------------------------------
 
   _buildRoadOccupancy() {
@@ -1508,8 +1691,19 @@ export class GameSimulation {
       let dirY = 0;
       if (r.path && r.pathIndex < r.path.length) {
         const wp = r.path[r.pathIndex];
-        dirX = Math.sign(wp.x - tx);
-        dirY = Math.sign(wp.y - ty);
+        if (wp.x !== tx || wp.y !== ty) {
+          const len = Math.hypot(wp.x - tx, wp.y - ty) || 1;
+          dirX = (wp.x - tx) / len;
+          dirY = (wp.y - ty) / len;
+        } else if (r.pathIndex + 1 < r.path.length) {
+          const nwp = r.path[r.pathIndex + 1];
+          const len = Math.hypot(nwp.x - tx, nwp.y - ty) || 1;
+          dirX = (nwp.x - tx) / len;
+          dirY = (nwp.y - ty) / len;
+        } else {
+          dirX = r.dirX || 0;
+          dirY = r.dirY || 0;
+        }
       }
 
       const key = tileKey(tx, ty);
@@ -1598,9 +1792,17 @@ export class GameSimulation {
   }
 
   _moveRobotAlongPath(r, dt) {
+    if (r.phaseTimer > 0) {
+      r.phaseTimer = Math.max(0, r.phaseTimer - dt);
+    }
+
     if (!r.path || r.pathIndex >= r.path.length) {
       r.vx = 0;
       r.vy = 0;
+      r.stuckTimer = 0;
+      const decay = Math.min(1, dt * 8);
+      r.laneOffsetX = (r.laneOffsetX || 0) * (1 - decay);
+      r.laneOffsetY = (r.laneOffsetY || 0) * (1 - decay);
       return true; // arrived
     }
 
@@ -1613,48 +1815,77 @@ export class GameSimulation {
     const curTile = getTile(this.map, curTx, curTy);
     const nextTile = getTile(this.map, wp.x, wp.y);
 
-    // Single-lane road traffic queuing check
-    if ((wp.x !== curTx || wp.y !== curTy) && nextTile && isRoadTile(nextTile)) {
+    // Compute normalized heading vector (moveDx, moveDy)
+    let moveDx = 0;
+    let moveDy = 0;
+    if (wp.x !== curTx || wp.y !== curTy) {
+      const len = Math.hypot(wp.x - curTx, wp.y - curTy) || 1;
+      moveDx = (wp.x - curTx) / len;
+      moveDy = (wp.y - curTy) / len;
+    } else if (r.pathIndex + 1 < r.path.length) {
+      const nwp = r.path[r.pathIndex + 1];
+      const len = Math.hypot(nwp.x - curTx, nwp.y - curTy) || 1;
+      moveDx = (nwp.x - curTx) / len;
+      moveDy = (nwp.y - curTy) / len;
+    } else {
+      const dx0 = targetX - r.x;
+      const dy0 = targetY - r.y;
+      const d0 = Math.hypot(dx0, dy0);
+      if (d0 > 0.01) {
+        moveDx = dx0 / d0;
+        moveDy = dy0 / d0;
+      } else {
+        moveDx = r.dirX || 0;
+        moveDy = r.dirY || 0;
+      }
+    }
+    r.dirX = moveDx;
+    r.dirY = moveDy;
+
+    // Two-lane right-hand road offset (+0.22 tiles to the right of heading vector)
+    const onRoad = Boolean((curTile && isRoadTile(curTile)) || (nextTile && isRoadTile(nextTile)));
+    const targetOffX = onRoad ? (-moveDy * LANE_OFFSET) : 0;
+    const targetOffY = onRoad ? (moveDx * LANE_OFFSET) : 0;
+    const laneLerp = Math.min(1, dt * 10);
+    r.laneOffsetX = (r.laneOffsetX || 0) + (targetOffX - (r.laneOffsetX || 0)) * laneLerp;
+    r.laneOffsetY = (r.laneOffsetY || 0) + (targetOffY - (r.laneOffsetY || 0)) * laneLerp;
+
+    // Two-lane road traffic queuing check:
+    // ONLY queue behind another robot moving in the SAME direction (dot > 0.5) on the same lane tile.
+    // Opposite-direction traffic passes smoothly in the opposing lane without blocking!
+    if ((r.phaseTimer || 0) <= 0 && (wp.x !== curTx || wp.y !== curTy) && nextTile && isRoadTile(nextTile)) {
       const occupants = this._roadOccupancy.get(tileKey(wp.x, wp.y));
       if (occupants && occupants.length > 0) {
-        const moveDx = Math.sign(wp.x - curTx);
-        const moveDy = Math.sign(wp.y - curTy);
         let blockedSameLane = false;
-        let blockedHeadOn = false;
-
         for (let k = 0; k < occupants.length; k++) {
           const occ = occupants[k];
           if (occ.id === r.id) continue;
           const dot = occ.dirX * moveDx + occ.dirY * moveDy;
-          if (dot < 0) {
-            blockedHeadOn = true;
-          } else {
+          if (dot > 0.5) {
             blockedSameLane = true;
+            break;
           }
         }
 
         if (blockedSameLane) {
-          // Cleanly queue behind robot ahead in the same lane (never pass through!)
-          r.vx = 0;
-          r.vy = 0;
-          r.waitTimer = 0;
-          return false;
-        }
-
-        if (blockedHeadOn) {
-          r.waitTimer += dt;
-          if (r.waitTimer < HEAD_ON_DEADLOCK_SEC) {
+          r.stuckTimer = (r.stuckTimer || 0) + dt;
+          if (r.stuckTimer > DEADLOCK_WATCHDOG_SEC) {
+            // 2.0-second deadlock watchdog: smoothly sidestep/phase past obstruction for 1.2s
+            r.phaseTimer = DEADLOCK_PHASE_SEC;
+            r.stuckTimer = 0;
+          } else {
             r.vx = 0;
             r.vy = 0;
             return false;
           }
-          // Deadlock timeout elapsed: allow slow shoulder pass
+        } else {
+          r.stuckTimer = 0;
         }
       } else {
-        r.waitTimer = 0;
+        r.stuckTimer = 0;
       }
     } else {
-      r.waitTimer = 0;
+      r.stuckTimer = 0;
     }
 
     // Effective speed with road bonus & 0% battery crawl mode
@@ -1667,8 +1898,6 @@ export class GameSimulation {
     }
     if (r.battery <= 0) {
       speed *= BATTERY_CRAWL_MULT;
-    } else if (r.waitTimer >= HEAD_ON_DEADLOCK_SEC) {
-      speed *= 0.55;
     }
 
     const dx = targetX - r.x;
@@ -1717,8 +1946,46 @@ export class GameSimulation {
   }
 
   _routeRobotToBuildingDoor(r, b) {
-    const door = getBuildingDoorTile(b);
-    return this._routeRobotToTile(r, door.x, door.y);
+    const accessTiles = getBuildingAccessTiles(this.map, b);
+    if (accessTiles.length === 0) {
+      const door = getBuildingDoorTile(b);
+      return this._routeRobotToTile(r, door.x, door.y);
+    }
+
+    const curTx = Math.floor(r.x);
+    const curTy = Math.floor(r.y);
+    // If robot is already standing on any valid perimeter tile of this building, arrive immediately
+    for (let i = 0; i < accessTiles.length; i++) {
+      if (accessTiles[i].x === curTx && accessTiles[i].y === curTy) {
+        r.path = [{ x: curTx, y: curTy }];
+        r.pathIndex = 0;
+        r.state = 'moving';
+        return true;
+      }
+    }
+
+    // Prefer nearest allied road tiles on the building perimeter, then nearest walkable land tiles
+    const roadCandidates = [];
+    const landCandidates = [];
+    for (let i = 0; i < accessTiles.length; i++) {
+      const a = accessTiles[i];
+      const d = distSq(r.x, r.y, a.x + 0.5, a.y + 0.5);
+      if (a.isRoad) roadCandidates.push({ x: a.x, y: a.y, d });
+      else landCandidates.push({ x: a.x, y: a.y, d });
+    }
+    roadCandidates.sort((a, b2) => a.d - b2.d);
+    landCandidates.sort((a, b2) => a.d - b2.d);
+
+    const ordered = [
+      ...roadCandidates.slice(0, 4),
+      ...landCandidates.slice(0, 4)
+    ];
+    for (let i = 0; i < ordered.length; i++) {
+      if (this._routeRobotToTile(r, ordered[i].x, ordered[i].y)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   // --------------------------------------------------------------------------
@@ -2641,6 +2908,9 @@ export class GameSimulation {
         team: r.team,
         x: Math.round(r.x * 100) / 100,
         y: Math.round(r.y * 100) / 100,
+        facing: Math.round((r.facing || 0) * 100) / 100,
+        laneOffsetX: Math.round((r.laneOffsetX || 0) * 100) / 100,
+        laneOffsetY: Math.round((r.laneOffsetY || 0) * 100) / 100,
         hp: Math.round(r.hp),
         battery: Math.round(r.battery * 100) / 100,
         state: r.state,

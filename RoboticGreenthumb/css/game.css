@@ -4,11 +4,12 @@
  * ============================================================================ */
 
 :root {
-  --rg-hud-bg: rgba(16, 33, 25, 0.92);
-  --rg-hud-surface: rgba(24, 48, 36, 0.94);
-  --rg-hud-raised: rgba(32, 61, 46, 0.96);
-  --rg-hud-border: rgba(173, 214, 189, 0.22);
-  --rg-hud-border-strong: rgba(205, 226, 145, 0.44);
+  --rg-hud-bg: rgba(13, 28, 22, 0.86);
+  --rg-hud-surface: rgba(21, 44, 34, 0.90);
+  --rg-hud-raised: rgba(30, 59, 45, 0.94);
+  --rg-hud-border: rgba(173, 214, 189, 0.24);
+  --rg-hud-border-strong: rgba(205, 226, 145, 0.48);
+  --rg-hud-highlight: rgba(236, 253, 245, 0.12);
   --rg-topbar-h: 52px;
   --rg-team1: #3b82f6;
   --rg-team1-alt: #06b6d4;
@@ -284,9 +285,11 @@ body.rg-in-game {
   justify-content: space-between;
   gap: 10px;
   padding: 0 10px;
-  background: var(--rg-hud-bg);
+  background: linear-gradient(180deg, rgba(18, 38, 29, 0.92), rgba(11, 24, 19, 0.90));
   border-bottom: 1px solid var(--rg-hud-border);
-  backdrop-filter: blur(8px);
+  box-shadow: inset 0 1px 0 var(--rg-hud-highlight), 0 6px 20px rgba(0, 0, 0, 0.36);
+  backdrop-filter: blur(12px) saturate(1.15);
+  -webkit-backdrop-filter: blur(12px) saturate(1.15);
 }
 
 .rg-hud-left,
@@ -349,6 +352,29 @@ body.rg-in-game {
   background: #38bdf8;
   color: #0b1922;
   border-color: #7dd3fc;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.rg-tool-btn.danger-tool,
+.tool-btn.danger-tool {
+  border-color: rgba(248, 113, 113, 0.32);
+  color: #fecaca;
+}
+
+.rg-tool-btn.danger-tool:hover,
+.tool-btn.danger-tool:hover {
+  background: rgba(127, 29, 29, 0.52);
+  border-color: rgba(248, 113, 113, 0.65);
+  color: #fff;
+}
+
+.rg-tool-btn.danger-tool.active,
+.tool-btn.danger-tool.active,
+.rg-tool-btn.remove-road-active {
+  background: linear-gradient(180deg, #ef4444, #dc2626);
+  color: #fff;
+  border-color: #fca5a5;
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
 .rg-pill-badge {
@@ -397,8 +423,9 @@ body.rg-in-game {
   gap: 5px;
   padding: 4px 8px;
   border-radius: 8px;
-  background: rgba(11, 24, 18, 0.84);
-  border: 1px solid rgba(173, 214, 189, 0.14);
+  background: rgba(9, 21, 16, 0.86);
+  border: 1px solid rgba(173, 214, 189, 0.18);
+  box-shadow: inset 0 1px 0 rgba(236, 253, 245, 0.08);
   font-size: 12px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -435,11 +462,12 @@ body.rg-in-game {
   z-index: 25;
   display: flex;
   flex-direction: column;
-  background: var(--rg-hud-bg);
+  background: linear-gradient(180deg, rgba(16, 35, 27, 0.90), rgba(11, 24, 19, 0.92));
   border: 1px solid var(--rg-hud-border);
   border-radius: 14px;
-  backdrop-filter: blur(8px);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(12px) saturate(1.12);
+  -webkit-backdrop-filter: blur(12px) saturate(1.12);
+  box-shadow: inset 0 1px 0 var(--rg-hud-highlight), 0 14px 32px rgba(0, 0, 0, 0.48);
   overflow: hidden;
   transition: transform 0.2s ease, opacity 0.2s ease;
 }
@@ -639,11 +667,12 @@ body.rg-in-game {
   z-index: 25;
   display: flex;
   flex-direction: column;
-  background: var(--rg-hud-bg);
+  background: linear-gradient(180deg, rgba(16, 35, 27, 0.90), rgba(11, 24, 19, 0.92));
   border: 1px solid var(--rg-hud-border);
   border-radius: 14px;
-  backdrop-filter: blur(8px);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(12px) saturate(1.12);
+  -webkit-backdrop-filter: blur(12px) saturate(1.12);
+  box-shadow: inset 0 1px 0 var(--rg-hud-highlight), 0 14px 32px rgba(0, 0, 0, 0.5);
   overflow: hidden;
 }
 
@@ -864,9 +893,11 @@ body.rg-in-game {
   gap: 12px;
   padding: 8px 14px;
   border-radius: 999px;
-  background: rgba(16, 33, 25, 0.94);
+  background: linear-gradient(180deg, rgba(18, 38, 29, 0.94), rgba(11, 24, 19, 0.94));
   border: 1px solid var(--gt-gold);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48);
+  box-shadow: inset 0 1px 0 var(--rg-hud-highlight), 0 10px 28px rgba(0, 0, 0, 0.52);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   font-size: 13px;
   font-weight: 700;
   color: var(--gt-text);

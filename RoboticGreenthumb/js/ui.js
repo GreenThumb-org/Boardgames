@@ -72,6 +72,7 @@ export class GameUI {
       btnToolAnalyze: document.getElementById('btn-tool-analyze'),
       btnToolBattle: document.getElementById('btn-tool-battle'),
       btnToolRoad: document.getElementById('btn-tool-road'),
+      btnToolRemoveRoad: document.getElementById('btn-tool-remove-road'),
       btnMute: document.getElementById('btn-mute'),
 
       buildDrawer: document.getElementById('build-drawer'),
@@ -336,6 +337,8 @@ export class GameUI {
     this.el.btnToolAnalyze?.classList.toggle('active', tool === 'analyze');
     this.el.btnToolBattle?.classList.toggle('battle-active', tool === 'battle');
     this.el.btnToolRoad?.classList.toggle('road-active', tool === 'road');
+    this.el.btnToolRemoveRoad?.classList.toggle('battle-active', tool === 'removeRoad');
+    this.el.btnToolRemoveRoad?.classList.toggle('remove-road-active', tool === 'removeRoad');
 
     // Tool banner
     if (viewState.bannerText) {
