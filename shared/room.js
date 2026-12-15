@@ -182,6 +182,9 @@
       if (closed) return;
       closed = true;
       clearTimeout(ntfyTimer); clearTimeout(failTimer);
+      if (isHost && global.GTFreeJoin) {
+        try { global.GTFreeJoin.clearOpenRoom(); } catch (e) {}
+      }
       // kurz warten, damit Abschiedsnachrichten noch rausgehen
       transports.forEach(t => t.close());
     }
