@@ -45,7 +45,7 @@ export const RUN_DURATION = 44;
 export const SCORE_DURATION = 5.4;
 export const POST_MORTEM_WINDOW = 1.25;
 
-export const BOMB_BLAST_TILES = 2.25;
+export const BOMB_BLAST_TILES = 2.35;
 export const SAFE_ZONE_RADIUS = 1; // 3x3 tiles around Start and Goal protected from building
 
 function clamp(v, lo, hi) {
@@ -80,6 +80,8 @@ export class UltimateGreenThumbEngine {
     this.phaseTimer = 0;
     this.round = 0;
     this.runTime = 0;
+    this.noWinnerStreak = 0; // Consecutive rounds where nobody reached the goal -> boosts Bomb chance!
+    this.partsVersion = 1;   // Incremented whenever map.parts changes so snapshots only resend parts on change
 
     this.partyBoxItems = []; // [{ idx, type, x, y, takenBy }]
     this.projectiles = [];
@@ -157,6 +159,14 @@ export class UltimateGreenThumbEngine {
         coinsHeld: 0,
         animTime: 0,
         dance: false,
+        // Smooth remote interpolation state (for lag-free 60Hz rendering on non-host clients)
+        netTargetX: 0,
+        netTargetY: 0,
+        netTargetVx: 0,
+        netTargetVy: 0,
+        netTargetCx: 0.2 + (idx % 3) * 0.3,
+        netTargetCy: idx < 3 ? 0.32 : 0.68,
+        hasNetTarget: false,
         input: { left: false, right: false, up: false, down: false, jump: false, jumpPressed: false, sprint: false, actionPressed: false, rotatePressed: false, flipPressed: false }
       };
     });
@@ -169,12 +179,24 @@ export class UltimateGreenThumbEngine {
       p.score = 0;
     }
     this.round = 0;
+    this.noWinnerStreak = 0;
+    this.partsVersion += 1;
     this.winnerIds = [];
     this.events = [];
     if (this.testMode) {
       this.startRunPhase();
     } else {
       this.startNextRound();
+    }
+  }
+
+  clearTransientInputs() {
+    for (const p of this.players) {
+      if (!p.input) continue;
+      p.input.jumpPressed = false;
+      p.input.actionPressed = false;
+      p.input.rotatePressed = false;
+      p.input.flipPressed = false;
     }
   }
 
@@ -205,6 +227,7 @@ export class UltimateGreenThumbEngine {
     this.phaseTimer = PARTYBOX_DURATION;
     this.roundResult = null;
     this.projectiles = [];
+    this.clearTransientInputs();
 
     const itemCount = Math.min(10, Math.max(4, this.players.length + 3));
     this.partyBoxItems = this.rollPartyBoxItems(itemCount);
@@ -212,6 +235,8 @@ export class UltimateGreenThumbEngine {
     this.players.forEach((p, idx) => {
       p.boxCursorX = 0.18 + ((idx % 3) * 0.32);
       p.boxCursorY = idx < 3 ? 0.28 : 0.72;
+      p.netTargetCx = p.boxCursorX;
+      p.netTargetCy = p.boxCursorY;
       p.pickedPart = null;
       p.pickedBoxIdx = -1;
       p.placed = false;
@@ -224,26 +249,49 @@ export class UltimateGreenThumbEngine {
     this.emit('phase', { phase: 'partybox', round: this.round });
   }
 
+  /**
+   * Computes current Bomb spawn probability & weight based on `noWinnerStreak`
+   * (consecutive rounds where nobody reached the goal).
+   */
+  getBombSpawnChance() {
+    const destructibleCount = this.map.parts.filter((p) => !p.indestructible).length;
+    if (destructibleCount < 1) return 0;
+    if (this.noWinnerStreak <= 0) return destructibleCount >= 2 ? 0.22 : 0.10;
+    if (this.noWinnerStreak === 1) return 0.58;
+    if (this.noWinnerStreak === 2) return 0.85;
+    return 1.0; // 3+ consecutive rounds with no winner -> guaranteed bomb!
+  }
+
   rollPartyBoxItems(count) {
     const destructibleCount = this.map.parts.filter((p) => !p.indestructible).length;
+    const bombChance = this.getBombSpawnChance();
+    const maxBombs = (this.noWinnerStreak >= 4 && destructibleCount >= 3) ? 2 : 1;
+
     const pool = PARTS.filter((p) => {
-      if (p.id === 'bomb' && destructibleCount < 2) return false;
+      if (p.id === 'bomb' && destructibleCount < 1) return false;
       return p.partyWeight > 0;
     });
 
+    const getWeight = (p) => {
+      if (p.id === 'bomb') {
+        return p.partyWeight + this.noWinnerStreak * 10;
+      }
+      return p.partyWeight;
+    };
+
     const pickFromCategory = (cats) => {
       const sub = pool.filter((p) => cats.includes(p.category));
-      const total = sub.reduce((acc, p) => acc + p.partyWeight, 0);
+      const total = sub.reduce((acc, p) => acc + getWeight(p), 0);
       let r = Math.random() * total;
       for (const p of sub) {
-        r -= p.partyWeight;
+        r -= getWeight(p);
         if (r <= 0) return p.id;
       }
       return sub[0]?.id || 'wood_2';
     };
 
     const chosen = [];
-    // Guarantee balanced UCH party box: blocks/helpers + traps + wildcards!
+    // Guarantee balanced UCH party box: blocks/helpers + traps + dynamic Bomb!
     chosen.push(pickFromCategory(['block']));
     chosen.push(pickFromCategory(['block', 'surface', 'helper']));
     if (this.round === 1) {
@@ -252,22 +300,37 @@ export class UltimateGreenThumbEngine {
     } else {
       chosen.push(pickFromCategory(['trap']));
     }
-    chosen.push(pickFromCategory(['trap']));
 
-    while (chosen.length < count) {
-      const total = pool.reduce((acc, p) => acc + p.partyWeight, 0);
+    // Dynamic Bomb injection scaled by noWinnerStreak!
+    if (destructibleCount >= 1 && Math.random() < bombChance) {
+      chosen.push('bomb');
+      if (maxBombs >= 2 && Math.random() < 0.55) {
+        chosen.push('bomb');
+      }
+    } else {
+      chosen.push(pickFromCategory(['trap']));
+    }
+
+    let safety = 0;
+    while (chosen.length < count && safety < 120) {
+      safety += 1;
+      const total = pool.reduce((acc, p) => acc + getWeight(p), 0);
       let r = Math.random() * total;
       let picked = pool[0].id;
       for (const p of pool) {
-        r -= p.partyWeight;
+        r -= getWeight(p);
         if (r <= 0) {
           picked = p.id;
           break;
         }
       }
-      // Max 1 coin and max 1 bomb per box
-      if ((picked === 'coin' || picked === 'bomb') && chosen.includes(picked)) continue;
+      // Max 1 coin, and cap bombs at maxBombs
+      if (picked === 'coin' && chosen.includes('coin')) continue;
+      if (picked === 'bomb' && chosen.filter((x) => x === 'bomb').length >= maxBombs) continue;
       chosen.push(picked);
+    }
+    while (chosen.length < count) {
+      chosen.push('wood_2');
     }
 
     // Shuffle
@@ -293,7 +356,7 @@ export class UltimateGreenThumbEngine {
     if (Number.isInteger(boxIdx) && this.partyBoxItems[boxIdx] && !this.partyBoxItems[boxIdx].takenBy) {
       target = this.partyBoxItems[boxIdx];
     } else {
-      let bestDist = 0.16 * 0.16;
+      let bestDist = 0.23 * 0.23;
       for (const item of this.partyBoxItems) {
         if (item.takenBy) continue;
         const d = dist2(player.boxCursorX, player.boxCursorY, item.x, item.y);
@@ -319,6 +382,7 @@ export class UltimateGreenThumbEngine {
   // ---------- Phase 2: Placement & Bombs ----------
 
   startPlacePhase() {
+    this.clearTransientInputs();
     // Auto-assign unclaimed items to any AFK player
     for (const p of this.players) {
       if (!p.pickedPart) {
@@ -407,7 +471,8 @@ export class UltimateGreenThumbEngine {
         return !hit;
       });
       player.placed = true;
-      this.spawnExplosionParticles((gx + 0.5) * TILE, (gy + 0.5) * TILE, '#ef4444', 24);
+      this.partsVersion += 1;
+      this.spawnExplosionParticles((gx + 0.5) * TILE, (gy + 0.5) * TILE, '#ef4444', 28);
       this.emit('bomb', { playerId: player.id, gx, gy, removedCount: removedIds.length });
     } else {
       const piece = {
@@ -422,6 +487,7 @@ export class UltimateGreenThumbEngine {
       };
       this.map.parts.push(piece);
       player.placed = true;
+      this.partsVersion += 1;
       this.emit('place', { playerId: player.id, piece });
     }
 
@@ -434,6 +500,7 @@ export class UltimateGreenThumbEngine {
   // ---------- Phase 3 & 4: Countdown & Platforming Run ----------
 
   startCountdownPhase() {
+    this.clearTransientInputs();
     this.phase = 'countdown';
     this.phaseTimer = COUNTDOWN_DURATION;
     this.prepareRunWorld();
@@ -441,6 +508,7 @@ export class UltimateGreenThumbEngine {
   }
 
   startRunPhase() {
+    this.clearTransientInputs();
     this.prepareRunWorld();
     this.phase = 'run';
     this.phaseTimer = this.testMode ? 9999 : RUN_DURATION;
@@ -609,8 +677,15 @@ export class UltimateGreenThumbEngine {
 
       this.updateDynamicWorld(dt);
       this.updateProjectiles(dt);
+      const nowMs = Date.now();
       for (const p of this.players) {
-        this.updateRunner(p, dt);
+        if (p.lastGuestStateAt && (nowMs - p.lastGuestStateAt) < 450) {
+          // Guest is running buttery-smooth local 60Hz physics & streaming authoritative runner state
+          p.animTime += dt;
+          if (!p.alive && p.deathTimer > 0) p.deathTimer = Math.max(0, p.deathTimer - dt);
+        } else {
+          this.updateRunner(p, dt);
+        }
       }
       this.updateCoins();
 
@@ -1407,6 +1482,13 @@ export class UltimateGreenThumbEngine {
     const tooEasy = totalPlayers >= 2 && finishers.length === totalPlayers;
     const nobodyMadeIt = finishers.length === 0;
 
+    // Track consecutive rounds where nobody made it -> increases Bomb probability!
+    if (nobodyMadeIt) {
+      this.noWinnerStreak += 1;
+    } else {
+      this.noWinnerStreak = 0;
+    }
+
     const maxScoreBefore = this.players.reduce((m, p) => Math.max(m, p.score), 0);
 
     // Count trap kills per owner (excluding suicides)
@@ -1422,7 +1504,9 @@ export class UltimateGreenThumbEngine {
       const awards = [];
       const scoreBefore = p.score;
 
-      if (!tooEasy) {
+      // Authentic strict rule: if EVERYONE makes it ("Too Easy") OR NOBODY makes it,
+      // NOBODY receives ANY points (no trap kills, no post-mortem, no coins)!
+      if (!tooEasy && !nobodyMadeIt) {
         if (p.finished) {
           awards.push({ key: 'goal', label: 'Ziel', pts: 2, color: '#4ade80' });
           if (p.finishOrder === 1 && totalPlayers >= 2) {
@@ -1465,13 +1549,13 @@ export class UltimateGreenThumbEngine {
     let bannerSub = '';
     if (tooEasy) {
       banner = 'ZU EINFACH!';
-      bannerSub = 'Alle haben das Ziel erreicht – keine Punkte! Baut mehr Fallen!';
+      bannerSub = 'Alle haben das Ziel erreicht – 0 Punkte für alle! Baut mehr Fallen!';
     } else if (nobodyMadeIt) {
-      const anyTrapAward = Object.values(breakdown).some((b) => b.gained > 0);
+      const nextChancePct = Math.round(this.getBombSpawnChance() * 100);
       banner = 'NIEMAND IM ZIEL!';
-      bannerSub = anyTrapAward
-        ? 'Keiner kam durch – aber tödliche Fallen & Post-Mortem zählen!'
-        : 'Keiner hat überlebt – vielleicht braucht ihr eine Brücke (oder Bombe)!';
+      bannerSub = nextChancePct > 0
+        ? `Keiner hat das Ziel erreicht – 0 Punkte für alle! Bomben-Chance nächste Runde: ${nextChancePct}%`
+        : 'Keiner hat das Ziel erreicht – 0 Punkte für alle!';
     } else if (finishers.length === 1 && totalPlayers >= 2) {
       banner = `${finishers[0].name} schafft es SOLO!`;
       bannerSub = 'Alle anderen sind gescheitert – massiver Punkteschub!';
@@ -1536,22 +1620,149 @@ export class UltimateGreenThumbEngine {
     this.particles = next;
   }
 
+  // ---------- Local Client 60Hz Simulation & Smooth Remote Interpolation ----------
+
+  /**
+   * Runs full 60Hz local physics for the non-host's own player + smooth interpolation
+   * for all remote players so non-host clients NEVER stutter or rubberband!
+   */
+  stepLocalClient(dt, localPlayerId) {
+    dt = Math.min(0.05, Math.max(0.001, dt));
+    this.updateParticles(dt);
+
+    if (this.phase === 'partybox') {
+      const me = this.players.find((p) => p.id === localPlayerId);
+      if (me && !me.pickedPart) {
+        const inp = me.input;
+        let dx = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
+        let dy = (inp.down ? 1 : 0) - (inp.up ? 1 : 0);
+        if (dx !== 0 || dy !== 0) {
+          const len = Math.hypot(dx, dy);
+          me.boxCursorX = clamp(me.boxCursorX + (dx / len) * 0.72 * dt, 0.05, 0.95);
+          me.boxCursorY = clamp(me.boxCursorY + (dy / len) * 0.72 * dt, 0.08, 0.92);
+        }
+      }
+      // Smooth remote cursors
+      const alpha = 1 - Math.exp(-16 * dt);
+      for (const p of this.players) {
+        if (p.id === localPlayerId || !p.hasNetTarget) continue;
+        p.boxCursorX += (p.netTargetCx - p.boxCursorX) * alpha;
+        p.boxCursorY += (p.netTargetCy - p.boxCursorY) * alpha;
+      }
+      return;
+    }
+
+    if (this.phase === 'countdown') {
+      this.phaseTimer = Math.max(0, this.phaseTimer - dt);
+      this.updateDynamicWorld(0);
+      return;
+    }
+
+    if (this.phase === 'run') {
+      this.runTime += dt;
+      this.phaseTimer = Math.max(0, this.phaseTimer - dt);
+      this.updateDynamicWorld(dt);
+      this.updateProjectiles(dt);
+
+      const me = this.players.find((p) => p.id === localPlayerId);
+      if (me) {
+        this.updateRunner(me, dt);
+      }
+      this.updateCoins();
+
+      // Smoothly interpolate & velocity-predict all remote players at 60Hz!
+      const posAlpha = 1 - Math.exp(-18 * dt);
+      for (const p of this.players) {
+        if (p.id === localPlayerId) continue;
+        p.animTime += dt;
+        if (!p.hasNetTarget) continue;
+        // Extrapolate target gently by its velocity for fluid motion between snapshots
+        p.netTargetX += p.netTargetVx * dt * 0.65;
+        p.netTargetY += p.netTargetVy * dt * 0.65;
+        if (dist2(p.x, p.y, p.netTargetX, p.netTargetY) > 220 * 220) {
+          p.x = p.netTargetX;
+          p.y = p.netTargetY;
+        } else {
+          p.x += (p.netTargetX - p.x) * posAlpha;
+          p.y += (p.netTargetY - p.y) * posAlpha;
+        }
+      }
+      return;
+    }
+
+    if (this.phase === 'score') {
+      this.phaseTimer = Math.max(0, this.phaseTimer - dt);
+    }
+  }
+
+  /**
+   * Called on the Host when a guest sends its locally-simulated runner state (`st` packet).
+   * Accepting guest-authoritative position/velocity/goal/death eliminates rubberbanding!
+   */
+  applyGuestRunnerState(guestId, st) {
+    if (this.phase !== 'run' || !st) return;
+    const p = this.players.find((x) => x.id === guestId);
+    if (!p) return;
+    p.lastGuestStateAt = Date.now();
+
+    const maxW = this.map.cols * TILE;
+    const maxH = this.map.rows * TILE + 120;
+    if (typeof st.x === 'number' && Number.isFinite(st.x)) p.x = clamp(st.x, 0, maxW - PLAYER_W);
+    if (typeof st.y === 'number' && Number.isFinite(st.y)) p.y = clamp(st.y, -120, maxH);
+    if (typeof st.vx === 'number' && Number.isFinite(st.vx)) p.vx = clamp(st.vx, -1200, 1200);
+    if (typeof st.vy === 'number' && Number.isFinite(st.vy)) p.vy = clamp(st.vy, -1200, 1200);
+    if (st.fc === 1 || st.fc === -1) p.facing = st.fc;
+    p.onGround = !!st.og;
+    if (typeof st.wd === 'number') p.wallDir = st.wd;
+
+    // Guest collected a coin locally
+    if (Number.isInteger(st.ch) && st.ch > p.coinsHeld) {
+      p.coinsHeld = st.ch;
+    }
+
+    // Guest died locally
+    if (p.alive && !p.finished && st.al === 0) {
+      this.killPlayer(p, st.ko || null, st.kr || 'Falle', p.vx, p.vy);
+    }
+
+    // Guest reached post-mortem locally
+    if (!p.alive && !p.postMortem && st.pm === 1) {
+      p.postMortem = true;
+      this.emit('postmortem', { playerId: p.id });
+    }
+
+    // Guest reached goal locally
+    if (p.alive && !p.finished && st.fn === 1) {
+      p.finished = true;
+      p.dance = true;
+      const currentFinishers = this.players.filter((x) => x.finished).length;
+      p.finishOrder = currentFinishers;
+      p.finishTime = this.runTime;
+      this.spawnExplosionParticles(p.x + PLAYER_W / 2, p.y + PLAYER_H / 2, '#cde291', 18);
+      this.emit('goal', { playerId: p.id, order: p.finishOrder });
+    }
+  }
+
   // ---------- Network Snapshot Serialization (Host <-> up to 5 Guests) ----------
 
-  exportSnapshot() {
+  exportSnapshot(includeParts = true) {
     return {
       ph: this.phase,
       pt: Number(this.phaseTimer.toFixed(2)),
       rd: this.round,
       rt: Number(this.runTime.toFixed(3)),
       wd: this.windDir,
-      bx: this.partyBoxItems,
-      mp: this.phase === 'place' || this.phase === 'countdown' ? this.map.parts : undefined,
-      cn: this.activeCoins.map((c) => ({ id: c.id, x: Math.round(c.x), y: Math.round(c.y), t: c.taken ? 1 : 0 })),
-      pr: this.projectiles.map((p) => [Math.round(p.x), Math.round(p.y), Math.round(p.vx), Math.round(p.vy)]),
-      cr: Array.from(this.partRuntime.entries())
-        .filter(([, v]) => v.crumbleState !== 'solid' || v.flyState !== 'open')
-        .map(([id, v]) => [id, v.crumbleState, v.flyState]),
+      ns: this.noWinnerStreak,
+      pv: this.partsVersion,
+      bx: this.phase === 'partybox' ? this.partyBoxItems : undefined,
+      mp: includeParts ? this.map.parts : undefined,
+      cn: this.phase === 'run' ? this.activeCoins.map((c) => ({ id: c.id, x: Math.round(c.x), y: Math.round(c.y), t: c.taken ? 1 : 0 })) : undefined,
+      pr: this.phase === 'run' && this.projectiles.length > 0 ? this.projectiles.map((p) => [Math.round(p.x), Math.round(p.y), Math.round(p.vx), Math.round(p.vy)]) : undefined,
+      cr: this.phase === 'run'
+        ? Array.from(this.partRuntime.entries())
+            .filter(([, v]) => v.crumbleState !== 'solid' || v.flyState !== 'open')
+            .map(([id, v]) => [id, v.crumbleState, v.flyState])
+        : undefined,
       rr: this.phase === 'score' ? this.roundResult : undefined,
       wn: this.winnerIds,
       pl: this.players.map((p) => ({
@@ -1581,22 +1792,40 @@ export class UltimateGreenThumbEngine {
     };
   }
 
-  applySnapshot(snap) {
+  applySnapshot(snap, localPlayerId = null) {
     if (!snap) return;
     const prevPhase = this.phase;
+    const prevRound = this.round;
+    const phaseChanged = prevPhase !== snap.ph || prevRound !== snap.rd;
+
     this.phase = snap.ph;
     this.phaseTimer = snap.pt;
     this.round = snap.rd;
-    this.runTime = snap.rt || 0;
+    if (typeof snap.ns === 'number') this.noWinnerStreak = snap.ns;
     this.windDir = snap.wd || 0;
+
+    if (phaseChanged) {
+      this.clearTransientInputs();
+    }
+
+    // Soft clock sync for runTime so moving platforms/waterwheels never jump/stutter!
+    if (typeof snap.rt === 'number') {
+      if (phaseChanged || Math.abs(snap.rt - this.runTime) > 0.35) {
+        this.runTime = snap.rt;
+      } else {
+        this.runTime += (snap.rt - this.runTime) * 0.15;
+      }
+    }
+
     if (Array.isArray(snap.bx)) this.partyBoxItems = snap.bx;
     if (Array.isArray(snap.mp)) {
       this.map.parts = snap.mp;
-      if (prevPhase !== 'run' && this.phase === 'countdown') {
+      if (typeof snap.pv === 'number') this.partsVersion = snap.pv;
+      if (this.phase === 'countdown' && prevPhase !== 'countdown') {
         this.prepareRunWorld();
       }
     }
-    if (prevPhase !== 'run' && this.phase === 'run' && this.partRuntime.size === 0) {
+    if ((prevPhase !== 'run' && this.phase === 'run') || (this.phase === 'run' && this.partRuntime.size === 0)) {
       this.prepareRunWorld();
     }
     this.updateDynamicWorld(0);
@@ -1605,7 +1834,9 @@ export class UltimateGreenThumbEngine {
       this.activeCoins = snap.cn.map((c) => ({ id: c.id, x: c.x, y: c.y, taken: !!c.t }));
     }
     if (Array.isArray(snap.pr)) {
-      this.projectiles = snap.pr.map(([x, y, vx, vy]) => ({ x, y, vx, vy, r: 7 }));
+      this.projectiles = snap.pr.map(([x, y, vx, vy]) => ({ x, y, vx, vy, r: 7, ttl: 2 }));
+    } else if (this.phase !== 'run') {
+      this.projectiles = [];
     }
     if (Array.isArray(snap.cr)) {
       for (const [id, cs, fs] of snap.cr) {
@@ -1623,27 +1854,78 @@ export class UltimateGreenThumbEngine {
       for (const sp of snap.pl) {
         const p = this.players.find((x) => x.id === sp.id);
         if (!p) continue;
+        const isLocal = localPlayerId && p.id === localPlayerId;
+
         p.score = sp.sc;
-        p.boxCursorX = sp.cx;
-        p.boxCursorY = sp.cy;
         p.pickedPart = sp.pp;
-        p.placeGx = sp.gx;
-        p.placeGy = sp.gy;
-        p.placeRot = sp.ro;
-        p.placeFlipX = !!sp.fl;
         p.placed = !!sp.pd;
-        p.x = sp.x;
-        p.y = sp.y;
-        p.vx = sp.vx;
-        p.vy = sp.vy;
-        p.facing = sp.fc;
-        p.onGround = !!sp.og;
-        p.wallDir = sp.wd;
-        p.alive = !!sp.al;
-        p.finished = !!sp.fn;
-        p.finishOrder = sp.fo;
-        p.postMortem = !!sp.pm;
-        p.coinsHeld = sp.ch;
+
+        if (isLocal) {
+          // NEVER overwrite local guest's cursor or placement ghost mid-phase!
+          if (phaseChanged) {
+            p.boxCursorX = sp.cx;
+            p.boxCursorY = sp.cy;
+            p.placeGx = sp.gx;
+            p.placeGy = sp.gy;
+            p.placeRot = sp.ro;
+            p.placeFlipX = !!sp.fl;
+            p.x = sp.x;
+            p.y = sp.y;
+            p.vx = sp.vx;
+            p.vy = sp.vy;
+            p.alive = !!sp.al;
+            p.finished = !!sp.fn;
+            p.finishOrder = sp.fo;
+            p.postMortem = !!sp.pm;
+            p.coinsHeld = sp.ch;
+          } else if (this.phase !== 'run') {
+            p.x = sp.x;
+            p.y = sp.y;
+            p.alive = !!sp.al;
+            p.finished = !!sp.fn;
+            p.finishOrder = sp.fo;
+          } else {
+            // In run phase, local guest simulates its own runner smoothly at 60Hz!
+            // Only accept authoritative finishOrder from Host.
+            if (sp.fn) {
+              p.finished = true;
+              p.dance = true;
+              p.finishOrder = sp.fo;
+            }
+          }
+        } else {
+          // Remote player: update smooth interpolation targets instead of snapping!
+          p.placeGx = sp.gx;
+          p.placeGy = sp.gy;
+          p.placeRot = sp.ro;
+          p.placeFlipX = !!sp.fl;
+          p.facing = sp.fc;
+          p.onGround = !!sp.og;
+          p.wallDir = sp.wd;
+          p.alive = !!sp.al;
+          p.finished = !!sp.fn;
+          p.dance = !!sp.fn;
+          p.finishOrder = sp.fo;
+          p.postMortem = !!sp.pm;
+          p.coinsHeld = sp.ch;
+
+          p.netTargetCx = sp.cx;
+          p.netTargetCy = sp.cy;
+          p.netTargetX = sp.x;
+          p.netTargetY = sp.y;
+          p.netTargetVx = sp.vx;
+          p.netTargetVy = sp.vy;
+
+          if (!p.hasNetTarget || phaseChanged) {
+            p.hasNetTarget = true;
+            p.boxCursorX = sp.cx;
+            p.boxCursorY = sp.cy;
+            p.x = sp.x;
+            p.y = sp.y;
+            p.vx = sp.vx;
+            p.vy = sp.vy;
+          }
+        }
       }
     }
   }

@@ -81,8 +81,11 @@ let lastMatchRoster = null;
 let hostSnapSeq = 0;
 let lastAppliedSnapSeq = 0;
 let lastSnapSentAt = 0;
+let lastSentPartsVersion = -1;
 let lastInputSentAt = 0;
 let lastInputSig = '';
+let lastGuestCriticalSig = '';
+let lastHudSig = '';
 
 // ---------- Editor Instance ----------
 const editor = new MapEditorController({
@@ -428,15 +431,22 @@ function openOnlineRoom(hostFlag, code) {
       myOnlineId = net.myId;
       hostSnapSeq = 0;
       lastAppliedSnapSeq = 0;
+      lastSentPartsVersion = -1;
+      lastGuestCriticalSig = '';
+      lastHudSig = '';
       const syncedMap = normalizeMapData(payload.map, payload.map?.source || 'custom');
       enterGameScreen(syncedMap, payload.roster, 'online');
     },
     onSnapshot(snap, seq, events) {
       if (seq && seq < lastAppliedSnapSeq) return;
       if (seq) lastAppliedSnapSeq = seq;
-      engine.applySnapshot(snap);
+      engine.applySnapshot(snap, myOnlineId);
       if (Array.isArray(events)) {
-        for (const ev of events) audio.playEvent(ev);
+        const localSelfSounds = new Set(['jump', 'walljump', 'spring', 'coin', 'death', 'goal', 'postmortem']);
+        for (const ev of events) {
+          if (ev.playerId === myOnlineId && localSelfSounds.has(ev.type)) continue;
+          audio.playEvent(ev);
+        }
       }
       if (engine.phase === 'gameover') {
         showGameOverModal();
@@ -461,14 +471,19 @@ function openOnlineRoom(hostFlag, code) {
       if (Number.isInteger(inp.ro)) p.placeRot = inp.ro;
       if (typeof inp.fl === 'boolean') p.placeFlipX = inp.fl;
     },
+    onGuestState(guestId, st) {
+      if (!isHost || appScreen !== 'game') return;
+      engine.applyGuestRunnerState(guestId, st);
+    },
     onGuestAction(guestId, act) {
       if (!isHost || appScreen !== 'game' || !act) return;
+      if (Number.isInteger(act.rd) && act.rd !== engine.round) return;
       const p = engine.players.find((x) => x.id === guestId);
       if (!p) return;
       if (act.kind === 'grab') {
         if (typeof act.cx === 'number') p.boxCursorX = act.cx;
         if (typeof act.cy === 'number') p.boxCursorY = act.cy;
-        engine.tryGrabPartyBoxItem(p, Number.isInteger(act.idx) ? act.idx : null);
+        engine.tryGrabPartyBoxItem(p, Number.isInteger(act.idx) && act.idx >= 0 ? act.idx : null);
       } else if (act.kind === 'place') {
         engine.tryPlacePlayerPart(p, {
           gx: act.gx,
@@ -681,6 +696,10 @@ $('btn-hud-menu').addEventListener('click', () => {
 });
 
 function updateHudBar() {
+  const sig = `${engine.round}|${engine.phase}|${engine.winScore}|` + engine.players.map((p) => `${p.id}:${p.score}`).join(',');
+  if (sig === lastHudSig) return;
+  lastHudSig = sig;
+
   const phaseNames = {
     partybox: 'Party-Box',
     place: 'Bauphase',
@@ -1065,8 +1084,21 @@ window.addEventListener('keydown', (e) => {
     const soloArrows = maxActiveLocal === 1;
     if (fresh) {
       if (e.code === preset.jump || e.code === preset.altJump || (soloArrows && (e.code === 'ArrowUp' || e.code === 'Enter'))) {
-        p.input.jumpPressed = true;
-        p.input.actionPressed = true;
+        if (engine.phase === 'run') {
+          p.input.jumpPressed = true;
+        } else if (engine.phase === 'partybox' && !p.pickedPart) {
+          if (gameMode === 'online' && !isHost && net) {
+            net.sendAction({ kind: 'grab', rd: engine.round, cx: p.boxCursorX, cy: p.boxCursorY });
+          } else {
+            p.input.actionPressed = true;
+          }
+        } else if (engine.phase === 'place' && !p.placed) {
+          if (gameMode === 'online' && !isHost && net) {
+            net.sendAction({ kind: 'place', rd: engine.round, gx: p.placeGx, gy: p.placeGy, rot: p.placeRot, flipX: p.placeFlipX });
+          } else {
+            p.input.actionPressed = true;
+          }
+        }
       }
       if (e.code === preset.rot) {
         if (engine.phase === 'place') {
@@ -1146,11 +1178,20 @@ function pollLocalInputs() {
       if (btnSprint) p.input.sprint = true;
 
       if (btnA && !prev.a) {
-        p.input.jumpPressed = true;
-        p.input.actionPressed = true;
-        if (gameMode === 'online' && !isHost && net) {
-          if (engine.phase === 'partybox') net.sendAction({ kind: 'grab', cx: p.boxCursorX, cy: p.boxCursorY });
-          else if (engine.phase === 'place') net.sendAction({ kind: 'place', gx: p.placeGx, gy: p.placeGy, rot: p.placeRot, flipX: p.placeFlipX });
+        if (engine.phase === 'run') {
+          p.input.jumpPressed = true;
+        } else if (engine.phase === 'partybox' && !p.pickedPart) {
+          if (gameMode === 'online' && !isHost && net) {
+            net.sendAction({ kind: 'grab', rd: engine.round, cx: p.boxCursorX, cy: p.boxCursorY });
+          } else {
+            p.input.actionPressed = true;
+          }
+        } else if (engine.phase === 'place' && !p.placed) {
+          if (gameMode === 'online' && !isHost && net) {
+            net.sendAction({ kind: 'place', rd: engine.round, gx: p.placeGx, gy: p.placeGy, rot: p.placeRot, flipX: p.placeFlipX });
+          } else {
+            p.input.actionPressed = true;
+          }
         }
       }
       if (btnX && !prev.x && engine.phase === 'place') p.placeRot = (p.placeRot + 1) % 4;
@@ -1208,10 +1249,11 @@ canvas.addEventListener('pointerdown', (e) => {
     const pos = renderer.screenToPartyBox(e.clientX, e.clientY);
     p.boxCursorX = pos.nx;
     p.boxCursorY = pos.ny;
+    const hitIdx = renderer.hitTestPartyBoxItem(e.clientX, e.clientY, engine.partyBoxItems);
     if (gameMode === 'online' && !isHost && net) {
-      net.sendAction({ kind: 'grab', cx: p.boxCursorX, cy: p.boxCursorY });
+      net.sendAction({ kind: 'grab', rd: engine.round, idx: hitIdx, cx: p.boxCursorX, cy: p.boxCursorY });
     } else {
-      engine.tryGrabPartyBoxItem(p);
+      engine.tryGrabPartyBoxItem(p, hitIdx >= 0 ? hitIdx : null);
     }
   } else if (engine.phase === 'place' && !p.placed) {
     if (e.button === 2) {
@@ -1227,6 +1269,7 @@ canvas.addEventListener('pointerdown', (e) => {
       if (gameMode === 'online' && !isHost && net) {
         net.sendAction({
           kind: 'place',
+          rd: engine.round,
           gx: p.placeGx,
           gy: p.placeGy,
           rot: p.placeRot,
@@ -1279,37 +1322,61 @@ function frame(now) {
     pollLocalInputs();
 
     if (gameMode === 'online' && !isHost && net) {
-      // Guest sends inputs to Host + renders latest authoritative world smoothly
+      // Full 60Hz local physics for our own character + smooth 60Hz interpolation for all remote players!
+      accumulator += frameDt;
+      let subSteps = 0;
+      while (accumulator >= FIXED_DT && subSteps < 4) {
+        engine.stepLocalClient(FIXED_DT, myOnlineId);
+        accumulator -= FIXED_DT;
+        subSteps += 1;
+      }
+
+      // Immediate zero-latency local sound effects for our own jumps, springs, coins, death & goal
+      const localEvs = engine.drainEvents();
+      for (const ev of localEvs) audio.playEvent(ev);
+
       const me = findLocalControlledPlayer(0);
       if (me) {
-        const packet = {
-          l: me.input.left ? 1 : 0,
-          r: me.input.right ? 1 : 0,
-          u: me.input.up ? 1 : 0,
-          d: me.input.down ? 1 : 0,
-          j: me.input.jump ? 1 : 0,
-          jp: me.input.jumpPressed ? 1 : 0,
-          s: me.input.sprint ? 1 : 0,
-          cx: Number(me.boxCursorX.toFixed(3)),
-          cy: Number(me.boxCursorY.toFixed(3)),
-          gx: me.placeGx,
-          gy: me.placeGy,
-          ro: me.placeRot,
-          fl: me.placeFlipX
-        };
-        const sig = JSON.stringify(packet);
-        if (packet.jp || sig !== lastInputSig || now - lastInputSentAt > 45) {
-          net.sendInput(packet);
-          me.input.jumpPressed = false;
-          lastInputSig = sig;
-          lastInputSentAt = now;
+        if (engine.phase === 'run') {
+          const statePacket = {
+            x: Number(me.x.toFixed(1)),
+            y: Number(me.y.toFixed(1)),
+            vx: Math.round(me.vx),
+            vy: Math.round(me.vy),
+            fc: me.facing,
+            og: me.onGround ? 1 : 0,
+            wd: me.wallDir,
+            al: me.alive ? 1 : 0,
+            fn: me.finished ? 1 : 0,
+            pm: me.postMortem ? 1 : 0,
+            ch: me.coinsHeld,
+            ko: me.killedByOwnerId || undefined,
+            kr: me.killedByReason || undefined
+          };
+          const critSig = `${statePacket.al}|${statePacket.fn}|${statePacket.pm}|${statePacket.ch}`;
+          const isCritical = critSig !== lastGuestCriticalSig;
+          if (isCritical || now - lastInputSentAt >= 36) {
+            net.sendGuestState(statePacket, isCritical);
+            lastGuestCriticalSig = critSig;
+            lastInputSentAt = now;
+          }
+        } else if (engine.phase === 'partybox' || engine.phase === 'place') {
+          lastGuestCriticalSig = '';
+          const cursorPacket = {
+            cx: Number(me.boxCursorX.toFixed(3)),
+            cy: Number(me.boxCursorY.toFixed(3)),
+            gx: me.placeGx,
+            gy: me.placeGy,
+            ro: me.placeRot,
+            fl: me.placeFlipX
+          };
+          const sig = JSON.stringify(cursorPacket);
+          if (sig !== lastInputSig && now - lastInputSentAt >= 55) {
+            net.sendInput(cursorPacket);
+            lastInputSig = sig;
+            lastInputSentAt = now;
+          }
         }
-      }
-      // Client-side visual dead-reckoning between snapshots during run
-      if (engine.phase === 'run') {
-        engine.runTime += frameDt;
-        engine.updateDynamicWorld(0);
-        engine.updateParticles(frameDt);
       }
     } else {
       // Host / Solo / Local / Editor Test steps fixed 60Hz simulation
@@ -1326,9 +1393,11 @@ function frame(now) {
       for (const ev of evs) audio.playEvent(ev);
 
       if (gameMode === 'online' && isHost && net) {
-        if (evs.length > 0 || now - lastSnapSentAt >= 38) {
+        const partsDirty = engine.partsVersion !== lastSentPartsVersion || engine.phase === 'place' || engine.phase === 'countdown';
+        if (evs.length > 0 || now - lastSnapSentAt >= 40) {
           hostSnapSeq += 1;
-          net.broadcastSnapshot(engine.exportSnapshot(), hostSnapSeq, evs);
+          net.broadcastSnapshot(engine.exportSnapshot(partsDirty), hostSnapSeq, evs);
+          lastSentPartsVersion = engine.partsVersion;
           lastSnapSentAt = now;
         }
       }

@@ -69,11 +69,33 @@ export class UGTRenderer {
 
   screenToPartyBox(sx, sy) {
     const r = this.partyBoxRect;
+    const innerH = Math.max(1, r.h - 30);
     return {
       nx: Math.max(0.03, Math.min(0.97, (sx - r.x) / Math.max(1, r.w))),
-      ny: Math.max(0.05, Math.min(0.95, (sy - r.y) / Math.max(1, r.h))),
+      ny: Math.max(0.05, Math.min(0.95, (sy - (r.y + 20)) / innerH)),
       inside: sx >= r.x && sx <= r.x + r.w && sy >= r.y && sy <= r.y + r.h
     };
+  }
+
+  hitTestPartyBoxItem(sx, sy, items) {
+    const r = this.partyBoxRect;
+    if (!Array.isArray(items) || r.w <= 0) return -1;
+    let bestIdx = -1;
+    let bestDist2 = Infinity;
+    for (const item of items) {
+      if (!item || item.takenBy) continue;
+      const ix = r.x + item.x * r.w;
+      const iy = r.y + 20 + item.y * (r.h - 30);
+      // Exact 128x104 card bounds + 10px click grace margin
+      if (Math.abs(sx - ix) <= 74 && Math.abs(sy - iy) <= 62) {
+        const d2 = (sx - ix) * (sx - ix) + (sy - iy) * (sy - iy);
+        if (d2 < bestDist2) {
+          bestDist2 = d2;
+          bestIdx = item.idx;
+        }
+      }
+    }
+    return bestIdx;
   }
 
   // ==========================================================================
@@ -1131,6 +1153,29 @@ export class UGTRenderer {
       const isLocal = localPlayerIds.includes(p.id);
 
       ctx.save();
+      // When holding a Bomb, highlight all destructible obstacles inside blast radius!
+      if (p.pickedPart === 'bomb') {
+        const r2 = BOMB_BLAST_TILES * BOMB_BLAST_TILES;
+        for (const existing of engine.map.parts) {
+          if (existing.indestructible) continue;
+          const eCells = getPartOccupiedCells(existing.type, existing.gx, existing.gy, existing.rot, existing.flipX);
+          const willBlow = eCells.some((ec) => {
+            const dx = ec.gx - p.placeGx;
+            const dy = ec.gy - p.placeGy;
+            return dx * dx + dy * dy <= r2;
+          });
+          if (willBlow) {
+            ctx.fillStyle = 'rgba(239, 68, 68, 0.34)';
+            ctx.strokeStyle = '#fca5a5';
+            ctx.lineWidth = 2.5;
+            for (const ec of eCells) {
+              ctx.fillRect(ec.gx * TILE + 1, ec.gy * TILE + 1, TILE - 2, TILE - 2);
+              ctx.strokeRect(ec.gx * TILE + 1, ec.gy * TILE + 1, TILE - 2, TILE - 2);
+            }
+          }
+        }
+      }
+
       ctx.globalAlpha = isLocal ? 0.85 : 0.45;
       this.drawSinglePart(ctx, {
         id: 'ghost_' + p.id,

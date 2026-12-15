@@ -77,6 +77,7 @@ export class UGTNetClient {
     this.onStart = opts.onStart || (() => {});
     this.onSnapshot = opts.onSnapshot || (() => {});
     this.onGuestInput = opts.onGuestInput || (() => {});
+    this.onGuestState = opts.onGuestState || (() => {});
     this.onGuestAction = opts.onGuestAction || (() => {});
     this.onBackLobby = opts.onBackLobby || (() => {});
 
@@ -247,18 +248,18 @@ export class UGTNetClient {
     } catch (_) {}
   }
 
-  _sendSignal(body, targetId = null) {
+  _sendSignal(body, targetId = null, fanoutAll = false) {
     if (this.closed) return;
     const env = {
       ...body,
-      mid: uid(10),
+      mid: body.mid || uid(10),
       from: this.myId,
       to: targetId || undefined
     };
     const raw = JSON.stringify(env);
 
     if (this.connected.size > 0) {
-      if (this.isHost || !this.activeBroker) {
+      if (this.isHost || fanoutAll || !this.activeBroker || !this.connected.has(this.activeBroker)) {
         for (const id of this.connected) {
           const c = this.clients.get(id);
           if (c) { try { c.publish(this.topic, raw, { qos: 0 }); } catch (_) {} }
@@ -386,6 +387,9 @@ export class UGTNetClient {
         break;
       case 'inp':
         if (this.isHost) this.onGuestInput(msg.from, msg.i);
+        break;
+      case 'st':
+        if (this.isHost) this.onGuestState(msg.from, msg.s);
         break;
       case 'act':
         if (this.isHost) this.onGuestAction(msg.from, msg.a);
@@ -562,9 +566,30 @@ export class UGTNetClient {
     this._sendFast({ t: 'inp', i: inputState }, this.hostId);
   }
 
+  sendGuestState(state, reliable = false) {
+    if (this.isHost) return;
+    const mid = uid(10);
+    if (reliable) {
+      // Send on BOTH WebRTC DataChannel (instant) AND all connected MQTT brokers (redundant!)
+      const hostPeer = this.hostId ? this.peers.get(this.hostId) : null;
+      if (hostPeer?.ready && hostPeer.dc?.readyState === 'open') {
+        try { hostPeer.dc.send(JSON.stringify({ t: 'st', s: state, mid, from: this.myId, to: this.hostId })); } catch (_) {}
+      }
+      this._sendSignal({ t: 'st', s: state, mid }, this.hostId, true);
+    } else {
+      this._sendFast({ t: 'st', s: state }, this.hostId);
+    }
+  }
+
   sendAction(action) {
     if (this.isHost) return;
-    this._sendSignal({ t: 'act', a: action }, this.hostId);
+    // Critical action (Party-Box grab / Part place): send via WebRTC AND all MQTT brokers with same mid!
+    const mid = uid(10);
+    const hostPeer = this.hostId ? this.peers.get(this.hostId) : null;
+    if (hostPeer?.ready && hostPeer.dc?.readyState === 'open') {
+      try { hostPeer.dc.send(JSON.stringify({ t: 'act', a: action, mid, from: this.myId, to: this.hostId })); } catch (_) {}
+    }
+    this._sendSignal({ t: 'act', a: action, mid }, this.hostId, true);
   }
 
   _tickHeartbeat() {
