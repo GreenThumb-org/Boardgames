@@ -1534,13 +1534,19 @@ export class GameSimulation {
 
       // Military Station: reload garrisoned Battle Robots from smallAmmo buffer
       if (b.type === 'militaryStation' && b.garrisonIds.length > 0) {
-        for (const rid of b.garrisonIds) {
+        for (let gi = b.garrisonIds.length - 1; gi >= 0; gi--) {
+          const rid = b.garrisonIds[gi];
           const r = this.getRobot(rid);
-          if (!r) continue;
+          if (!r || r.dead || r.state !== 'garrisoned') {
+            b.garrisonIds.splice(gi, 1);
+            continue;
+          }
           r.battery = Math.min(1.0, r.battery + 0.25 * dt);
-          if (r.ammoShots <= AMMO_SHOTS_PER_UNIT * 2 && (b.inputs.smallAmmo || 0) >= 1.0) {
+          const curAmmo = r.ammo !== undefined ? r.ammo : (r.ammoShots || 0);
+          if (curAmmo < AMMO_SHOTS_PER_UNIT && (b.inputs.smallAmmo || 0) >= 1.0) {
             b.inputs.smallAmmo = roundDec(b.inputs.smallAmmo - 1.0);
-            r.ammoShots += AMMO_SHOTS_PER_UNIT;
+            r.ammo = AMMO_SHOTS_PER_UNIT;
+            r.ammoShots = AMMO_SHOTS_PER_UNIT;
           }
         }
       }

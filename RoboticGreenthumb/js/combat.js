@@ -280,9 +280,23 @@ function tryReloadFromStation(robot, station) {
   if (available >= 1.0) {
     station.inputs.smallAmmo = roundDec(available - 1.0);
     robot.ammo = AMMO_SHOTS_PER_UNIT;
+    robot.ammoShots = AMMO_SHOTS_PER_UNIT;
     return true;
   }
   return false;
+}
+
+function detachFromGarrison(sim, robot) {
+  const gid = robot.garrisonBuildingId;
+  if (gid != null) {
+    const gb = getBuildingById(sim, gid);
+    if (gb && Array.isArray(gb.garrisonIds)) {
+      const idx = gb.garrisonIds.indexOf(robot.id);
+      if (idx !== -1) gb.garrisonIds.splice(idx, 1);
+    }
+    robot.garrisonBuildingId = null;
+  }
+  robot.garrisoned = false;
 }
 
 function isRobotReadyForDispatch(sim, robot, stationIdsSet) {
@@ -300,6 +314,7 @@ function isRobotReadyForDispatch(sim, robot, stationIdsSet) {
 
   // Check if assigned to one of the stations in reach, or standing within reach of one
   if (stationIdsSet) {
+    if (robot.garrisonBuildingId && stationIdsSet.has(robot.garrisonBuildingId)) return true;
     if (robot.homeBuildingId && stationIdsSet.has(robot.homeBuildingId)) return true;
     for (const sid of stationIdsSet) {
       const st = getBuildingById(sim, sid);
@@ -462,9 +477,11 @@ export function dispatchBattleAttack(sim, seat, targetBuildingId, count) {
     const robot = candidates[i];
     getBattleRobotStats(robot);
 
-    let home = getBuildingById(sim, robot.homeBuildingId);
+    let home = getBuildingById(sim, robot.garrisonBuildingId ?? robot.homeBuildingId);
     if (!home || !stationIds.has(home.id)) {
       home = stationsInReach[0].building;
+      robot.homeBuildingId = home.id;
+    } else {
       robot.homeBuildingId = home.id;
     }
 
@@ -479,7 +496,9 @@ export function dispatchBattleAttack(sim, seat, targetBuildingId, count) {
       robot.y = door.y + 0.5;
     }
 
-    robot.garrisoned = false;
+    detachFromGarrison(sim, robot);
+    robot.task = null;
+    robot.path = [];
     robot.state = 'attacking';
     robot.targetBuildingId = target.id;
     robot.targetRobotId = null;
@@ -930,6 +949,7 @@ function stepMilitarySwarmDefense(sim) {
     for (const r of sim.robots || []) {
       if (r.type !== 'battle' || r.owner !== st.owner || r.dead) continue;
       const isAtThisStation =
+        r.garrisonBuildingId === st.id ||
         r.homeBuildingId === st.id ||
         distBetween(r.x, r.y, sc.x, sc.y) <= 3.5;
       if (!isAtThisStation) continue;
@@ -945,8 +965,10 @@ function stepMilitarySwarmDefense(sim) {
         r.x = door.x + 0.5;
         r.y = door.y + 0.5;
       }
+      detachFromGarrison(sim, r);
       r.homeBuildingId = st.id;
-      r.garrisoned = false;
+      r.task = null;
+      r.path = [];
       r.state = 'attacking';
       r.targetRobotId = intruder.id;
     }
@@ -1187,9 +1209,18 @@ function stepBattleRobots(sim, dt) {
     }
   }
 
-  // Prune dead battle robots
+  // Prune dead battle robots (and clean up garrisonIds / _robotById)
   if (Array.isArray(sim.robots)) {
-    sim.robots = sim.robots.filter(r => !r.dead);
+    const deadRobots = sim.robots.filter(r => r.dead);
+    if (deadRobots.length > 0) {
+      for (const dr of deadRobots) {
+        detachFromGarrison(sim, dr);
+        if (typeof sim.removeRobot === 'function') {
+          sim.removeRobot(dr.id);
+        }
+      }
+      sim.robots = sim.robots.filter(r => !r.dead);
+    }
   }
 }
 

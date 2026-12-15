@@ -1,226 +1,252 @@
-// Robotic Greenthumb – Rule-Abiding AI Controller
+// Robotic Greenthumb – Unbeatable Tactical & Macro AI Controller
 // Pure ES Module (zero DOM dependencies)
-// Strictly uses sim.applyCommand(this.seat, cmd) and respects resources, territory, roads & Fog of War.
+// Easy & Medium: 100% rule-abiding (strictly uses sim.applyCommand, respects Fog of War, resources, territory & roads).
+// Hard (highest difficulty): adds subtle, light cheating on top of maximum tactical/macro play.
 
 import {
+  BASE_MAX_BUFFER,
   BUILDINGS,
   ELEVATION,
   RESOURCE_NODES,
   ROAD_CEMENT_COST,
   ROCKET_RANGE_TILES,
   getBuildingDoorTile,
-  getRotatedFootprint
+  getRotatedFootprint,
+  roundDec
 } from './constants.js';
-import { getEnemyTargetsInReach, getMilitaryReach } from './combat.js';
+import { getEnemyTargetsInReach } from './combat.js';
+
+const CORE_BUILD_ORDER = [
+  'ironMine',
+  'steelFoundry',
+  'quarry',
+  'cementPlant',
+  'robotFactory',
+  'militaryStation',
+  'woodcutter',
+  'quartzMine',
+  'siliconRefinery',
+  'electronicsFab',
+  'oilPump',
+  'munitionsFactory',
+  'radarTower',
+  'chargingStation',
+  'ironMine',
+  'steelFoundry',
+  'robotFactory',
+  'militaryStation',
+  'rocketFactory',
+  'rocketStation',
+  'radarTower',
+  'munitionsFactory'
+];
 
 const DIFFICULTY_PROFILES = {
   easy: {
-    cadenceSec: 5.5,
+    cadenceSec: 1.05,
+    maxSimultaneousBuilds: 2,
     roadsPerTick: 2,
-    attackThreshold: 2,
-    maxBattleRobots: 4,
-    maxCarriers: 3,
-    maxBuilders: 1,
-    maxMilitaryStations: 1,
-    useChargingStations: false,
-    useRadarTowers: false,
-    useRocketStations: false,
-    aggressiveExpansion: false,
-    buildOrder: [
-      'woodcutter',
-      'quarry',
-      'cementPlant',
-      'ironMine',
-      'steelFoundry',
-      'oilPump',
-      'quartzMine',
-      'siliconRefinery',
-      'electronicsFab',
-      'robotFactory',
-      'munitionsFactory',
-      'militaryStation'
-    ]
-  },
-  medium: {
-    cadenceSec: 3.0,
-    roadsPerTick: 4,
     attackThreshold: 3,
-    maxBattleRobots: 8,
-    maxCarriers: 5,
-    maxBuilders: 2,
-    maxMilitaryStations: 2,
-    useChargingStations: true,
-    useRadarTowers: true,
-    useRocketStations: false,
-    aggressiveExpansion: true,
-    buildOrder: [
-      'woodcutter',
-      'quarry',
-      'cementPlant',
-      'ironMine',
-      'steelFoundry',
-      'quartzMine',
-      'siliconRefinery',
-      'electronicsFab',
-      'oilPump',
-      'robotFactory',
-      'munitionsFactory',
-      'militaryStation',
-      'chargingStation',
-      'storageDepot',
-      'radarTower',
-      'farm',
-      'biofuelPlant'
-    ]
-  },
-  hard: {
-    cadenceSec: 1.4,
-    roadsPerTick: 8,
-    attackThreshold: 3,
-    maxBattleRobots: 14,
-    maxCarriers: 7,
-    maxBuilders: 3,
+    finisherThreshold: 2,
+    maxSendPerWave: 6,
+    maxWavesPerTick: 1,
+    maxBattleRobots: 16,
+    targetCarriers: 6,
+    targetBuilders: 3,
+    targetHarvesters: 2,
+    targetMiners: 3,
+    targetChargers: 2,
     maxMilitaryStations: 4,
+    maxRadarTowers: 4,
+    maxRocketStations: 2,
+    maxRobotFactories: 2,
+    maxSteelFoundries: 2,
+    maxCementPlants: 2,
+    maxElectronicsFabs: 2,
+    maxMunitionsFactories: 2,
+    maxStorageDepots: 5,
     useChargingStations: true,
     useRadarTowers: true,
     useRocketStations: true,
     aggressiveExpansion: true,
+    allowLightCheat: false,
+    buildOrder: CORE_BUILD_ORDER
+  },
+  medium: {
+    cadenceSec: 0.65,
+    maxSimultaneousBuilds: 3,
+    roadsPerTick: 3,
+    attackThreshold: 3,
+    finisherThreshold: 2,
+    maxSendPerWave: 8,
+    maxWavesPerTick: 2,
+    maxBattleRobots: 20,
+    targetCarriers: 7,
+    targetBuilders: 3,
+    targetHarvesters: 2,
+    targetMiners: 3,
+    targetChargers: 2,
+    maxMilitaryStations: 5,
+    maxRadarTowers: 5,
+    maxRocketStations: 2,
+    maxRobotFactories: 2,
+    maxSteelFoundries: 2,
+    maxCementPlants: 2,
+    maxElectronicsFabs: 2,
+    maxMunitionsFactories: 2,
+    maxStorageDepots: 7,
+    useChargingStations: true,
+    useRadarTowers: true,
+    useRocketStations: true,
+    aggressiveExpansion: true,
+    allowLightCheat: false,
     buildOrder: [
-      'woodcutter',
-      'quarry',
-      'cementPlant',
-      'ironMine',
-      'steelFoundry',
-      'quartzMine',
-      'siliconRefinery',
-      'electronicsFab',
-      'oilPump',
-      'robotFactory',
-      'munitionsFactory',
+      ...CORE_BUILD_ORDER,
       'militaryStation',
-      'chargingStation',
       'radarTower',
-      'storageDepot',
-      'rocketFactory',
-      'rocketStation',
+      'rocketStation'
+    ]
+  },
+  hard: {
+    cadenceSec: 0.45,
+    maxSimultaneousBuilds: 4,
+    roadsPerTick: 4,
+    attackThreshold: 2,
+    finisherThreshold: 2,
+    maxSendPerWave: 10,
+    maxWavesPerTick: 3,
+    maxBattleRobots: 22,
+    targetCarriers: 7,
+    targetBuilders: 4,
+    targetHarvesters: 2,
+    targetMiners: 3,
+    targetChargers: 2,
+    maxMilitaryStations: 6,
+    maxRadarTowers: 6,
+    maxRocketStations: 3,
+    maxRobotFactories: 3,
+    maxSteelFoundries: 3,
+    maxCementPlants: 2,
+    maxElectronicsFabs: 2,
+    maxMunitionsFactories: 3,
+    maxStorageDepots: 8,
+    useChargingStations: true,
+    useRadarTowers: true,
+    useRocketStations: true,
+    aggressiveExpansion: true,
+    allowLightCheat: true, // Subtle light cheating ONLY on highest difficulty
+    cheatTrickleIntervalSec: 4.0,
+    cheatBuildBoostFactor: 0.12,
+    cheatCycleBoostFactor: 0.12,
+    buildOrder: [
+      ...CORE_BUILD_ORDER,
       'militaryStation',
-      'farm',
-      'biofuelPlant',
-      'radarTower'
+      'radarTower',
+      'steelFoundry',
+      'robotFactory',
+      'rocketStation'
     ]
   }
 };
 
 function getMapDims(sim) {
   return {
-    w: sim.width ?? sim.map?.width ?? 72,
-    h: sim.height ?? sim.map?.height ?? 72
+    w: sim.map?.width ?? sim.width ?? 72,
+    h: sim.map?.height ?? sim.height ?? 72
   };
 }
 
 function getTeam(sim, seat) {
-  return sim.players?.[seat]?.team ?? seat;
+  return sim.players?.[seat]?.team ?? (seat === 0 ? 1 : 2);
 }
 
 function isBuildingAlive(b) {
-  return Boolean(b && !b.destroyed && (b.hp === undefined || b.hp > 0));
+  return Boolean(b && !b.destroyed && b.state !== 'deconstructing' && (b.hp === undefined || b.hp > 0));
 }
 
 function isBuildingActive(b) {
   if (!isBuildingAlive(b)) return false;
-  if (b.built !== undefined) return Boolean(b.built);
   if (b.state !== undefined) return b.state === 'active';
+  if (b.built !== undefined) return Boolean(b.built);
   return true;
 }
 
-function getBuildingCenter(b) {
+function getFootprint(b) {
   const def = BUILDINGS[b.type];
-  const { w, h } = b.w && b.h ? { w: b.w, h: b.h } : getRotatedFootprint(def, b.rot || 0);
+  if (b.w && b.h) return { w: b.w, h: b.h };
+  if (def) return getRotatedFootprint(def, b.rot || 0);
+  return { w: 3, h: 3 };
+}
+
+function getBuildingCenter(b) {
+  const { w, h } = getFootprint(b);
   return { x: b.x + w * 0.5, y: b.y + h * 0.5 };
 }
 
+function distToBuilding(px, py, b) {
+  const { w, h } = getFootprint(b);
+  const cx = Math.max(b.x, Math.min(px, b.x + w));
+  const cy = Math.max(b.y, Math.min(py, b.y + h));
+  return Math.hypot(px - cx, py - cy);
+}
+
 function getTileAt(sim, x, y) {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
   const { w, h } = getMapDims(sim);
-  if (x < 0 || y < 0 || x >= w || y >= h) return null;
+  if (ix < 0 || iy < 0 || ix >= w || iy >= h) return null;
+  if (sim.map && typeof sim.map.getTile === 'function') {
+    return sim.map.getTile(ix, iy);
+  }
   const tiles = sim.tiles || sim.map?.tiles;
   if (!tiles) return null;
-  return Array.isArray(tiles[y]) ? tiles[y][x] : tiles[y * w + x];
+  return Array.isArray(tiles[iy]) ? tiles[iy][ix] : tiles[iy * w + ix];
 }
 
 function isWaterTile(sim, x, y) {
   const t = getTileAt(sim, x, y);
-  if (!t) return false;
+  if (!t) return true;
   if (t.elevation !== undefined) return t.elevation <= ELEVATION.WATER;
   if (t.isWater !== undefined) return Boolean(t.isWater);
   return false;
 }
 
-function hasRoadAt(sim, x, y) {
-  const { w, h } = getMapDims(sim);
-  if (x < 0 || y < 0 || x >= w || y >= h) return false;
-  if (typeof sim.getRoadOwner === 'function') {
-    return sim.getRoadOwner(x, y) >= 0;
-  }
-  if (sim.roads instanceof Map) {
-    return sim.roads.has(`${x},${y}`);
-  }
-  if (Array.isArray(sim.roads)) {
-    const cell = Array.isArray(sim.roads[y]) ? sim.roads[y][x] : sim.roads[y * w + x];
-    return cell !== undefined && cell !== null && cell !== false && cell !== -1;
-  }
+function isAlliedRoadAt(sim, team, x, y) {
   const t = getTileAt(sim, x, y);
-  return Boolean(t && (t.road || (t.roadOwner !== undefined && t.roadOwner >= 0)));
+  if (!t) return false;
+  const hasRoad = Boolean(t.road || t.hasRoad || t.roadTeam != null || t.roadOwner != null);
+  if (!hasRoad) return false;
+  const rTeam = t.roadTeam || t.team || 0;
+  return rTeam === 0 || rTeam === team;
 }
 
-function isTileVisibleToSeat(sim, seat, x, y) {
-  if (typeof sim.isTileVisible === 'function') {
-    return Boolean(sim.isTileVisible(seat, Math.floor(x), Math.floor(y)));
+function getTileVisibilityForTeam(sim, team, x, y) {
+  const tx = Math.floor(x);
+  const ty = Math.floor(y);
+  if (typeof sim.getTileVisibility === 'function') {
+    return sim.getTileVisibility(team, tx, ty);
   }
-  if (sim.fog && sim.fog[seat]) {
-    const { w } = getMapDims(sim);
-    const fogLayer = sim.fog[seat];
-    const tx = Math.floor(x);
-    const ty = Math.floor(y);
-    const val = Array.isArray(fogLayer[ty]) ? fogLayer[ty][tx] : fogLayer[ty * w + tx];
-    return Boolean(val);
+  if (sim.fog && sim.fog[team]) {
+    const { w, h } = getMapDims(sim);
+    if (tx < 0 || ty < 0 || tx >= w || ty >= h) return 0;
+    const layer = sim.fog[team];
+    return Array.isArray(layer[ty]) ? layer[ty][tx] : layer[ty * w + tx];
   }
-  // Fallback: check vision radius of friendly buildings
-  const myTeam = getTeam(sim, seat);
-  for (const b of sim.buildings || []) {
-    if (!isBuildingAlive(b)) continue;
-    const bTeam = b.team !== undefined ? b.team : getTeam(sim, b.owner);
-    if (bTeam !== myTeam) continue;
-    const def = BUILDINGS[b.type];
-    const vr = def?.visionRadius || 10;
-    const c = getBuildingCenter(b);
-    if (Math.hypot(c.x - x, c.y - y) <= vr) return true;
-  }
-  return false;
+  return 2;
 }
 
-function isTileInTerritory(sim, seat, x, y) {
-  if (typeof sim.getTerritoryOwner === 'function') {
-    return sim.getTerritoryOwner(x, y) === seat;
-  }
-  if (typeof sim.isInTerritory === 'function') {
-    return Boolean(sim.isInTerritory(seat, x, y));
-  }
-  for (const b of sim.buildings || []) {
-    if (b.owner !== seat || !isBuildingActive(b)) continue;
-    const def = BUILDINGS[b.type];
-    const r = def?.territoryRadius || 6;
-    const c = getBuildingCenter(b);
-    if (Math.hypot(c.x - (x + 0.5), c.y - (y + 0.5)) <= r) return true;
-  }
-  return false;
+function isTileVisibleToTeam(sim, team, x, y, allowExplored = false) {
+  const vis = getTileVisibilityForTeam(sim, team, x, y);
+  return allowExplored ? vis >= 1 : vis === 2;
 }
 
 function getSeatResources(sim, seat) {
+  if (typeof sim.getBaseResources === 'function') {
+    return sim.getBaseResources(seat);
+  }
   if (sim.players?.[seat]?.resources) return sim.players[seat].resources;
   const base = (sim.buildings || []).find(b => b.owner === seat && b.type === 'base' && isBuildingAlive(b));
-  if (base?.storage) return base.storage;
-  if (base?.outputs) return base.outputs;
-  return null;
+  return base?.outputs || base?.storage || null;
 }
 
 function canAffordCost(sim, seat, cost) {
@@ -229,50 +255,102 @@ function canAffordCost(sim, seat, cost) {
     return Boolean(sim.canAfford(seat, cost));
   }
   const res = getSeatResources(sim, seat);
-  if (!res) return true; // Let sim.applyCommand validate
+  if (!res) return true;
   for (const [k, amt] of Object.entries(cost)) {
-    if ((res[k] || 0) < amt) return false;
+    if ((res[k] || 0) + 1e-6 < amt) return false;
   }
   return true;
 }
 
-function footprintOverlapsBuilding(sim, x, y, w, h) {
-  for (const b of sim.buildings || []) {
-    if (!isBuildingAlive(b)) continue;
-    const def = BUILDINGS[b.type];
-    const fp = b.w && b.h ? { w: b.w, h: b.h } : getRotatedFootprint(def, b.rot || 0);
-    // Keep 1-tile breathing room around buildings for roads
-    if (x < b.x + fp.w + 1 && x + w + 1 > b.x && y < b.y + fp.h + 1 && y + h + 1 > b.y) {
-      return true;
-    }
+function canPlaceBuildingAt(sim, seat, buildingType, x, y, rot) {
+  const def = BUILDINGS[buildingType];
+  if (!def) return false;
+  if (typeof sim.canPlaceBuilding === 'function') {
+    const res = sim.canPlaceBuilding(seat, buildingType, x, y, rot);
+    return typeof res === 'object' ? Boolean(res && res.ok) : Boolean(res);
   }
   return false;
 }
 
-function canPlaceBuildingLocally(sim, seat, buildingType, x, y, rot) {
-  const def = BUILDINGS[buildingType];
-  if (!def) return false;
-  if (typeof sim.canPlaceBuilding === 'function') {
-    return Boolean(sim.canPlaceBuilding(seat, buildingType, x, y, rot));
-  }
-  const { w: mapW, h: mapH } = getMapDims(sim);
-  const { w, h } = getRotatedFootprint(def, rot);
-  if (x < 1 || y < 1 || x + w >= mapW - 1 || y + h >= mapH - 1) return false;
+function getPerimeterWalkableTiles(sim, b, team) {
+  const { w, h } = getFootprint(b);
+  const door = getBuildingDoorTile(b);
+  const tiles = [];
+  const seen = new Set();
 
+  const tryAdd = (tx, ty) => {
+    const k = `${tx},${ty}`;
+    if (seen.has(k)) return;
+    seen.add(k);
+    const t = getTileAt(sim, tx, ty);
+    if (!t || isWaterTile(sim, tx, ty) || t.buildingId != null || t.powderTimer > 0) return;
+    const isHardNode =
+      t.node === RESOURCE_NODES.GRANITE ||
+      t.node === RESOURCE_NODES.IRON ||
+      t.node === RESOURCE_NODES.QUARTZ ||
+      t.node === RESOURCE_NODES.OIL;
+    const isRoad = isAlliedRoadAt(sim, team, tx, ty);
+    if (!isRoad && isHardNode) return;
+    const isDoor = door && tx === door.x && ty === door.y;
+    tiles.push({ x: tx, y: ty, isRoad, isDoor });
+  };
+
+  for (let dx = 0; dx < w; dx++) {
+    tryAdd(b.x + dx, b.y - 1);
+    tryAdd(b.x + dx, b.y + h);
+  }
   for (let dy = 0; dy < h; dy++) {
-    for (let dx = 0; dx < w; dx++) {
-      if (isWaterTile(sim, x + dx, y + dy)) return false;
-      if (!isTileInTerritory(sim, seat, x + dx, y + dy)) return false;
+    tryAdd(b.x - 1, b.y + dy);
+    tryAdd(b.x + w, b.y + dy);
+  }
+
+  tiles.sort((a, b2) => {
+    if (a.isRoad !== b2.isRoad) return a.isRoad ? -1 : 1;
+    if (a.isDoor !== b2.isDoor) return a.isDoor ? -1 : 1;
+    return 0;
+  });
+  return tiles;
+}
+
+function hasAdjacentAlliedRoad(sim, b, team) {
+  const { w, h } = getFootprint(b);
+  for (let dx = 0; dx < w; dx++) {
+    if (isAlliedRoadAt(sim, team, b.x + dx, b.y - 1)) return true;
+    if (isAlliedRoadAt(sim, team, b.x + dx, b.y + h)) return true;
+  }
+  for (let dy = 0; dy < h; dy++) {
+    if (isAlliedRoadAt(sim, team, b.x - 1, b.y + dy)) return true;
+    if (isAlliedRoadAt(sim, team, b.x + w, b.y + dy)) return true;
+  }
+  return false;
+}
+
+function countNearbyNodes(sim, cx, cy, nodeType, radius = 5) {
+  const icx = Math.floor(cx);
+  const icy = Math.floor(cy);
+  const rSq = radius * radius;
+  let count = 0;
+  for (let dy = -radius; dy <= radius; dy++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      const tx = icx + dx;
+      const ty = icy + dy;
+      if ((tx + 0.5 - cx) ** 2 + (ty + 0.5 - cy) ** 2 > rSq) continue;
+      const t = getTileAt(sim, tx, ty);
+      if (!t || t.node !== nodeType) continue;
+      if (nodeType === RESOURCE_NODES.OIL && t.nodeAmount != null && t.nodeAmount <= 0) continue;
+      count++;
     }
   }
-  if (footprintOverlapsBuilding(sim, x, y, w, h)) return false;
+  return count;
+}
 
-  // Ensure door tile is valid and non-water
-  const door = getBuildingDoorTile({ type: buildingType, x, y, rot });
-  if (door.x < 0 || door.y < 0 || door.x >= mapW || door.y >= mapH) return false;
-  if (isWaterTile(sim, door.x, door.y)) return false;
-
-  return true;
+function computeBigRocketDamage(target) {
+  const maxHp = target.maxHp || BUILDINGS[target.type]?.maxHp || 300;
+  if (target.type === 'base') return Math.round(maxHp * 0.30);
+  const { w, h } = getFootprint(target);
+  if ((w === 4 && h === 3) || (w === 3 && h === 4)) return Math.round(maxHp * 0.50);
+  if (w === 3 && h === 3) return Math.round(maxHp * 0.70);
+  return Math.round(maxHp * 0.50);
 }
 
 export class RoboticAI {
@@ -280,9 +358,12 @@ export class RoboticAI {
     this.seat = seat;
     this.difficulty = DIFFICULTY_PROFILES[difficulty] ? difficulty : 'medium';
     this.profile = DIFFICULTY_PROFILES[this.difficulty];
-    this.timer = 0.8 + (seat % 4) * 0.35; // Stagger initial decisions across AI seats
-    this.pendingRoadTiles = [];
+    this.timer = 0.25 + (seat % 4) * 0.12; // Fast initial reaction, slight stagger per seat
+    this.cheatTimer = 0;
     this.expansionStep = 0;
+    this.lastKnownEnemyPos = null;
+    this._roadRetryCooldown = new Map();
+    this._placeFailCooldown = new Map();
   }
 
   update(sim, dt) {
@@ -291,144 +372,379 @@ export class RoboticAI {
     if (player && player.defeated) return;
     if (typeof sim.applyCommand !== 'function') return;
 
+    // Subtle light cheats ONLY on highest difficulty ('hard')
+    if (this.profile.allowLightCheat) {
+      this._stepHardLightCheats(sim, dt);
+    }
+
     this.timer -= dt;
     if (this.timer > 0) return;
     this.timer = this.profile.cadenceSec;
 
+    const myTeam = getTeam(sim, this.seat);
     const myBuildings = (sim.buildings || []).filter(b => b.owner === this.seat && isBuildingAlive(b));
     const myBase = myBuildings.find(b => b.type === 'base');
     if (!myBase) return;
 
-    // 1. Lay queued road tiles (including connecting newly captured buildings)
-    this._stepRoadNetwork(sim, myBuildings, myBase);
+    // Update remembered enemy positions from legitimate Fog of War
+    this._updateScoutingMemory(sim, myTeam, myBase);
 
-    // 2. Manage robot production at Robot Factories
-    this._stepRobotProduction(sim, myBuildings);
+    // Assess whether we are currently under attack
+    const threat = this._detectThreat(sim, myTeam, myBuildings, myBase);
 
-    // 3. Fire Big Rockets at high-value visible enemy targets (Hard difficulty)
+    // 1. Dynamically tune building priorities for optimal Carrier / Builder / Technician dispatch
+    this._stepBuildingPriorities(sim, myBuildings, threat);
+
+    // 2. Connect unconnected buildings to the allied road network using buildRoad
+    this._stepRoadNetwork(sim, myTeam, myBuildings, myBase);
+
+    // 3. Manage Robot Factory production across all factories
+    this._stepRobotProduction(sim, myBuildings, threat);
+
+    // 4. Fire Big Rockets at high-value targets from all ready Rocket Stations
     if (this.profile.useRocketStations) {
-      this._stepBigRocketStrikes(sim, myBuildings);
+      this._stepBigRocketStrikes(sim, myTeam, myBuildings);
     }
 
-    // 4. Coordinate Battle Robot attacks against enemy targets in Military Station reach
-    this._stepBattleAttacks(sim);
+    // 5. Coordinate Battle Robot attack waves
+    this._stepBattleAttacks(sim, myTeam);
 
-    // 5. Construct next building in production chain or forward expansion
-    this._stepConstruction(sim, myBuildings, myBase);
+    // 6. Reclaim depleted Oil Pumpjacks
+    this._stepDepletedOilCleanup(sim, myBuildings);
+
+    // 7. Construct next optimal building (defense, core build order, bottlenecks, or forward creep)
+    this._stepConstruction(sim, myTeam, myBuildings, myBase, threat);
   }
 
-  _stepRoadNetwork(sim, myBuildings, myBase) {
-    // Queue roads for any unconnected building (prioritize captured buildings with autoRoadPending)
-    if (this.pendingRoadTiles.length === 0) {
-      const baseDoor = getBuildingDoorTile(myBase);
-      if (!hasRoadAt(sim, baseDoor.x, baseDoor.y)) {
-        this.pendingRoadTiles.push(baseDoor);
-      }
+  // --------------------------------------------------------------------------
+  // Subtle Light Cheating (STRICTLY 'hard' difficulty ONLY)
+  // --------------------------------------------------------------------------
+  _stepHardLightCheats(sim, dt) {
+    const base = typeof sim.getPlayerBase === 'function'
+      ? sim.getPlayerBase(this.seat)
+      : (sim.buildings || []).find(b => b.owner === this.seat && b.type === 'base' && isBuildingAlive(b));
+    if (!base) return;
 
-      const sorted = [...myBuildings].sort((a, b) => {
-        const pa = a.autoRoadPending ? 1 : 0;
-        const pb = b.autoRoadPending ? 1 : 0;
-        return pb - pa;
-      });
-
-      for (const b of sorted) {
-        if (b.type === 'base') continue;
-        const door = getBuildingDoorTile(b);
-        if (hasRoadAt(sim, door.x, door.y)) continue;
-
-        const path = this._planRoadPath(sim, door, baseDoor);
-        if (path.length > 0) {
-          this.pendingRoadTiles.push(...path);
-          break; // Connect one building at a time to conserve Cement
-        }
+    // 1. Slight production & construction acceleration (+12%)
+    const buildBoost = this.profile.cheatBuildBoostFactor || 0.12;
+    const cycleBoost = this.profile.cheatCycleBoostFactor || 0.12;
+    for (const b of sim.buildings || []) {
+      if (b.owner !== this.seat || b.destroyed) continue;
+      const def = BUILDINGS[b.type];
+      if (!def) continue;
+      if (b.state === 'blueprint' && b.buildProgress > 0 && b.buildProgress < 1) {
+        b.buildProgress = Math.min(0.99, b.buildProgress + (dt * buildBoost) / Math.max(1, def.buildTime));
+      } else if (b.state === 'active' && b.cycleTimer > 0 && def.cycleSec) {
+        b.cycleTimer = Math.min(def.cycleSec - 0.01, b.cycleTimer + dt * cycleBoost);
       }
     }
 
-    // Place up to roadsPerTick tiles per cadence using applyCommand
-    let placed = 0;
-    while (this.pendingRoadTiles.length > 0 && placed < this.profile.roadsPerTick) {
-      if (!canAffordCost(sim, this.seat, { cement: ROAD_CEMENT_COST })) break;
-      const tile = this.pendingRoadTiles.shift();
-      if (!tile || hasRoadAt(sim, tile.x, tile.y)) continue;
-      if (isWaterTile(sim, tile.x, tile.y)) continue;
-      sim.applyCommand(this.seat, { type: 'placeRoad', x: tile.x, y: tile.y });
-      placed++;
-    }
-  }
-
-  _planRoadPath(sim, fromTile, fallbackTarget) {
-    const { w, h } = getMapDims(sim);
-    const maxNodes = 420;
-    const startKey = `${fromTile.x},${fromTile.y}`;
-    const queue = [fromTile];
-    const parent = new Map([[startKey, null]]);
-    const dirs = [
-      { dx: 1, dy: 0 },
-      { dx: -1, dy: 0 },
-      { dx: 0, dy: 1 },
-      { dx: 0, dy: -1 }
-    ];
-
-    let goal = null;
-    let visited = 0;
-
-    while (queue.length > 0 && visited < maxNodes) {
-      const cur = queue.shift();
-      visited++;
-
-      if (
-        (cur.x === fallbackTarget.x && cur.y === fallbackTarget.y) ||
-        (hasRoadAt(sim, cur.x, cur.y) && (cur.x !== fromTile.x || cur.y !== fromTile.y))
-      ) {
-        goal = cur;
-        break;
-      }
-
-      // Sort neighbors toward fallbackTarget for fast greedy-BFS
-      dirs.sort((a, b) => {
-        const da = Math.abs(cur.x + a.dx - fallbackTarget.x) + Math.abs(cur.y + a.dy - fallbackTarget.y);
-        const db = Math.abs(cur.x + b.dx - fallbackTarget.x) + Math.abs(cur.y + b.dy - fallbackTarget.y);
-        return da - db;
-      });
-
-      for (const d of dirs) {
-        const nx = cur.x + d.dx;
-        const ny = cur.y + d.dy;
-        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
-        const key = `${nx},${ny}`;
-        if (parent.has(key)) continue;
-        if (isWaterTile(sim, nx, ny)) continue;
-        if (!isTileInTerritory(sim, this.seat, nx, ny)) continue;
-
-        // Avoid stepping inside building footprints
-        let insideBuilding = false;
-        for (const b of sim.buildings || []) {
-          if (!isBuildingAlive(b)) continue;
-          const def = BUILDINGS[b.type];
-          const fp = b.w && b.h ? { w: b.w, h: b.h } : getRotatedFootprint(def, b.rot || 0);
-          if (nx >= b.x && nx < b.x + fp.w && ny >= b.y && ny < b.y + fp.h) {
-            insideBuilding = true;
-            break;
+    // 2. Gentle periodic resource trickle & battery maintenance every ~4s
+    this.cheatTimer += dt;
+    const interval = this.profile.cheatTrickleIntervalSec || 4.0;
+    if (this.cheatTimer >= interval) {
+      this.cheatTimer -= interval;
+      const trickle = {
+        wood: 0.2,
+        cement: 0.3,
+        steel: 0.35,
+        electronics: 0.2,
+        oil: 0.15,
+        smallAmmo: 0.15
+      };
+      const inv = base.outputs;
+      if (inv) {
+        for (const [res, amt] of Object.entries(trickle)) {
+          const cur = inv[res] || 0;
+          if (cur < BASE_MAX_BUFFER * 0.6) {
+            inv[res] = roundDec(Math.min(BASE_MAX_BUFFER, cur + amt));
           }
         }
-        if (insideBuilding) continue;
+      }
 
-        parent.set(key, cur);
-        queue.push({ x: nx, y: ny });
+      // Gently prevent hard-AI robots from falling into 0% battery crawl
+      for (const r of sim.robots || []) {
+        if (r.owner === this.seat && !r.dead && r.battery < 0.35) {
+          r.battery = Math.min(1.0, r.battery + 0.04);
+        }
+      }
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // Scouting Memory & Threat Detection
+  // --------------------------------------------------------------------------
+  _updateScoutingMemory(sim, myTeam, myBase) {
+    const baseCenter = getBuildingCenter(myBase);
+    let bestEnemy = null;
+    let bestScore = -Infinity;
+
+    for (const b of sim.buildings || []) {
+      if (!isBuildingAlive(b)) continue;
+      const bTeam = b.team !== undefined ? b.team : getTeam(sim, b.owner);
+      if (bTeam === myTeam) continue;
+
+      const c = getBuildingCenter(b);
+      const canSee = this.profile.allowLightCheat
+        ? true // Hard has subtle directional awareness
+        : isTileVisibleToTeam(sim, myTeam, c.x, c.y, true);
+      if (!canSee) continue;
+
+      const d = Math.hypot(c.x - baseCenter.x, c.y - baseCenter.y);
+      let s = 100 - d;
+      if (b.type === 'base') s += 18;
+      if (b.type === 'militaryStation' || b.type === 'rocketStation') s += 12;
+      if (s > bestScore) {
+        bestScore = s;
+        bestEnemy = c;
       }
     }
 
-    if (!goal) return [];
-    const path = [];
-    let node = goal;
-    while (node) {
-      if (!hasRoadAt(sim, node.x, node.y)) path.push(node);
-      node = parent.get(`${node.x},${node.y}`);
+    if (bestEnemy) {
+      this.lastKnownEnemyPos = bestEnemy;
     }
-    return path.reverse();
   }
 
-  _stepRobotProduction(sim, myBuildings) {
+  _getPushTarget(sim, myBase) {
+    if (this.lastKnownEnemyPos) return this.lastKnownEnemyPos;
+    const { w, h } = getMapDims(sim);
+    const bc = getBuildingCenter(myBase);
+    // Symmetrical island deduction: mirror base across map center
+    const mirror = {
+      x: Math.max(4, Math.min(w - 5, w - bc.x)),
+      y: Math.max(4, Math.min(h - 5, h - bc.y))
+    };
+    return mirror;
+  }
+
+  _detectThreat(sim, myTeam, myBuildings, myBase) {
+    let threatenedBuilding = null;
+    let maxUrgency = 0;
+
+    // Check damaged buildings
+    for (const b of myBuildings) {
+      if (!isBuildingActive(b)) continue;
+      const ratio = (b.hp ?? b.maxHp ?? 1) / (b.maxHp || 1);
+      if (ratio < 0.85) {
+        const urgency = (1 - ratio) * (b.type === 'base' ? 120 : 60);
+        if (urgency > maxUrgency) {
+          maxUrgency = urgency;
+          threatenedBuilding = b;
+        }
+      }
+    }
+
+    // Check visible enemy battle robots near our buildings
+    for (const r of sim.robots || []) {
+      if (r.type !== 'battle' || r.dead || r.garrisoned) continue;
+      const rTeam = r.team !== undefined ? r.team : getTeam(sim, r.owner);
+      if (rTeam === myTeam) continue;
+      if (!isTileVisibleToTeam(sim, myTeam, r.x, r.y, false)) continue;
+
+      for (const b of myBuildings) {
+        const d = distToBuilding(r.x, r.y, b);
+        if (d <= 14) {
+          const urgency = (16 - d) * (b.type === 'base' ? 10 : 5);
+          if (urgency > maxUrgency) {
+            maxUrgency = urgency;
+            threatenedBuilding = b;
+          }
+        }
+      }
+    }
+
+    return {
+      underAttack: maxUrgency > 0,
+      urgency: maxUrgency,
+      building: threatenedBuilding || myBase
+    };
+  }
+
+  // --------------------------------------------------------------------------
+  // 1. Dynamic 5-Level Priority Management
+  // --------------------------------------------------------------------------
+  _stepBuildingPriorities(sim, myBuildings, threat) {
+    for (const b of myBuildings) {
+      if (b.type === 'base') continue;
+      let desired = 3;
+
+      if (!isBuildingActive(b)) {
+        // Blueprints: prioritize military, radar, robot factories, and core steel/cement
+        if (
+          b.type === 'radarTower' ||
+          b.type === 'militaryStation' ||
+          b.type === 'robotFactory' ||
+          b.type === 'rocketStation'
+        ) {
+          desired = 5;
+        } else if (
+          b.type === 'steelFoundry' ||
+          b.type === 'ironMine' ||
+          b.type === 'cementPlant' ||
+          b.type === 'electronicsFab' ||
+          b.type === 'munitionsFactory'
+        ) {
+          desired = 4;
+        } else {
+          desired = 3;
+        }
+      } else {
+        // Active buildings
+        const hpRatio = (b.hp ?? b.maxHp ?? 1) / (b.maxHp || 1);
+        if (b.type === 'militaryStation') {
+          desired = (b.inputs?.smallAmmo || 0) < 3.5 || threat.underAttack ? 5 : 4;
+        } else if (b.type === 'rocketStation') {
+          desired = (b.inputs?.bigRocket || 0) < 2.5 ? 5 : 4;
+        } else if (b.type === 'robotFactory') {
+          desired = 5;
+        } else if (
+          b.type === 'steelFoundry' ||
+          b.type === 'electronicsFab' ||
+          b.type === 'munitionsFactory' ||
+          b.type === 'rocketFactory' ||
+          b.type === 'cementPlant' ||
+          b.type === 'siliconRefinery' ||
+          b.type === 'ironMine' ||
+          b.type === 'oilPump'
+        ) {
+          desired = 4;
+        } else if (b.type === 'farm' || b.type === 'biofuelPlant') {
+          desired = 2;
+        } else {
+          desired = 3;
+        }
+
+        // Damaged buildings get boosted priority so Technicians repair them fast
+        if (hpRatio < 0.75) {
+          desired = Math.max(desired, 4);
+        }
+      }
+
+      if (b.priority !== desired) {
+        sim.applyCommand(this.seat, {
+          type: 'setPriority',
+          buildingId: b.id,
+          priority: desired
+        });
+      }
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // 2. Optimal Road Network (uses actual 'buildRoad' command!)
+  // --------------------------------------------------------------------------
+  _stepRoadNetwork(sim, myTeam, myBuildings, myBase) {
+    const now = sim.simTime || 0;
+    const baseDoor = getBuildingDoorTile(myBase);
+
+    // Collect existing allied road tiles to snap new roads onto the closest road tile
+    const alliedRoadTiles = [];
+    const tiles = sim.map?.tiles || sim.tiles;
+    const { w, h } = getMapDims(sim);
+    if (tiles) {
+      for (let i = 0; i < tiles.length; i++) {
+        const t = tiles[i];
+        if (!t) continue;
+        const hasRoad = Boolean(t.road || t.hasRoad || t.roadTeam != null || t.roadOwner != null);
+        if (!hasRoad) continue;
+        const rTeam = t.roadTeam || t.team || 0;
+        if (rTeam === 0 || rTeam === myTeam) {
+          alliedRoadTiles.push({ x: t.x ?? (i % w), y: t.y ?? Math.floor(i / w) });
+        }
+      }
+    }
+    if (alliedRoadTiles.length === 0) {
+      alliedRoadTiles.push(baseDoor);
+    }
+
+    // Find all buildings lacking an adjacent allied road
+    const unconnected = myBuildings.filter(b => {
+      if (b.type === 'base') return false;
+      const cd = this._roadRetryCooldown.get(b.id) || 0;
+      if (now < cd) return false;
+      return b.autoRoadPending || !hasAdjacentAlliedRoad(sim, b, myTeam);
+    });
+
+    if (unconnected.length === 0) return;
+
+    const roadPriority = (b) => {
+      if (b.autoRoadPending) return 100;
+      if (b.type === 'militaryStation' || b.type === 'robotFactory' || b.type === 'rocketStation') return 90;
+      if (b.type === 'steelFoundry' || b.type === 'cementPlant' || b.type === 'electronicsFab' || b.type === 'munitionsFactory') return 80;
+      return 60;
+    };
+    unconnected.sort((a, b) => roadPriority(b) - roadPriority(a));
+
+    let connectedCount = 0;
+    for (const b of unconnected) {
+      if (connectedCount >= this.profile.roadsPerTick) break;
+      if (!canAffordCost(sim, this.seat, { cement: ROAD_CEMENT_COST })) break;
+
+      const accessTiles = getPerimeterWalkableTiles(sim, b, myTeam);
+      if (accessTiles.length === 0) {
+        this._roadRetryCooldown.set(b.id, now + 8);
+        continue;
+      }
+
+      const startTile = accessTiles[0];
+      // Find nearest existing allied road tile
+      let nearestRoad = alliedRoadTiles[0];
+      let bestDistSq = Infinity;
+      for (let i = 0; i < alliedRoadTiles.length; i++) {
+        const rt = alliedRoadTiles[i];
+        const dSq = (rt.x - startTile.x) ** 2 + (rt.y - startTile.y) ** 2;
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          nearestRoad = rt;
+        }
+      }
+
+      // Preview to make sure it's valid & affordable
+      let okToBuild = true;
+      if (typeof sim.previewRoadPath === 'function') {
+        const preview = sim.previewRoadPath(this.seat, startTile.x, startTile.y, nearestRoad.x, nearestRoad.y);
+        if (!preview || preview.path.length === 0 || !preview.canAfford) {
+          okToBuild = false;
+        }
+      }
+
+      if (!okToBuild) {
+        // Fallback: try connecting to Base door directly
+        if (typeof sim.previewRoadPath === 'function') {
+          const previewBase = sim.previewRoadPath(this.seat, startTile.x, startTile.y, baseDoor.x, baseDoor.y);
+          if (previewBase && previewBase.path.length > 0 && previewBase.canAfford) {
+            nearestRoad = baseDoor;
+            okToBuild = true;
+          }
+        }
+      }
+
+      if (okToBuild) {
+        const res = sim.applyCommand(this.seat, {
+          type: 'buildRoad',
+          startX: startTile.x,
+          startY: startTile.y,
+          endX: nearestRoad.x,
+          endY: nearestRoad.y
+        });
+        if (res && res.ok) {
+          connectedCount++;
+          if (Array.isArray(res.path)) {
+            for (const pt of res.path) alliedRoadTiles.push(pt);
+          }
+        } else {
+          this._roadRetryCooldown.set(b.id, now + 5);
+        }
+      } else {
+        this._roadRetryCooldown.set(b.id, now + 4);
+      }
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // 3. Multi-Factory Robot Production (uses actual 'setRobotProduction'!)
+  // --------------------------------------------------------------------------
+  _stepRobotProduction(sim, myBuildings, threat) {
     const factories = myBuildings.filter(b => b.type === 'robotFactory' && isBuildingActive(b));
     if (factories.length === 0) return;
 
@@ -445,262 +761,501 @@ export class RoboticAI {
       if (counts[r.type] !== undefined) counts[r.type]++;
     }
 
-    const hasMilitaryStation = myBuildings.some(b => b.type === 'militaryStation' && isBuildingActive(b));
-    let desiredType = 'battle';
-    if (counts.carrier < this.profile.maxCarriers) {
-      desiredType = 'carrier';
-    } else if (counts.builder < this.profile.maxBuilders) {
-      desiredType = 'builder';
-    } else if (hasMilitaryStation && counts.battle < this.profile.maxBattleRobots) {
-      desiredType = 'battle';
-    } else if (counts.harvester < 2) {
-      desiredType = 'harvester';
-    } else if (counts.miner < 2) {
-      desiredType = 'miner';
-    } else if (this.profile.useChargingStations && counts.charger < 1) {
-      desiredType = 'charger';
-    } else if (counts.battle < this.profile.maxBattleRobots) {
-      desiredType = 'battle';
-    } else {
-      return;
+    const hasMilitary = myBuildings.some(b => b.type === 'militaryStation' && isBuildingActive(b));
+    const hasExtractor = myBuildings.some(b =>
+      (b.type === 'quarry' || b.type === 'ironMine' || b.type === 'quartzMine' || b.type === 'oilPump') &&
+      isBuildingActive(b)
+    );
+    const hasWoodOrFarm = myBuildings.some(b =>
+      (b.type === 'woodcutter' || b.type === 'farm') && isBuildingActive(b)
+    );
+
+    // Determine economy need (if any)
+    let ecoNeed = null;
+    if (counts.carrier < Math.min(4, this.profile.targetCarriers)) {
+      ecoNeed = 'carrier';
+    } else if (counts.builder < Math.min(3, this.profile.targetBuilders)) {
+      ecoNeed = 'builder';
+    } else if (hasExtractor && counts.miner < 2) {
+      ecoNeed = 'miner';
+    } else if (counts.carrier < this.profile.targetCarriers && counts.battle >= 3) {
+      ecoNeed = 'carrier';
+    } else if (hasExtractor && counts.miner < this.profile.targetMiners && counts.battle >= 4) {
+      ecoNeed = 'miner';
+    } else if (hasWoodOrFarm && counts.harvester < this.profile.targetHarvesters && counts.battle >= 4) {
+      ecoNeed = 'harvester';
+    } else if (counts.charger < this.profile.targetChargers && counts.battle >= 3) {
+      ecoNeed = 'charger';
+    } else if (counts.builder < this.profile.targetBuilders && counts.battle >= 6) {
+      ecoNeed = 'builder';
     }
 
-    for (const fac of factories) {
-      const res = sim.applyCommand(this.seat, {
-        type: 'trainRobot',
-        buildingId: fac.id,
-        robotType: desiredType
-      });
-      if (res && res.ok === false && res.reason === 'unknown_command') {
+    for (let i = 0; i < factories.length; i++) {
+      const fac = factories[i];
+      let desired = 'battle';
+
+      if (threat.underAttack && hasMilitary) {
+        // Under attack: all factories pump Battle Robots!
+        desired = 'battle';
+      } else if (factories.length >= 2) {
+        // With 2+ factories: Factory 0 always pumps Battle Robots, Factory 1+ fills eco gaps then switches to Battle
+        if (i === 0 && hasMilitary && counts.battle < this.profile.maxBattleRobots) {
+          desired = 'battle';
+        } else if (ecoNeed) {
+          desired = ecoNeed;
+        } else {
+          desired = 'battle';
+        }
+      } else {
+        // Single factory: get initial Battle Robots ASAP once Military Station is up, interwoven with critical Carriers/Builders
+        if (hasMilitary && counts.battle < 3) {
+          desired = 'battle';
+        } else if (ecoNeed) {
+          desired = ecoNeed;
+        } else if (counts.battle < this.profile.maxBattleRobots) {
+          desired = 'battle';
+        } else {
+          desired = 'carrier';
+        }
+      }
+
+      if (fac.robotQueueType !== desired) {
         sim.applyCommand(this.seat, {
-          type: 'setRobotType',
+          type: 'setRobotProduction',
           buildingId: fac.id,
-          robotType: desiredType
+          robotType: desired
         });
       }
     }
   }
 
-  _stepBigRocketStrikes(sim, myBuildings) {
-    const readyRocketStations = myBuildings.filter(
+  // --------------------------------------------------------------------------
+  // 4. Big Rocket Strikes (all ready stations, lethal-capture prioritization)
+  // --------------------------------------------------------------------------
+  _stepBigRocketStrikes(sim, myTeam, myBuildings) {
+    const readyStations = myBuildings.filter(
       b => b.type === 'rocketStation' && isBuildingActive(b) && Number(b.inputs?.bigRocket || 0) >= 1.0
     );
-    if (readyRocketStations.length === 0) return;
+    if (readyStations.length === 0) return;
 
-    const myTeam = getTeam(sim, this.seat);
+    const allowExplored = Boolean(this.profile.allowLightCheat);
     const priorityMap = {
+      base: 105,
       rocketStation: 100,
-      militaryStation: 85,
-      radarTower: 75,
-      robotFactory: 70,
-      munitionsFactory: 65,
-      base: 60
+      militaryStation: 90,
+      radarTower: 85,
+      robotFactory: 80,
+      munitionsFactory: 72,
+      rocketFactory: 70,
+      steelFoundry: 62,
+      electronicsFab: 60
     };
 
-    let bestTarget = null;
-    let bestScore = -1;
+    // Track projected remaining HP so multiple rockets in one tick don't overkill a 3x3 building
+    const projectedHp = new Map();
 
-    for (const b of sim.buildings || []) {
-      if (!isBuildingAlive(b)) continue;
-      const bTeam = b.team !== undefined ? b.team : getTeam(sim, b.owner);
-      if (bTeam === myTeam) continue;
+    for (let s = 0; s < readyStations.length; s++) {
+      let bestTarget = null;
+      let bestScore = -1;
 
-      const c = getBuildingCenter(b);
-      if (!isTileVisibleToSeat(sim, this.seat, c.x, c.y)) continue;
+      for (const b of sim.buildings || []) {
+        if (!isBuildingAlive(b)) continue;
+        const bTeam = b.team !== undefined ? b.team : getTeam(sim, b.owner);
+        if (bTeam === myTeam) continue;
 
-      const inRange = readyRocketStations.some(st => {
-        const sc = getBuildingCenter(st);
-        return Math.hypot(sc.x - c.x, sc.y - c.y) <= ROCKET_RANGE_TILES;
-      });
-      if (!inRange) continue;
+        const c = getBuildingCenter(b);
+        if (!isTileVisibleToTeam(sim, myTeam, c.x, c.y, allowExplored)) continue;
 
-      const basePriority = priorityMap[b.type] || 40;
-      const hpRatio = (b.hp || 1) / (b.maxHp || 1);
-      // Prefer targets that a Big Rocket can capture/finish or high-value military structures
-      const score = basePriority + (hpRatio <= 0.7 ? 25 : 0);
-      if (score > bestScore) {
-        bestScore = score;
-        bestTarget = b;
+        const curHp = projectedHp.has(b.id) ? projectedHp.get(b.id) : (b.hp ?? b.maxHp ?? 200);
+        if (curHp <= 0) continue;
+
+        const inRange = readyStations.some(st => {
+          if (Number(st.inputs?.bigRocket || 0) < 1.0) return false;
+          const sc = getBuildingCenter(st);
+          return distToBuilding(sc.x, sc.y, b) <= ROCKET_RANGE_TILES;
+        });
+        if (!inRange) continue;
+
+        const dmg = computeBigRocketDamage(b);
+        let score = priorityMap[b.type] || 45;
+        if (curHp <= dmg) {
+          // Instant destroy (Base) or instant capture (building)!
+          score += b.type === 'base' ? 500 : 80;
+        } else if (curHp <= dmg * 2 && b.type === 'base') {
+          score += 45;
+        }
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestTarget = b;
+        }
       }
-    }
 
-    if (bestTarget) {
-      sim.applyCommand(this.seat, {
+      if (!bestTarget) break;
+
+      const res = sim.applyCommand(this.seat, {
         type: 'fireBigRocket',
         targetBuildingId: bestTarget.id
       });
+      if (res && res.ok) {
+        const prevHp = projectedHp.has(bestTarget.id)
+          ? projectedHp.get(bestTarget.id)
+          : (bestTarget.hp ?? bestTarget.maxHp ?? 200);
+        projectedHp.set(bestTarget.id, prevHp - computeBigRocketDamage(bestTarget));
+      } else {
+        break;
+      }
     }
   }
 
-  _stepBattleAttacks(sim) {
-    const reach = getEnemyTargetsInReach(sim, this.seat);
-    if (reach.targets.length === 0) return;
-    if (reach.availableRobots < this.profile.attackThreshold) return;
+  // --------------------------------------------------------------------------
+  // 5. Coordinated Battle Robot Attacks (multi-wave, priority targeting)
+  // --------------------------------------------------------------------------
+  _stepBattleAttacks(sim, myTeam) {
+    const allowExplored = Boolean(this.profile.allowLightCheat);
+    const maxWaves = this.profile.maxWavesPerTick || 1;
 
-    // Filter to Fog-of-War visible targets and prioritize military / damaged buildings
-    const visibleTargets = reach.targets.filter(t => {
-      const c = getBuildingCenter(t.building);
-      return isTileVisibleToSeat(sim, this.seat, c.x, c.y);
-    });
-    if (visibleTargets.length === 0) return;
+    for (let wave = 0; wave < maxWaves; wave++) {
+      const reach = getEnemyTargetsInReach(sim, this.seat);
+      if (reach.targets.length === 0 || reach.availableRobots < this.profile.finisherThreshold) break;
 
-    visibleTargets.sort((a, b) => {
-      const score = t => {
-        let s = 50 - t.distance;
-        if (t.building.type === 'militaryStation') s += 30;
-        if (t.building.type === 'radarTower') s += 25;
-        if (t.building.type === 'rocketStation') s += 35;
-        if (t.building.type === 'base') s += 20;
-        if ((t.building.hp || 1) < (t.building.maxHp || 1) * 0.5) s += 25;
-        return s;
-      };
-      return score(b) - score(a);
-    });
-
-    const chosen = visibleTargets[0];
-    const sendCount = Math.min(chosen.availableRobots, this.difficulty === 'hard' ? 6 : 4);
-    if (sendCount >= this.profile.attackThreshold) {
-      sim.applyCommand(this.seat, {
-        type: 'battleAttack',
-        targetBuildingId: chosen.buildingId,
-        count: sendCount
+      const visibleTargets = reach.targets.filter(t => {
+        const c = getBuildingCenter(t.building);
+        return isTileVisibleToTeam(sim, myTeam, c.x, c.y, allowExplored);
       });
+      if (visibleTargets.length === 0) break;
+
+      visibleTargets.sort((a, b) => {
+        const scoreTarget = (t) => {
+          const bld = t.building;
+          const hpRatio = (bld.hp || 1) / (bld.maxHp || 1);
+          let s = 60 - t.distance * 2.5;
+          if (bld.type === 'base') s += hpRatio <= 0.5 ? 120 : 55;
+          if (bld.type === 'rocketStation') s += 65;
+          if (bld.type === 'radarTower') s += 55;
+          if (bld.type === 'militaryStation') s += 50;
+          if (bld.type === 'robotFactory') s += 45;
+          if (bld.type === 'munitionsFactory') s += 35;
+          if (hpRatio <= 0.45) s += 40;
+          else if (hpRatio <= 0.7) s += 20;
+          return s;
+        };
+        return scoreTarget(b) - scoreTarget(a);
+      });
+
+      let dispatchedThisWave = false;
+      for (const target of visibleTargets) {
+        const hpRatio = (target.building.hp || 1) / (target.building.maxHp || 1);
+        const minNeeded = hpRatio <= 0.45 ? this.profile.finisherThreshold : this.profile.attackThreshold;
+        if (target.availableRobots < minNeeded) continue;
+
+        const sendCount = Math.min(target.availableRobots, this.profile.maxSendPerWave);
+        const res = sim.applyCommand(this.seat, {
+          type: 'battleAttack',
+          targetBuildingId: target.buildingId,
+          count: sendCount
+        });
+        if (res && res.ok && res.dispatchedCount > 0) {
+          dispatchedThisWave = true;
+          break;
+        }
+      }
+      if (!dispatchedThisWave) break;
     }
   }
 
-  _stepConstruction(sim, myBuildings, myBase) {
-    // Don't queue too many simultaneous under-construction buildings
+  // --------------------------------------------------------------------------
+  // 6. Reclaim Depleted Oil Pumpjacks
+  // --------------------------------------------------------------------------
+  _stepDepletedOilCleanup(sim, myBuildings) {
+    for (const b of myBuildings) {
+      if (b.type !== 'oilPump' || !isBuildingActive(b)) continue;
+      const c = getBuildingCenter(b);
+      const remaining = countNearbyNodes(sim, c.x, c.y, RESOURCE_NODES.OIL, 5);
+      if (remaining === 0) {
+        sim.applyCommand(this.seat, { type: 'deconstruct', buildingId: b.id });
+        break; // One at a time
+      }
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // 7. Adaptive Construction & Relentless Forward Territory Creep
+  // --------------------------------------------------------------------------
+  _stepConstruction(sim, myTeam, myBuildings, myBase, threat) {
+    const now = sim.simTime || 0;
     const underConstruction = myBuildings.filter(b => !isBuildingActive(b)).length;
-    if (underConstruction >= (this.difficulty === 'hard' ? 2 : 1)) return;
+    if (underConstruction >= this.profile.maxSimultaneousBuilds) return;
 
     const counts = {};
     for (const b of myBuildings) {
       counts[b.type] = (counts[b.type] || 0) + 1;
     }
 
-    // Pick next needed building from buildOrder
-    let nextType = null;
+    const res = getSeatResources(sim, this.seat) || {};
+    const candidates = [];
+
+    // A. Emergency defense if under attack
+    if (threat.underAttack) {
+      if (this.profile.useRadarTowers && (counts.radarTower || 0) < this.profile.maxRadarTowers) {
+        candidates.push({ type: 'radarTower', mode: 'defend', anchor: getBuildingCenter(threat.building) });
+      }
+      if ((counts.militaryStation || 0) < this.profile.maxMilitaryStations) {
+        candidates.push({ type: 'militaryStation', mode: 'defend', anchor: getBuildingCenter(threat.building) });
+      }
+    }
+
+    // B. Core build order (check first 3 missing steps so one unplaceable extractor never stalls the whole AI!)
     const seen = {};
+    let orderAdded = 0;
     for (const bType of this.profile.buildOrder) {
       seen[bType] = (seen[bType] || 0) + 1;
       if ((counts[bType] || 0) < seen[bType]) {
-        nextType = bType;
-        break;
-      }
-    }
-
-    // If build order complete & aggressive expansion enabled, push forward toward map center / enemy
-    if (!nextType && this.profile.aggressiveExpansion) {
-      const reach = getEnemyTargetsInReach(sim, this.seat);
-      const milCount = counts.militaryStation || 0;
-      if (reach.targets.length === 0) {
-        if (milCount < this.profile.maxMilitaryStations && this.expansionStep % 2 === 1) {
-          nextType = 'militaryStation';
-        } else {
-          nextType = 'storageDepot';
+        const failUntil = this._placeFailCooldown.get(bType) || 0;
+        if (now >= failUntil) {
+          candidates.push({ type: bType, mode: 'normal' });
+          orderAdded++;
+          if (orderAdded >= 3) break;
         }
-      } else if (this.profile.useRadarTowers && (counts.radarTower || 0) < 3) {
-        nextType = 'radarTower';
-      } else if (this.profile.useChargingStations && (counts.chargingStation || 0) < 2) {
-        nextType = 'chargingStation';
       }
     }
 
-    if (!nextType) return;
-    const def = BUILDINGS[nextType];
-    if (!def || !canAffordCost(sim, this.seat, def.cost)) return;
+    // C. Dynamic economy bottleneck scaling
+    if ((res.steel || 0) < 4.0) {
+      if ((counts.ironMine || 0) < this.profile.maxSteelFoundries) candidates.push({ type: 'ironMine', mode: 'normal' });
+      if ((counts.steelFoundry || 0) < this.profile.maxSteelFoundries) candidates.push({ type: 'steelFoundry', mode: 'normal' });
+    }
+    if ((res.cement || 0) < 4.0) {
+      if ((counts.quarry || 0) < this.profile.maxCementPlants) candidates.push({ type: 'quarry', mode: 'normal' });
+      if ((counts.cementPlant || 0) < this.profile.maxCementPlants) candidates.push({ type: 'cementPlant', mode: 'normal' });
+    }
+    if ((res.electronics || 0) < 3.0 && (counts.electronicsFab || 0) < this.profile.maxElectronicsFabs) {
+      if ((counts.quartzMine || 0) < this.profile.maxElectronicsFabs) candidates.push({ type: 'quartzMine', mode: 'normal' });
+      if ((counts.siliconRefinery || 0) < this.profile.maxElectronicsFabs) candidates.push({ type: 'siliconRefinery', mode: 'normal' });
+      candidates.push({ type: 'electronicsFab', mode: 'normal' });
+    }
+    if ((counts.oilPump || 0) === 0) {
+      candidates.push({ type: 'oilPump', mode: 'normal' });
+    }
 
-    const spot = this._findBestPlacement(sim, nextType, myBuildings, myBase);
-    if (!spot) return;
+    // D. Forward Territory Creep & Military Saturation
+    if (this.profile.aggressiveExpansion) {
+      const reach = getEnemyTargetsInReach(sim, this.seat);
+      const hasTargetsInReach = reach.targets.length > 0;
 
-    const res = sim.applyCommand(this.seat, {
-      type: 'placeBuilding',
-      buildingType: nextType,
-      x: spot.x,
-      y: spot.y,
-      rot: spot.rot
-    });
-    if (res && res.ok !== false) {
-      this.expansionStep++;
+      if (!hasTargetsInReach) {
+        // Push territory relentlessly toward the enemy!
+        if ((counts.militaryStation || 0) < this.profile.maxMilitaryStations && this.expansionStep % 3 === 1) {
+          candidates.push({ type: 'militaryStation', mode: 'forward' });
+        }
+        if (this.profile.useRadarTowers && (counts.radarTower || 0) < this.profile.maxRadarTowers && this.expansionStep % 3 === 2) {
+          candidates.push({ type: 'radarTower', mode: 'forward' });
+        }
+        if ((counts.storageDepot || 0) < this.profile.maxStorageDepots) {
+          candidates.push({ type: 'storageDepot', mode: 'forward' });
+        }
+      }
+
+      // Build up full military & artillery presence at the front
+      if ((counts.militaryStation || 0) < this.profile.maxMilitaryStations) {
+        candidates.push({ type: 'militaryStation', mode: 'forward' });
+      }
+      if (this.profile.useRadarTowers && (counts.radarTower || 0) < this.profile.maxRadarTowers) {
+        candidates.push({ type: 'radarTower', mode: 'forward' });
+      }
+      if (this.profile.useRocketStations && (counts.rocketFactory || 0) >= 1 && (counts.rocketStation || 0) < this.profile.maxRocketStations) {
+        candidates.push({ type: 'rocketStation', mode: 'forward' });
+      }
+      if ((counts.robotFactory || 0) < this.profile.maxRobotFactories) {
+        candidates.push({ type: 'robotFactory', mode: 'normal' });
+      }
+      if ((counts.munitionsFactory || 0) < this.profile.maxMunitionsFactories) {
+        candidates.push({ type: 'munitionsFactory', mode: 'normal' });
+      }
+      if (this.profile.useChargingStations && (counts.chargingStation || 0) < 2) {
+        candidates.push({ type: 'chargingStation', mode: 'forward' });
+      }
+    }
+
+    // Try candidates in priority order
+    const triedTypes = new Set();
+    for (const cand of candidates) {
+      if (triedTypes.has(cand.type)) continue;
+      triedTypes.add(cand.type);
+
+      const failUntil = this._placeFailCooldown.get(cand.type) || 0;
+      if (now < failUntil) continue;
+
+      const def = BUILDINGS[cand.type];
+      if (!def || !canAffordCost(sim, this.seat, def.cost)) continue;
+
+      const spot = this._findBestPlacement(sim, myTeam, cand.type, myBuildings, myBase, cand.mode, cand.anchor);
+      if (!spot) {
+        // Cooldown briefly so we don't spin on an unplaceable resource extractor (e.g. no nearby oil)
+        this._placeFailCooldown.set(cand.type, now + 6);
+        continue;
+      }
+
+      const placed = sim.applyCommand(this.seat, {
+        type: 'placeBuilding',
+        buildingType: cand.type,
+        x: spot.x,
+        y: spot.y,
+        rot: spot.rot
+      });
+      if (placed && placed.ok) {
+        this.expansionStep++;
+        return; // Place one per tick cleanly
+      }
     }
   }
 
-  _findBestPlacement(sim, buildingType, myBuildings, myBase) {
+  _findBestPlacement(sim, myTeam, buildingType, myBuildings, myBase, mode = 'normal', customAnchor = null) {
     const def = BUILDINGS[buildingType];
-    const { w: mapW, h: mapH } = getMapDims(sim);
+    if (!def) return null;
+
     const baseCenter = getBuildingCenter(myBase);
-    const mapCenter = { x: mapW * 0.5, y: mapH * 0.5 };
+    const pushTarget = customAnchor || this._getPushTarget(sim, myBase);
 
-    // Determine desired anchor point
-    let anchor = baseCenter;
-    const isForwardBuilding =
+    const isForwardType =
+      mode === 'forward' ||
       buildingType === 'militaryStation' ||
-      buildingType === 'storageDepot' ||
       buildingType === 'radarTower' ||
-      buildingType === 'rocketStation';
+      buildingType === 'rocketStation' ||
+      buildingType === 'storageDepot';
 
-    if (isForwardBuilding && this.profile.aggressiveExpansion) {
-      // Bias placement toward map center (or toward nearest known enemy building)
-      anchor = mapCenter;
-      const myTeam = getTeam(sim, this.seat);
-      let bestEnemyDist = Infinity;
-      for (const b of sim.buildings || []) {
-        if (!isBuildingAlive(b)) continue;
-        const bTeam = b.team !== undefined ? b.team : getTeam(sim, b.owner);
-        if (bTeam === myTeam) continue;
-        const c = getBuildingCenter(b);
-        if (!isTileVisibleToSeat(sim, this.seat, c.x, c.y)) continue;
-        const d = Math.hypot(c.x - baseCenter.x, c.y - baseCenter.y);
-        if (d < bestEnemyDist) {
-          bestEnemyDist = d;
-          anchor = c;
-        }
-      }
+    const isExtractor = Boolean(def.harvests && def.harvests !== RESOURCE_NODES.CROP);
+
+    // Choose which friendly buildings to search around (keeps search fast & focused)
+    const activeBuildings = myBuildings.filter(b => isBuildingActive(b));
+    let searchAnchors;
+
+    if (mode === 'defend' && customAnchor) {
+      searchAnchors = [...activeBuildings]
+        .sort((a, b) => {
+          const ca = getBuildingCenter(a);
+          const cb = getBuildingCenter(b);
+          return Math.hypot(ca.x - customAnchor.x, ca.y - customAnchor.y) -
+            Math.hypot(cb.x - customAnchor.x, cb.y - customAnchor.y);
+        })
+        .slice(0, 3);
+    } else if (isForwardType) {
+      searchAnchors = [...activeBuildings]
+        .sort((a, b) => {
+          const ca = getBuildingCenter(a);
+          const cb = getBuildingCenter(b);
+          return Math.hypot(ca.x - pushTarget.x, ca.y - pushTarget.y) -
+            Math.hypot(cb.x - pushTarget.x, cb.y - pushTarget.y);
+        })
+        .slice(0, 4);
+    } else if (isExtractor) {
+      searchAnchors = activeBuildings.slice(0, 8);
+    } else {
+      // Factories & utility: stay close to Base for ultra-fast Carrier turnaround!
+      searchAnchors = [...activeBuildings]
+        .sort((a, b) => {
+          const ca = getBuildingCenter(a);
+          const cb = getBuildingCenter(b);
+          return Math.hypot(ca.x - baseCenter.x, ca.y - baseCenter.y) -
+            Math.hypot(cb.x - baseCenter.x, cb.y - baseCenter.y);
+        })
+        .slice(0, 3);
     }
 
-    // Collect candidate search centers from our active buildings
-    const searchCenters = myBuildings
-      .filter(b => isBuildingActive(b))
-      .map(b => getBuildingCenter(b));
+    const desiredAnchor = mode === 'defend' && customAnchor
+      ? customAnchor
+      : (isForwardType ? pushTarget : baseCenter);
 
     let bestSpot = null;
     let bestScore = -Infinity;
+    const tested = new Set();
 
-    for (const sc of searchCenters) {
-      const radius = 8;
-      for (let dy = -radius; dy <= radius; dy += 2) {
-        for (let dx = -radius; dx <= radius; dx += 2) {
+    for (const ab of searchAnchors) {
+      const sc = getBuildingCenter(ab);
+      const rad = Math.min(11, (BUILDINGS[ab.type]?.territoryRadius || 7) + 1);
+      const step = isExtractor ? 1 : 1;
+
+      for (let dy = -rad; dy <= rad; dy += step) {
+        for (let dx = -rad; dx <= rad; dx += step) {
           const tx = Math.floor(sc.x + dx);
           const ty = Math.floor(sc.y + dy);
-          const rot = (Math.abs(tx + ty) % 4);
-          if (!canPlaceBuildingLocally(sim, this.seat, buildingType, tx, ty, rot)) continue;
+          const key = `${tx},${ty}`;
+          if (tested.has(key)) continue;
+          tested.add(key);
 
-          let score = 0;
-
-          if (def.harvests && def.harvests !== RESOURCE_NODES.CROP) {
-            // Score by nearby matching resource nodes
-            let nodeCount = 0;
-            for (let ny = ty - 3; ny <= ty + 5; ny++) {
-              for (let nx = tx - 3; nx <= tx + 5; nx++) {
-                const tile = getTileAt(sim, nx, ny);
-                const node = tile?.resource ?? tile?.resourceNode ?? tile?.node;
-                if (node === def.harvests) nodeCount++;
-              }
-            }
-            if (nodeCount === 0) continue; // Don't place mines/woodcutters with zero nearby nodes
-            score += nodeCount * 15;
+          // Quick pre-check: for extractors, ensure there's at least 1 matching node nearby before full validation
+          let nodeCount = 0;
+          if (isExtractor) {
+            nodeCount = countNearbyNodes(sim, tx + def.w * 0.5, ty + def.h * 0.5, def.harvests, 5);
+            if (nodeCount === 0) continue;
           }
 
-          const distToAnchor = Math.hypot(tx - anchor.x, ty - anchor.y);
-          score -= distToAnchor * (isForwardBuilding ? 2.2 : 0.8);
+          // Try best rotation (prefer door adjacent to existing road)
+          let chosenRot = -1;
+          let doorBonus = 0;
+          for (let rot = 0; rot < 4; rot++) {
+            if (!canPlaceBuildingAt(sim, this.seat, buildingType, tx, ty, rot)) continue;
+            const door = getBuildingDoorTile({ type: buildingType, x: tx, y: ty, rot });
+            const dt = getTileAt(sim, door.x, door.y);
+            if (!dt || dt.buildingId != null) continue;
+            const onRoad = isAlliedRoadAt(sim, myTeam, door.x, door.y);
+            const bonus = onRoad ? 14 : 0;
+            if (chosenRot === -1 || bonus > doorBonus) {
+              chosenRot = rot;
+              doorBonus = bonus;
+              if (onRoad) break;
+            }
+          }
+          if (chosenRot === -1) continue;
 
-          // Slightly prefer spots closer to existing roads for cheaper connection
-          const door = getBuildingDoorTile({ type: buildingType, x: tx, y: ty, rot });
-          if (hasRoadAt(sim, door.x, door.y)) score += 10;
+          const fp = getRotatedFootprint(def, chosenRot);
+          const cx = tx + fp.w * 0.5;
+          const cy = ty + fp.h * 0.5;
+
+          let score = doorBonus;
+
+          if (isExtractor) {
+            score += nodeCount * 18;
+            // Slightly prefer extractors closer to base for faster hauling
+            score -= Math.hypot(cx - baseCenter.x, cy - baseCenter.y) * 0.7;
+          } else if (isForwardType) {
+            const dPush = Math.hypot(cx - desiredAnchor.x, cy - desiredAnchor.y);
+            score -= dPush * 3.2;
+            // Rocket Stations get huge bonus when within 20 tiles of known enemy target!
+            if (buildingType === 'rocketStation' && dPush <= ROCKET_RANGE_TILES - 1) {
+              score += 50;
+            }
+            // Slight spacing bonus so forward towers/stations don't stack uselessly on top of each other
+            for (const other of myBuildings) {
+              if (other.type === buildingType) {
+                const oc = getBuildingCenter(other);
+                const dOther = Math.hypot(cx - oc.x, cy - oc.y);
+                if (dOther < 6) score -= (6 - dOther) * 4;
+              }
+            }
+          } else {
+            // Eco / Factory: compact cluster around Base for instant Carrier delivery
+            score -= Math.hypot(cx - baseCenter.x, cy - baseCenter.y) * 1.4;
+          }
+
+          // Small breathing room bonus so roads can weave between buildings cleanly
+          let tightNeighbors = 0;
+          for (const other of myBuildings) {
+            const ofp = getFootprint(other);
+            if (
+              tx < other.x + ofp.w + 1 &&
+              tx + fp.w + 1 > other.x &&
+              ty < other.y + ofp.h + 1 &&
+              ty + fp.h + 1 > other.y
+            ) {
+              tightNeighbors++;
+            }
+          }
+          score -= tightNeighbors * 3.5;
 
           if (score > bestScore) {
             bestScore = score;
-            bestSpot = { x: tx, y: ty, rot };
+            bestSpot = { x: tx, y: ty, rot: chosenRot };
           }
         }
       }
