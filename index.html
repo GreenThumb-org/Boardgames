@@ -725,6 +725,7 @@
         <button class="filter-pill" data-filter="board" type="button">Brettspiele</button>
         <button class="filter-pill" data-filter="action" type="button">Action &amp; 3D</button>
         <button class="filter-pill" data-filter="party" type="button">Party &amp; Social</button>
+        <button class="filter-pill" data-filter="quizes" type="button">Quizes</button>
         <button class="filter-pill" data-filter="solo" type="button">Solo möglich</button>
       </div>
       <div class="search-wrap">
@@ -892,7 +893,7 @@
       const DEFAULT_REPO = { owner: 'GreenThumb-org', repo: 'Boardgames' };
       const FALLBACK_FOLDERS = [
         '3ManChess', 'AmoungThumb', 'ArchitectVsRunner', 'Battleship', 'Blackjack',
-        'ChessVSCheckers', 'Flottenkampf', 'FuchsUndHenne', 'MenschAergereDichNicht', 'PaiSho', 'Pascheln',
+        'ChessVSCheckers', 'ColorQuiz', 'Flottenkampf', 'FuchsUndHenne', 'MenschAergereDichNicht', 'PaiSho', 'Pascheln',
         'PlanetForge', 'PosePop', 'PrismDuel', 'RoboticGreenthumb', 'SacraficialChess', 'SlowRoads',
         'Stack', 'StickBrawl', 'TableHockey', 'TexasHoldemPoker', 'ThumbParty', 'ThumbPhone', 'TrickyTowers', 'Ubongo', 'UltimateGreenThumb', 'UltimateTTT', 'VoxelBlade'
       ];
@@ -924,7 +925,8 @@
         'AmoungThumb': 'party',
         'Pascheln': 'party',
         'PosePop': 'party',
-        'ThumbParty': 'party'
+        'ThumbParty': 'party',
+        'ColorQuiz': 'quizes'
       };
 
       const grid = document.getElementById('games-grid');
