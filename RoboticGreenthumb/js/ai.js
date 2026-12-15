@@ -176,10 +176,9 @@ const DIFFICULTY_PROFILES = {
     cheatMinBattery: 0.85,
     cheatBuildingRegen: 6.0,
     mapSense: true,
-    // HARD EXCLUSIVE: Immediately bombards the player with Big Rockets the second they place their first building!
+    // HARD EXCLUSIVE: Zero-condition immediate infinite-range Big Rocket bombardment straight onto enemy Base!
     instantMissileBombardment: true,
-    bombardmentIntervalSec: 4.0,
-    newBuildingReactionCooldownSec: 1.5,
+    bombardmentIntervalSec: 1.8,
     buildOrder: [
       ...RUSH_BUILD_ORDER,
       'militaryStation',
@@ -403,10 +402,7 @@ export class RoboticAI {
     this.profile = DIFFICULTY_PROFILES[this.difficulty];
     this.timer = 0.15 + (seat % 4) * 0.08;
     this.cheatTimer = 0;
-    this.bombardmentActive = false;
     this.bombardmentTimer = 0;
-    this.newBuildingReactionCooldown = 0;
-    this.seenEnemyBuildingIds = new Set();
     this.expansionStep = 0;
     this.lastKnownEnemyPos = null;
     this._roadRetryCooldown = new Map();
@@ -551,77 +547,30 @@ export class RoboticAI {
   }
 
   // --------------------------------------------------------------------------
-  // HARD EXCLUSIVE: Immediate Long-Range Missile Bombardment on First Building
+  // HARD EXCLUSIVE: Zero-Condition Immediate Infinite-Range Base Bombardment
   // --------------------------------------------------------------------------
   _stepHardInstantBombardment(sim, myTeam, dt) {
-    if (this.newBuildingReactionCooldown > 0) {
-      this.newBuildingReactionCooldown = Math.max(0, this.newBuildingReactionCooldown - dt);
-    }
+    this.bombardmentTimer -= dt;
+    if (this.bombardmentTimer > 0) return;
+    this.bombardmentTimer = this.profile.bombardmentIntervalSec || 1.8;
 
-    // Scan all living enemy buildings (including fresh blueprints!)
-    const enemyBuildings = [];
-    const newlyPlaced = [];
+    // Always prioritize enemy Main Base directly (infinite range, zero resource cost, no conditions)
+    let targetBase = null;
+    let fallbackTarget = null;
     for (const b of sim.buildings || []) {
       if (!isBuildingAlive(b)) continue;
       const bTeam = b.team !== undefined ? b.team : getTeam(sim, b.owner);
       if (bTeam === myTeam) continue;
-      enemyBuildings.push(b);
-
-      if (b.type !== 'base') {
-        if (!this.seenEnemyBuildingIds.has(b.id)) {
-          this.seenEnemyBuildingIds.add(b.id);
-          newlyPlaced.push(b);
-        }
+      if (b.type === 'base') {
+        targetBase = b;
+        break;
       }
+      if (!fallbackTarget) fallbackTarget = b;
     }
 
-    // Trigger bombardment the VERY SECOND an enemy places their first non-base building!
-    if (newlyPlaced.length > 0) {
-      this.bombardmentActive = true;
-      if (this.newBuildingReactionCooldown <= 0) {
-        this._launchLongRangeBigRocket(sim, myTeam, newlyPlaced[0]);
-        this.newBuildingReactionCooldown = this.profile.newBuildingReactionCooldownSec || 1.5;
-        this.bombardmentTimer = this.profile.bombardmentIntervalSec || 4.0;
-        return;
-      }
-    }
-
-    if (!this.bombardmentActive || enemyBuildings.length === 0) return;
-
-    this.bombardmentTimer -= dt;
-    if (this.bombardmentTimer > 0) return;
-    this.bombardmentTimer = this.profile.bombardmentIntervalSec || 4.0;
-
-    // Pick highest-value enemy building to bombard relentlessly
-    const priorityMap = {
-      rocketStation: 115,
-      militaryStation: 105,
-      radarTower: 100,
-      robotFactory: 95,
-      munitionsFactory: 85,
-      steelFoundry: 80,
-      cementPlant: 78,
-      base: 75,
-      electronicsFab: 72
-    };
-
-    let bestTarget = null;
-    let bestScore = -1;
-    for (const b of enemyBuildings) {
-      const dmg = computeBigRocketDamage(b);
-      const hp = b.hp ?? b.maxHp ?? 200;
-      let score = priorityMap[b.type] || 65;
-      // Strongly prefer newly built / finishable non-base structures to cripple the player immediately
-      if (b.state === 'blueprint') score += 45;
-      if (hp <= dmg) score += b.type === 'base' ? 500 : 55;
-      if (score > bestScore) {
-        bestScore = score;
-        bestTarget = b;
-      }
-    }
-
-    if (bestTarget) {
-      this._launchLongRangeBigRocket(sim, myTeam, bestTarget);
+    const target = targetBase || fallbackTarget;
+    if (target) {
+      this._launchLongRangeBigRocket(sim, myTeam, target);
     }
   }
 
