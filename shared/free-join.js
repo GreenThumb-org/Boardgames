@@ -38,9 +38,9 @@
     'share-code'
   ];
 
-  const CODE_INPUT_IDS = ['input-code', 'join-code', 'input-room-code', 'code-input', 'room-code-input'];
+  const CODE_INPUT_IDS = ['input-code', 'join-code', 'join-code-input', 'input-room-code', 'code-input', 'room-code-input'];
   const JOIN_BTN_IDS = ['btn-join-room', 'btn-join', 'join-go', 'btn-join-lobby', 'join-btn', 'btn-join-code'];
-  const NAME_INPUT_IDS = ['input-name', 'player-name', 'input-player-name', 'name-input'];
+  const NAME_INPUT_IDS = ['input-name', 'player-name', 'player-name-input', 'input-player-name', 'name-input'];
   const START_BTN_IDS = ['btn-start-match', 'btn-start', 'btn-start-online', 'btn-start-mp', 'btn-start-game', 'start-btn'];
 
   function uid(n = 10) {

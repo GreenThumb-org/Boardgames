@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Robotic Greenthumb – GreenThumbGames</title>
+  <link rel="icon" type="image/svg+xml" href="../shared/favicon.svg" />
+  <link rel="stylesheet" href="../shared/menu.css?v=20261215" />
+  <link rel="stylesheet" href="css/game.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+  <script src="../shared/menu-helpers.js?v=20261215"></script>
+</head>
+<body>
+  <!-- ======================================================================
+       LOBBY OVERLAY (GreenThumbGames Design System)
+       ====================================================================== -->
+  <div id="lobby-overlay" class="gt-canvas-menu">
+    <header class="gt-topbar">
+      <a class="gt-back" href="../index.html">
+        <i class="fa-solid fa-arrow-left"></i>
+        <span>Back to Hub</span>
+      </a>
+      <a class="gt-brand" href="../index.html">GreenThumb<span>Games</span></a>
+    </header>
+
+    <main class="gt-shell">
+      <section class="gt-hero">
+        <div class="gt-hero-head">
+          <h1 class="gt-title">Robotic <span>Greenthumb</span></h1>
+          <span class="gt-pill"><i class="fa-solid fa-robot"></i> RTS Logistics &amp; Combat</span>
+        </div>
+        <p class="gt-lead">
+          Build automated road networks, refine island resources with specialist robots, and outmaneuver rival factories in 1v1 or 2v2 tactical warfare.
+        </p>
+      </section>
+
+      <!-- Main Menu Grid (Solo + Multiplayer + Saved Games) -->
+      <div id="lobby-home">
+        <div class="gt-menu-grid">
+          <!-- Solo vs. Computer -->
+          <section class="gt-panel">
+            <h2><i class="fa-solid fa-microchip"></i> Solo vs. Computer</h2>
+            <p class="gt-sub">Practice supply chains and tactical raids against AI commanders.</p>
+
+            <label class="gt-field">
+              <span>Commander Name</span>
+              <input id="player-name-input" class="gt-input" type="text" maxlength="18" placeholder="Commander" />
+            </label>
+
+            <div class="rg-field-row">
+              <label class="gt-field">
+                <span>Difficulty</span>
+                <select id="solo-difficulty" class="gt-select">
+                  <option value="easy">Easy</option>
+                  <option value="medium" selected>Medium</option>
+                  <option value="hard">Hard</option>
+                </select>
+              </label>
+
+              <label class="gt-field">
+                <span>Mode</span>
+                <select id="solo-mode" class="gt-select">
+                  <option value="1v1" selected>1v1 Duel</option>
+                  <option value="2v2">2v2 Teams</option>
+                </select>
+              </label>
+            </div>
+
+            <label class="gt-field">
+              <span>Island Size</span>
+              <select id="solo-map-size" class="gt-select">
+                <option value="small">Small (56×56)</option>
+                <option value="medium" selected>Medium (72×72)</option>
+                <option value="large">Large (92×92)</option>
+              </select>
+            </label>
+
+            <div class="gt-btn-row">
+              <button id="btn-start-solo" class="gt-btn primary rg-btn-full" type="button">
+                <i class="fa-solid fa-play"></i> Start Solo Match
+              </button>
+            </div>
+          </section>
+
+          <!-- Multiplayer Lobby -->
+          <section class="gt-panel">
+            <h2><i class="fa-solid fa-globe"></i> Multiplayer Lobby</h2>
+            <p class="gt-sub">Host a room or join with a 5-character code over live MQTT sync.</p>
+
+            <div class="rg-field-row">
+              <label class="gt-field">
+                <span>Match Mode</span>
+                <select id="mp-mode" class="gt-select">
+                  <option value="1v1" selected>1v1 (2 Players)</option>
+                  <option value="2v2">2v2 (4 Players)</option>
+                </select>
+              </label>
+
+              <label class="gt-field">
+                <span>Island Size</span>
+                <select id="mp-map-size" class="gt-select">
+                  <option value="small">Small (56×56)</option>
+                  <option value="medium" selected>Medium (72×72)</option>
+                  <option value="large">Large (92×92)</option>
+                </select>
+              </label>
+            </div>
+
+            <label class="gt-field">
+              <span>Room Visibility (Free Join)</span>
+              <select id="mp-visibility" class="gt-select">
+                <option value="public" selected>Public (Listed in Free Join)</option>
+                <option value="private">Private (Code / Link Only)</option>
+              </select>
+            </label>
+
+            <div class="gt-btn-row" style="margin-bottom: 16px;">
+              <button id="btn-create-room" class="gt-btn primary rg-btn-full" type="button">
+                <i class="fa-solid fa-plus"></i> Create Room
+              </button>
+            </div>
+
+            <div class="rg-divider"><span>or join an existing room</span></div>
+
+            <div class="rg-join-row">
+              <input id="join-code-input" class="gt-code-input" type="text" maxlength="5" placeholder="ABCDE" autocomplete="off" spellcheck="false" />
+              <button id="btn-join-room" class="gt-btn" type="button">
+                <i class="fa-solid fa-right-to-bracket"></i> Join
+              </button>
+            </div>
+
+            <p id="lobby-error" class="gt-error" aria-live="polite"></p>
+          </section>
+        </div>
+
+        <!-- Saved Games Panel -->
+        <section class="gt-panel rg-saves-panel">
+          <div class="rg-saves-head">
+            <div>
+              <h2><i class="fa-solid fa-floppy-disk"></i> Saved Games</h2>
+              <p class="gt-sub" style="margin-bottom: 0;">Resume a Solo match, host a saved game in Multiplayer, or import a JSON file.</p>
+            </div>
+            <div class="gt-btn-row">
+              <button id="btn-import-save" class="gt-btn sm" type="button">
+                <i class="fa-solid fa-file-import"></i> Import .json
+              </button>
+              <input id="import-save-file" type="file" accept=".json,application/json" hidden />
+            </div>
+          </div>
+          <div id="save-slots-list" class="rg-save-list">
+            <div class="rg-save-empty">No saved games yet. Save any match from the top HUD bar.</div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Active Multiplayer Room View -->
+      <section id="lobby-room" class="gt-panel hidden">
+        <div class="gt-code-hero">
+          <span class="gt-code-hero-label">Room Code</span>
+          <div id="room-code-display" class="gt-code-value">-----</div>
+          <div class="gt-copy-row">
+            <button id="btn-copy-code" class="gt-btn sm" type="button">
+              <i class="fa-regular fa-copy"></i> Copy Code
+            </button>
+            <button id="btn-copy-link" class="gt-btn sm" type="button">
+              <i class="fa-solid fa-link"></i> Copy Link
+            </button>
+            <button id="btn-toggle-visibility" class="gt-btn sm ghost" type="button">
+              <i class="fa-solid fa-earth-americas"></i> Public
+            </button>
+          </div>
+        </div>
+
+        <div id="room-meta-bar" class="rg-room-meta">
+          <span id="room-meta-mode" class="gt-pill">1v1</span>
+          <span id="room-meta-size" class="gt-pill">Medium</span>
+          <span id="room-meta-save" class="gt-pill hidden"><i class="fa-solid fa-floppy-disk"></i> Saved Game Loaded</span>
+        </div>
+
+        <div class="rg-roster-wrap">
+          <div class="rg-team-col">
+            <h3 class="rg-team-heading rg-team-1">Team 1 &middot; Blue / Cyan</h3>
+            <div id="roster-team-1" class="rg-roster-list"></div>
+          </div>
+          <div class="rg-team-col">
+            <h3 class="rg-team-heading rg-team-2">Team 2 &middot; Red / Orange</h3>
+            <div id="roster-team-2" class="rg-roster-list"></div>
+          </div>
+        </div>
+
+        <p id="room-status" class="gt-status">Waiting for players to join...</p>
+
+        <div class="gt-footer-bar">
+          <button id="btn-leave-room" class="gt-btn ghost" type="button">
+            <i class="fa-solid fa-arrow-left"></i> Leave Room
+          </button>
+          <button id="btn-start-match" class="gt-btn primary" type="button">
+            <i class="fa-solid fa-play"></i> Start Match
+          </button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ======================================================================
+       IN-GAME VIEWPORT (100vh, Zero Page Scroll)
+       ====================================================================== -->
+  <div id="game-screen" class="rg-game-screen hidden">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Top HUD Bar -->
+    <header id="hud-topbar" class="rg-hud-topbar">
+      <div class="rg-hud-left">
+        <button id="btn-pause" class="rg-icon-btn" type="button" title="Menu / Pause (Esc)">
+          <i class="fa-solid fa-bars"></i>
+        </button>
+        <button id="btn-save-game" class="rg-icon-btn" type="button" title="Save Match">
+          <i class="fa-solid fa-floppy-disk"></i>
+        </button>
+        <div id="hud-timer" class="rg-pill-badge">1v1 &middot; 00:00</div>
+        <div id="hud-team-badge" class="rg-team-pill">Blue</div>
+      </div>
+
+      <!-- Resource Ticker -->
+      <div id="resource-ticker" class="rg-resource-ticker" aria-label="Resources"></div>
+
+      <!-- Tool Controls -->
+      <div class="rg-hud-right">
+        <button id="btn-tool-analyze" class="rg-tool-btn active" type="button" title="Analyze / Inspect Tool (1)">
+          <i class="fa-solid fa-magnifying-glass"></i><span>Analyze</span>
+        </button>
+        <button id="btn-tool-battle" class="rg-tool-btn" type="button" title="Battle Tool (B)">
+          <i class="fa-solid fa-crosshairs"></i><span>Battle</span>
+        </button>
+        <button id="btn-tool-road" class="rg-tool-btn" type="button" title="Road Tool (Q)">
+          <i class="fa-solid fa-road"></i><span>Road</span>
+        </button>
+        <button id="btn-cam-home" class="rg-icon-btn" type="button" title="Center Camera on Base (H)">
+          <i class="fa-solid fa-house"></i>
+        </button>
+        <button id="btn-mute" class="rg-icon-btn" type="button" title="Toggle Sound">
+          <i class="fa-solid fa-volume-high"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Left Collapsible Build Drawer -->
+    <aside id="build-drawer" class="rg-build-drawer">
+      <div class="rg-drawer-head">
+        <span class="rg-drawer-title"><i class="fa-solid fa-hammer"></i> Build</span>
+        <button id="btn-toggle-drawer" class="rg-mini-btn" type="button" title="Collapse Build Drawer">
+          <i class="fa-solid fa-chevron-left"></i>
+        </button>
+      </div>
+      <div id="build-tabs" class="rg-build-tabs"></div>
+      <div id="build-list" class="rg-build-list"></div>
+      <div class="rg-drawer-foot">
+        <span><b>R</b> Rotate</span>
+        <span><b>Arrows</b> Nudge</span>
+        <span><b>Q</b> Road</span>
+        <span><b>B</b> Battle</span>
+      </div>
+    </aside>
+
+    <!-- Expand Drawer Tab (visible when collapsed) -->
+    <button id="btn-expand-drawer" class="rg-expand-drawer hidden" type="button" title="Open Build Drawer">
+      <i class="fa-solid fa-hammer"></i>
+    </button>
+
+    <!-- Right Contextual Inspector / Battle Panel -->
+    <aside id="right-panel" class="rg-right-panel hidden">
+      <div class="rg-panel-head">
+        <h3 id="right-panel-title">Inspector</h3>
+        <button id="btn-close-inspector" class="rg-mini-btn" type="button" title="Close">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div id="right-panel-body" class="rg-panel-body"></div>
+    </aside>
+
+    <!-- Bottom Contextual Tool Banner -->
+    <div id="tool-banner" class="rg-tool-banner hidden">
+      <span id="tool-banner-text"></span>
+      <button id="btn-cancel-tool" class="rg-mini-btn" type="button">Cancel (Esc)</button>
+    </div>
+
+    <!-- Toast Notifications -->
+    <div id="toast-container" class="rg-toast-container" aria-live="polite"></div>
+
+    <!-- Pause / Save Modal -->
+    <div id="pause-modal" class="rg-modal-backdrop hidden">
+      <div class="rg-modal">
+        <h2><i class="fa-solid fa-pause"></i> Match Menu</h2>
+        <p class="rg-modal-sub">Save your progress locally, export a portable JSON snapshot, or return to the lobby.</p>
+
+        <div class="rg-save-form">
+          <input id="save-name-input" class="gt-input" type="text" maxlength="36" placeholder="Save slot name (optional)" />
+          <button id="btn-modal-save" class="gt-btn primary" type="button">
+            <i class="fa-solid fa-floppy-disk"></i> Save Slot
+          </button>
+        </div>
+
+        <div class="rg-modal-actions">
+          <button id="btn-modal-resume" class="gt-btn primary" type="button">
+            <i class="fa-solid fa-play"></i> Resume Match
+          </button>
+          <button id="btn-modal-export" class="gt-btn" type="button">
+            <i class="fa-solid fa-file-export"></i> Export .json
+          </button>
+          <button id="btn-modal-lobby" class="gt-btn danger" type="button">
+            <i class="fa-solid fa-right-from-bracket"></i> Leave to Lobby
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Victory / Defeat Modal -->
+    <div id="victory-modal" class="rg-modal-backdrop hidden">
+      <div class="rg-modal rg-victory-modal">
+        <div id="victory-icon" class="rg-victory-icon"><i class="fa-solid fa-trophy"></i></div>
+        <h2 id="victory-title">Victory!</h2>
+        <p id="victory-subtitle" class="rg-modal-sub">All enemy Main Bases have been neutralized.</p>
+        <div id="victory-stats" class="rg-victory-stats"></div>
+        <div class="rg-modal-actions">
+          <button id="btn-victory-lobby" class="gt-btn primary" type="button">
+            <i class="fa-solid fa-house"></i> Return to Lobby
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
