@@ -282,7 +282,7 @@ function coordKey(x, y, z) {
 function readCell(state, x, y, z) {
   if (!state) return 0;
   if (typeof state.getCell === 'function') return state.getCell(x, y, z) || 0;
-  const board = state.board ?? state.cells;
+  const board = state.grid ?? state.board ?? state.cells;
   if (!board) return 0;
   if (board.length === SIZE && Array.isArray(board[0])) {
     return board[x]?.[y]?.[z] ?? 0;
