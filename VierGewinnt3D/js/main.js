@@ -12,7 +12,7 @@ import {
   undoLastMove
 } from './engine.js';
 import { AI_LEVELS, chooseAiMove } from './ai.js';
-import { VierGewinntScene } from './scene.js';
+import { VierGewinntScene } from './scene.js?v=20261222b';
 import { WoodAudio } from './audio.js';
 import { VierGewinntNetClient, generateRoomCode } from './net.js';
 

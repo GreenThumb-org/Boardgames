@@ -485,6 +485,7 @@ export class VierGewinntScene {
           bumpScale: 0.015,
           roughness: 0.34,
           metalness: 0.03,
+          side: THREE.DoubleSide,
         }),
         dim: new THREE.MeshStandardMaterial({
           map: lightBeadTex.map,
@@ -493,6 +494,7 @@ export class VierGewinntScene {
           color: 0x6f685f,
           roughness: 0.72,
           metalness: 0.02,
+          side: THREE.DoubleSide,
         }),
         win: new THREE.MeshStandardMaterial({
           map: lightBeadTex.map,
@@ -503,6 +505,7 @@ export class VierGewinntScene {
           emissiveIntensity: 0.65,
           roughness: 0.24,
           metalness: 0.08,
+          side: THREE.DoubleSide,
         }),
         preview: new THREE.MeshStandardMaterial({
           map: lightBeadTex.map,
@@ -514,6 +517,7 @@ export class VierGewinntScene {
           transparent: true,
           opacity: 0.56,
           depthWrite: false,
+          side: THREE.DoubleSide,
         }),
       },
       [DARK]: {
@@ -523,6 +527,7 @@ export class VierGewinntScene {
           bumpScale: 0.018,
           roughness: 0.42,
           metalness: 0.04,
+          side: THREE.DoubleSide,
         }),
         dim: new THREE.MeshStandardMaterial({
           map: darkBeadTex.map,
@@ -531,6 +536,7 @@ export class VierGewinntScene {
           color: 0x5c5c5c,
           roughness: 0.78,
           metalness: 0.02,
+          side: THREE.DoubleSide,
         }),
         win: new THREE.MeshStandardMaterial({
           map: darkBeadTex.map,
@@ -541,6 +547,7 @@ export class VierGewinntScene {
           emissiveIntensity: 0.72,
           roughness: 0.28,
           metalness: 0.1,
+          side: THREE.DoubleSide,
         }),
         preview: new THREE.MeshStandardMaterial({
           map: darkBeadTex.map,
@@ -552,6 +559,7 @@ export class VierGewinntScene {
           transparent: true,
           opacity: 0.58,
           depthWrite: false,
+          side: THREE.DoubleSide,
         }),
       },
     };
@@ -842,12 +850,12 @@ export class VierGewinntScene {
     // Subtle dark bore collar rings so the hole around the peg reads crisply from every angle
     const topBore = new THREE.Mesh(this._boreRingGeo, this._boreMat);
     topBore.rotation.x = -Math.PI * 0.5;
-    topBore.position.y = BEAD_HEIGHT * 0.5 - 0.002;
+    topBore.position.y = BEAD_HEIGHT * 0.5 + 0.003;
     group.add(topBore);
 
     const botBore = new THREE.Mesh(this._boreRingGeo, this._boreMat);
     botBore.rotation.x = Math.PI * 0.5;
-    botBore.position.y = -BEAD_HEIGHT * 0.5 + 0.002;
+    botBore.position.y = -BEAD_HEIGHT * 0.5 - 0.003;
     group.add(botBore);
 
     group.userData = { player, body };
