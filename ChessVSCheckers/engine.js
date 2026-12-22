@@ -40,6 +40,7 @@
     for (let i = 0; i < 8; i++) {
       board[8][i + 1] = { side: CHESS, type: back[i] };
       board[7][i + 1] = { side: CHESS, type: 'p' };
+      board[6][i + 1] = { side: CHESS, type: 'p' };
     }
     CHECKERS_START.forEach(([x, y]) => {
       board[y][x] = { side: CHECKERS, type: 'man' };
