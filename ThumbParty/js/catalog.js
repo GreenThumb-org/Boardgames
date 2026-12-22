@@ -10,7 +10,7 @@ const FALLBACK_FOLDERS = [
   '3ManChess', 'AmoungThumb', 'ArchitectVsRunner', 'Battleship', 'Bausteine', 'Blackjack',
   'ChessVSCheckers', 'Flottenkampf', 'FuchsUndHenne', 'MenschAergereDichNicht', 'PaiSho', 'Pascheln',
   'PlanetForge', 'PosePop', 'PrismDuel', 'SlowRoads',
-  'Stack', 'StickBrawl', 'TableHockey', 'TexasHoldemPoker', 'TrickyTowers', 'Ubongo', 'UltimateGreenThumb', 'UltimateTTT', 'VoxelBlade'
+  'Stack', 'StickBrawl', 'TableHockey', 'TexasHoldemPoker', 'TrickyTowers', 'Ubongo', 'UltimateGreenThumb', 'UltimateTTT', 'VierGewinnt3D', 'VoxelBlade'
 ];
 
 // Active discovered catalog (populated dynamically at runtime, or via setCatalogGames in tests)
