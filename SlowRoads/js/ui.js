@@ -36,14 +36,19 @@ export class HudController {
     this.speedEl = document.getElementById('hud-speed');
     this.speedArcEl = document.getElementById('hud-speed-arc');
     this.surfaceEl = document.getElementById('hud-surface');
+    this.biomeEl = document.getElementById('hud-biome');
     this.boostFillEl = document.getElementById('hud-boost-fill');
     this.distEl = document.getElementById('hud-dist');
+    this.cruiseBtn = document.getElementById('btn-cruise');
+    this.resetBtn = document.getElementById('btn-reset');
 
     this.soloBest = 0;
     this.coopBest = 0;
     this.isCoop = false;
     this._lastGroupScore = 0;
+    this._lastBiomeId = '';
     this._toastTimer = null;
+    this._activeToastVariant = '';
 
     this._ticks = [];
     this._teammatePips = [];
@@ -98,7 +103,6 @@ export class HudController {
       this.compassHeading.textContent = `${padded}° ${compassState.cardinal}`;
     }
 
-    // Position 15-degree ticks across [-halfSpan, +halfSpan]
     for (let i = 0; i < this._ticks.length; i++) {
       const tick = this._ticks[i];
       const rel = wrapSignedDeg(tick.deg - viewerAz);
@@ -111,7 +115,6 @@ export class HudController {
       }
     }
 
-    // Teammate pips
     const pips = Array.isArray(teammatePips) ? teammatePips : [];
     for (let i = 0; i < this._teammatePips.length; i++) {
       const pipEl = this._teammatePips[i];
@@ -133,7 +136,6 @@ export class HudController {
       pipEl.classList.add('hidden');
     }
 
-    // Active mission waypoint pin
     const hasTarget = compassState.hasTarget !== false;
     if (this.compassTargetPin) {
       if (!hasTarget) {
@@ -220,14 +222,28 @@ export class HudController {
     this._refreshGroupScorePill();
   }
 
+  isToastActive() {
+    return !!(this.missionToast && !this.missionToast.classList.contains('hidden'));
+  }
+
   showToast(title, subtitle = '', variant = 'info', durationMs = 3400) {
     if (!this.missionToast) return;
+
+    // Never let a passive biome discovery banner overwrite an active mission pickup/delivery banner
+    if (
+      variant === 'biome' &&
+      this.isToastActive() &&
+      (this._activeToastVariant === 'pickup' || this._activeToastVariant === 'delivery')
+    ) {
+      return;
+    }
 
     if (this._toastTimer) {
       clearTimeout(this._toastTimer);
       this._toastTimer = null;
     }
 
+    this._activeToastVariant = variant;
     this.missionToast.textContent = '';
 
     const titleEl = document.createElement('div');
@@ -245,11 +261,21 @@ export class HudController {
     this.missionToast.className = `mission-toast variant-${variant}`;
     this._toastTimer = setTimeout(() => {
       this.missionToast.classList.add('hidden');
+      this._activeToastVariant = '';
       this._toastTimer = null;
     }, durationMs);
   }
 
-  updateTelemetry({ speedKmh = 0, roadKm = 0, offRoad = false, boostFuel = 1 }) {
+  updateTelemetry({
+    speedKmh = 0,
+    roadKm = 0,
+    offRoad = false,
+    boostFuel = 1,
+    biome = null,
+    cruiseActive = false,
+    cruiseSpeedKmh = 0,
+    resetCooldown = 0
+  }) {
     const kmh = Math.max(0, Math.round(speedKmh));
     if (this.speedEl) {
       this.speedEl.textContent = kmh;
@@ -265,6 +291,29 @@ export class HudController {
     if (this.surfaceEl) {
       this.surfaceEl.textContent = offRoad ? 'GELÄNDE' : 'ASPHALT';
       this.surfaceEl.classList.toggle('off-road', !!offRoad);
+    }
+
+    if (this.biomeEl && biome && biome.id !== this._lastBiomeId) {
+      this._lastBiomeId = biome.id;
+      this.biomeEl.textContent = biome.label;
+      this.biomeEl.style.background = biome.badgeBg;
+      this.biomeEl.style.borderColor = biome.badgeBorder;
+      this.biomeEl.style.color = biome.badgeText;
+    }
+
+    if (this.cruiseBtn) {
+      this.cruiseBtn.classList.toggle('active', !!cruiseActive);
+      this.cruiseBtn.textContent = cruiseActive
+        ? `Tempomat: ${cruiseSpeedKmh} km/h`
+        : 'Tempomat (Q)';
+    }
+
+    if (this.resetBtn) {
+      const cooling = resetCooldown > 0.05;
+      this.resetBtn.classList.toggle('cooldown', cooling);
+      this.resetBtn.textContent = cooling
+        ? `Straße (${resetCooldown.toFixed(1)}s)`
+        : 'Straße (R)';
     }
 
     if (this.boostFillEl) {

@@ -15,7 +15,25 @@ export const SKY_PRESETS = {
     hemiGround: 0x4f5a44,
     hemiIntensity: 0.75,
     exposure: 1.06,
-    isNight: false
+    isNight: false,
+    aurora: 0
+  },
+  mist: {
+    label: 'Alpennebel',
+    sunElevation: 12,
+    sunAzimuth: 155,
+    topColor: 0x677d99,
+    horizonColor: 0xe6e1df,
+    sunColor: 0xffe8cf,
+    fogColor: 0xd9dadf,
+    fogDensity: 0.00215,
+    sunIntensity: 1.12,
+    hemiSky: 0xcbd5e1,
+    hemiGround: 0x4a5248,
+    hemiIntensity: 0.82,
+    exposure: 1.04,
+    isNight: false,
+    aurora: 0
   },
   noon: {
     label: 'Mittag',
@@ -31,7 +49,8 @@ export const SKY_PRESETS = {
     hemiGround: 0x566248,
     hemiIntensity: 0.85,
     exposure: 1.02,
-    isNight: false
+    isNight: false,
+    aurora: 0
   },
   golden: {
     label: 'Golden Hour',
@@ -47,7 +66,8 @@ export const SKY_PRESETS = {
     hemiGround: 0x4a4338,
     hemiIntensity: 0.68,
     exposure: 1.08,
-    isNight: false
+    isNight: false,
+    aurora: 0
   },
   sunset: {
     label: 'Abendrot',
@@ -63,7 +83,8 @@ export const SKY_PRESETS = {
     hemiGround: 0x342f36,
     hemiIntensity: 0.55,
     exposure: 1.05,
-    isNight: false
+    isNight: false,
+    aurora: 0
   },
   night: {
     label: 'Nacht',
@@ -79,7 +100,25 @@ export const SKY_PRESETS = {
     hemiGround: 0x11151c,
     hemiIntensity: 0.45,
     exposure: 0.98,
-    isNight: true
+    isNight: true,
+    aurora: 0
+  },
+  aurora: {
+    label: 'Nordlicht',
+    sunElevation: 20,
+    sunAzimuth: 140,
+    topColor: 0x040b18,
+    horizonColor: 0x112b3c,
+    sunColor: 0xc7e2ff,
+    fogColor: 0x0f2233,
+    fogDensity: 0.00185,
+    sunIntensity: 0.55,
+    hemiSky: 0x2dd4bf,
+    hemiGround: 0x101824,
+    hemiIntensity: 0.52,
+    exposure: 1.02,
+    isNight: true,
+    aurora: 1
   }
 };
 
@@ -97,6 +136,7 @@ uniform vec3 uHorizonColor;
 uniform vec3 uSunColor;
 uniform vec3 uSunDir;
 uniform float uIsNight;
+uniform float uAurora;
 uniform float uTime;
 varying vec3 vWorldDirection;
 
@@ -159,11 +199,21 @@ void main() {
     }
   }
 
+  // Shimmering Aurora Borealis curtains
+  if (uAurora > 0.01 && dir.y > 0.04) {
+    vec2 aurUV = dir.xz / (dir.y + 0.22);
+    float wave = sin(aurUV.x * 1.8 + uTime * 0.18 + fbm(aurUV * 0.9 + uTime * 0.04) * 3.8);
+    float ribbon = smoothstep(0.35, 0.95, 1.0 - abs(wave));
+    float streaks = 0.55 + 0.45 * noise2(vec2(aurUV.x * 8.5 + uTime * 0.25, dir.y * 12.0));
+    float altMask = smoothstep(0.05, 0.24, dir.y) * (1.0 - smoothstep(0.55, 0.92, dir.y));
+    vec3 aurCol = mix(vec3(0.08, 0.88, 0.62), vec3(0.52, 0.28, 0.92), smoothstep(0.18, 0.62, dir.y));
+    sky += aurCol * ribbon * streaks * altMask * 0.62 * uAurora;
+  }
+
   // Sun / crisp Moon disc + atmospheric halo
   float halo = pow(sunDot, 12.0) * mix(0.42, 0.16, uIsNight);
   float dayDisc = smoothstep(0.9982, 0.9994, sunDot) * 1.3;
   float moonDisc = smoothstep(0.99905, 0.99945, sunDot) * 1.15;
-  // Subtle lunar mare shading inside moon disc
   float moonTexture = 0.86 + 0.14 * noise2(dir.xy * 95.0 + dir.yz * 70.0);
   float disc = mix(dayDisc, moonDisc * moonTexture, step(0.5, uIsNight));
   sky += uSunColor * (halo + disc);
@@ -177,7 +227,7 @@ void main() {
     float c2 = fbm(cloudUV * 1.35 + drift2 + vec2(5.2, 9.4));
     float cloudDensity = smoothstep(0.49, 0.78, c1 * 0.72 + c2 * 0.36);
     float horizonFade = smoothstep(0.015, 0.22, dir.y);
-    cloudDensity *= horizonFade * mix(0.74, 0.32, uIsNight);
+    cloudDensity *= horizonFade * mix(0.74, 0.28, uIsNight);
 
     vec3 dayCloudLit = mix(uHorizonColor * 1.08, uSunColor * 1.05, pow(sunDot, 3.0) * 0.55 + 0.25);
     vec3 cloudShade = mix(uTopColor * 0.85 + vec3(0.18), dayCloudLit, smoothstep(0.45, 0.8, c1));
@@ -214,7 +264,8 @@ function createStateFromPreset(preset) {
     hemiGround: new THREE.Color(preset.hemiGround),
     hemiIntensity: preset.hemiIntensity,
     exposure: preset.exposure ?? 1.05,
-    isNight: preset.isNight ? 1.0 : 0.0
+    isNight: preset.isNight ? 1.0 : 0.0,
+    aurora: preset.aurora ? 1.0 : 0.0
   };
 }
 
@@ -231,6 +282,7 @@ function copyState(dst, src) {
   dst.hemiIntensity = src.hemiIntensity;
   dst.exposure = src.exposure;
   dst.isNight = src.isNight;
+  dst.aurora = src.aurora;
 }
 
 export class SkySystem {
@@ -246,6 +298,7 @@ export class SkySystem {
       uSunColor: { value: new THREE.Color(0xffb86b) },
       uSunDir: { value: this.sunDir.clone() },
       uIsNight: { value: 0.0 },
+      uAurora: { value: 0.0 },
       uTime: { value: 0.0 }
     };
 
@@ -291,7 +344,6 @@ export class SkySystem {
     this._toState = createStateFromPreset(initPreset);
     this._transitionT = 1.0;
 
-    // Scratch vectors for texel-snapped shadows
     this._worldUp = new THREE.Vector3(0, 1, 0);
     this._altUp = new THREE.Vector3(0, 0, 1);
     this._lightRight = new THREE.Vector3();
@@ -327,6 +379,7 @@ export class SkySystem {
     this.uniforms.uSunColor.value.copy(s.sunColor);
     this.uniforms.uSunDir.value.copy(this.sunDir);
     this.uniforms.uIsNight.value = s.isNight;
+    this.uniforms.uAurora.value = s.aurora;
 
     this.sunLight.color.copy(s.sunColor);
     this.sunLight.intensity = s.sunIntensity;
@@ -362,6 +415,7 @@ export class SkySystem {
       c.hemiIntensity = a.hemiIntensity + (b.hemiIntensity - a.hemiIntensity) * t;
       c.exposure = a.exposure + (b.exposure - a.exposure) * t;
       c.isNight = a.isNight + (b.isNight - a.isNight) * t;
+      c.aurora = a.aurora + (b.aurora - a.aurora) * t;
 
       this._applyCurrentState();
     }

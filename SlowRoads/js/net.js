@@ -225,7 +225,9 @@ export class MultiplayerClient {
         if (msg.to && msg.to !== this.myId) return;
         if (!this._markSeen(msg.id)) return;
 
-        this.peerBrokers.set(msg.from, broker.id);
+        if (msg.type !== 'join' || !this.peerBrokers.has(msg.from)) {
+          this.peerBrokers.set(msg.from, broker.id);
+        }
         this._handleMessage(msg, broker.id);
       });
 
@@ -434,7 +436,7 @@ export class MultiplayerClient {
           },
           { brokerId }
         );
-        this._send({ type: 'roster', players: list });
+        this._send({ type: 'roster', players: list }, { allBrokers: true });
         this.onRoster(list);
         break;
       }
@@ -611,7 +613,7 @@ export class MultiplayerClient {
 
     const list = Array.from(this.players.values());
     if (this.isHost) {
-      this._send({ type: 'roster', players: list });
+      this._send({ type: 'roster', players: list }, { allBrokers: true });
     }
     this.onRoster(list);
     return true;
@@ -681,7 +683,7 @@ export class MultiplayerClient {
         this._maybePromoteToHost();
       }
       const list = Array.from(this.players.values());
-      if (this.isHost) this._send({ type: 'roster', players: list });
+      if (this.isHost) this._send({ type: 'roster', players: list }, { allBrokers: true });
       this.onRoster(list);
     }
   }
@@ -697,12 +699,12 @@ export class MultiplayerClient {
 
   sendSky(skyKey) {
     this.sky = skyKey;
-    this._send({ type: 'sky', sky: skyKey });
+    this._send({ type: 'sky', sky: skyKey }, { allBrokers: true });
   }
 
   sendMission(missionSnapshot) {
     this.currentMission = missionSnapshot;
-    this._send({ type: 'mission', mission: missionSnapshot });
+    this._send({ type: 'mission', mission: missionSnapshot }, { allBrokers: true });
   }
 
   sendMissionTrigger(trigger) {
