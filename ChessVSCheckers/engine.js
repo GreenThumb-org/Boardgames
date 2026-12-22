@@ -195,23 +195,8 @@
     return jumps.length ? jumps : steps;
   }
 
-  // Nicht-König-Schachfiguren, die aktuell einen Checkers-Stein schlagen können
-  function getChessForcedSquares(state) {
-    if (state.winner || state.turn !== CHESS) return [];
-    const moves = getMoves(state);
-    const seen = new Set();
-    const res = [];
-    moves.forEach(m => {
-      if (!m.chessCap) return;
-      const p = state.board[m.from.y][m.from.x];
-      if (!p || p.type === 'k') return;
-      const key = m.from.x + ',' + m.from.y;
-      if (!seen.has(key)) {
-        seen.add(key);
-        res.push({ x: m.from.x, y: m.from.y });
-      }
-    });
-    return res;
+  function getChessForcedSquares() {
+    return [];
   }
 
   function countPieces(state, side) {
@@ -263,8 +248,6 @@
       m.from.x === move.from.x && m.from.y === move.from.y &&
       m.to.x === move.to.x && m.to.y === move.to.y);
     if (!legal) return null;
-
-    const forcedSquares = state.turn === CHESS ? getChessForcedSquares(state) : [];
 
     const s = clone(state);
     const b = s.board;
@@ -323,27 +306,10 @@
       promoted = true;
     }
 
-    // Schach-Schlagzwang: Wenn eine Nicht-König-Schachfigur schlagen konnte, es aber nicht getan wurde,
-    // wird die betroffene Schachfigur aus dem Spiel genommen.
-    let huffedCount = 0;
-    if (origPiece.side === CHESS && !captured && forcedSquares.length > 0) {
-      forcedSquares.forEach(sq => {
-        const curX = (sq.x === legal.from.x && sq.y === legal.from.y) ? legal.to.x : sq.x;
-        const curY = (sq.x === legal.from.x && sq.y === legal.from.y) ? legal.to.y : sq.y;
-        const target = b[curY][curX];
-        if (target && target.side === CHESS && target.type !== 'k') {
-          b[curY][curX] = null;
-          huffedCount++;
-          if (curY === 8 && curX === 8) s.castle.K = false;
-          if (curY === 8 && curX === 1) s.castle.Q = false;
-        }
-      });
-    }
-
-    s.last = { from: legal.from, to: legal.to, cap: legal.cap || null, huffed: huffedCount > 0 };
+    s.last = { from: legal.from, to: legal.to, cap: legal.cap || null };
     s.chain = null;
 
-    const notation = formatNotation(origPiece, legal, captured, promoType, huffedCount);
+    const notation = formatNotation(origPiece, legal, captured, promoType, 0);
     s.history.push({ side: origPiece.side, text: notation });
 
     // Schach verliert, sobald der König geschlagen wird
