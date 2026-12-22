@@ -256,6 +256,40 @@
     }
   }
 
+  /* Diagonale Strahlen für Dame & Temp-Dame: kein schräges Betreten von M (P1-P8),
+   * stattdessen wird M (sofern frei) diagonal übersprungen (z. B. e4 -> d5). */
+  function addQueenDiagonalTargets(state, r, c, piece, out) {
+    const b = state.board;
+    const side = piece.side;
+    const pType = piece.type;
+    const dirs = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+
+    for (const [dr, dc] of dirs) {
+      let nr = r + dr;
+      let nc = c + dc;
+      while (inBounds(nr, nc)) {
+        if (nc === MID_COL) {
+          if (b[nr][MID_COL] !== null) break;
+          nc += dc;
+          if (!inBounds(nr, nc)) break;
+        }
+
+        const occ = b[nr][nc];
+        if (!occ) {
+          out.push({ kind: 'move', from: [r, c], to: [nr, nc] });
+        } else {
+          if (canLandOnOccupied(state, side, pType, occ)) {
+            out.push({ kind: 'move', from: [r, c], to: [nr, nc] });
+          }
+          break;
+        }
+
+        nr += dr;
+        nc += dc;
+      }
+    }
+  }
+
   function addOrthogonalTargets(state, r, c, piece, out, existingSet) {
     const b = state.board;
     const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
@@ -400,32 +434,23 @@
           }
         }
 
-        // Direkte horizontale Spiegelung über M, falls Bauer neben M steht
-        if (c === 3 || c === 5) {
-          const acrossC = c === 3 ? 5 : 3;
-          const midOcc = b[r][MID_COL];
-          if ((!midOcc || (sac.knight && midOcc.type !== 'P')) && !b[r][acrossC]) {
-            pushPawnMove(r, acrossC, { mirrored: true });
-          }
-        }
-
         const diagDirs = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
         for (const [ddr, ddc] of diagDirs) {
+          let tr = r;
+          let tc = c;
           for (let step = 1; step <= 3; step++) {
-            const tr = r + ddr * step;
-            const tc = c + ddc * step;
+            tr += ddr;
+            tc += ddc;
+            if (tc === MID_COL) {
+              if (!inBounds(tr, tc)) break;
+              const midOcc = b[tr][MID_COL];
+              if (midOcc && (!sac.knight || midOcc.type === 'P')) break;
+              tc += ddc;
+            }
             if (!inBounds(tr, tc)) break;
-            if (tc === MID_COL) break; // Darf nicht auf leerem M landen oder diagonal über M weiterziehen
             const occ = b[tr][tc];
             if (!occ) {
               pushPawnMove(tr, tc);
-              if (step < 3 && ((tc === 3 && ddc === 1) || (tc === 5 && ddc === -1))) {
-                const acrossC = tc === 3 ? 5 : 3;
-                const midOcc = b[tr][MID_COL];
-                if ((!midOcc || (sac.knight && midOcc.type !== 'P')) && !b[tr][acrossC]) {
-                  pushPawnMove(tr, acrossC, { mirrored: true });
-                }
-              }
             } else {
               if (!sac.knight || occ.type === 'P') break;
             }
@@ -460,7 +485,7 @@
     }
 
     if (p.type === 'q' || p.type === 'tq') {
-      addMirroredDiagonalTargets(state, r, c, p, out);
+      addQueenDiagonalTargets(state, r, c, p, out);
       const seen = new Set(out.map(m => m.to[0] * 16 + m.to[1]));
       addOrthogonalTargets(state, r, c, p, out, seen);
       return out;

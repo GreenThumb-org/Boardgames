@@ -315,7 +315,7 @@ function emptyBoardState(turn = E.WHITE) {
   s.board[2][2] = { side: 'b', type: 'r' }; // c6 (2 Felder vor c4) -> blockiert und NICHT schlagbar!
   const pm = E.movesForSquare(s, 4, 2);
   assert(pm.some(m => m.to[0] === 4 && m.to[1] === 5), 'Bauer kann 3 Felder nach rechts ziehen (c4->f4? nein c=2+3=5=e4)');
-  assert(pm.some(m => m.to[0] === 1 && m.to[1] === 5 && m.mirrored), 'Bauer kann diagonal mit Spiegelung über d5/d6->e6 ziehen (c4->d5->e5 ist 2, c4->d5->e6? c=2->d=3(r=3)->e=5(r=3) ist step 2!)');
+  assert(pm.some(m => m.to[0] === 2 && m.to[1] === 5), 'Bauer kann diagonal über leere Mittelspur (M6) nach e6 ziehen (c4->d5->e6)');
   assert(!pm.some(m => m.to[0] === 2 && m.to[1] === 2), 'Ohne Ritter-Opfer darf Bauer c6 nicht schlagen oder überspringen');
   assert(!pm.some(m => m.to[0] === 1 && m.to[1] === 2), 'Ohne Ritter-Opfer kann Bauer nicht über c6 nach c7 springen');
 
@@ -405,4 +405,26 @@ function emptyBoardState(turn = E.WHITE) {
   assert(!tkMoves.some(m => m.to[0] === 2 && m.to[1] === 0), 'Temp-König darf besetztes Feld a6 außerhalb seines Musters nicht schlagen');
 }
 
-console.log('ALL SACRAFICIAL CHESS ENGINE TESTS PASSED (14/14 SUITES)!');
+// 15. Dame & Temp-Dame: Kein schräges Betreten der Mittelspur (e4 -> P5 nicht möglich, stattdessen e4 -> d5)
+{
+  const s = emptyBoardState('w');
+  s.board[4][5] = { side: 'w', type: 'q' }; // e4 (r=4, c=5)
+  s.board[3][4] = { side: 'b', type: 'p' }; // P5 (r=3, c=4) besetzt -> blockiert schräges Überspringen und darf NICHT schräg geschlagen werden
+  const qBlocked = E.movesForSquare(s, 4, 5);
+  assert(!qBlocked.some(m => m.to[0] === 3 && m.to[1] === 4), 'Dame darf P5 (3,4) nicht schräg schlagen/betreten');
+  assert(!qBlocked.some(m => m.to[0] === 3 && m.to[1] === 3), 'Wenn P5 besetzt ist, darf Dame nicht schräg nach d5 springen');
+
+  // Wenn P5 frei ist: e4 -> P5 weiterhin nicht möglich, dafür e4 -> d5 (3,3) möglich
+  s.board[3][4] = null;
+  const qFree = E.movesForSquare(s, 4, 5);
+  assert(!qFree.some(m => m.to[0] === 3 && m.to[1] === 4), 'Dame darf leeres P5 nicht schräg betreten');
+  assert(qFree.some(m => m.to[0] === 3 && m.to[1] === 3), 'Dame zieht schräg über freie Mittelspur von e4 nach d5');
+
+  // Auch P1/P8 darf von d2/e2 aus nicht schräg betreten werden
+  s.board[4][5] = null;
+  s.board[6][3] = { side: 'w', type: 'q' }; // d2
+  const qD2 = E.movesForSquare(s, 6, 3);
+  assert(!qD2.some(m => m.to[0] === 7 && m.to[1] === 4), 'Dame darf eigenes P auf M1 (7,4) nicht schräg betreten');
+}
+
+console.log('ALL SACRAFICIAL CHESS ENGINE TESTS PASSED (15/15 SUITES)!');

@@ -53,7 +53,7 @@
             <li><b>Tokens einlösen (verbraucht den Zug):</b> Beschwöre direkt vor deiner P-Figur (M2/M7) entweder eine <b>Temporäre Dame</b> (verschwindet nach <b>4 eigenen Bewegungen</b>, immun gegen P &amp; Pillars) oder einen <b>Pillar</b>.</li>
             <li><b>Pillars:</b> Rücken zu Beginn jedes eigenen Zuges automatisch 1 Feld vor. Können im eigenen Zug wie eine Dame (außer vertikal) losgeschickt werden: prallen <b>3&times;</b> an Wänden, der rot-grünen Mitte &amp; Temp-Damen ab, zerschmettern jede Figur im Weg und lösen sich beim 4. Wandkontakt auf!</li>
             <li><b>König-Opferung:</b> Zieht dein König in deine eigene P-Figur, erscheint auf M2/M7 ein <b>Temporärer König</b> (Dame + Springer). Lebenszeit: <b>5 + 1 Zug pro geopferter eigener Nicht-Königs-Figur</b>. Alle 4 <b>Queen-Side-Figuren</b> (a-Turm, b-Springer, c-Läufer, Dame) geopfert = immun gegen gegnerischen König/Temp-König. Alle <b>7 Nicht-Bauern</b> geopfert = Teleport auf jedes freie Feld (Schlagen bleibt im normalen Muster)!</li>
-            <li><b>Läufer- &amp; Damen-Spiegelung:</b> Diagonale Züge über die rot-grüne Mitte werden horizontal gespiegelt (z.&nbsp;B. <code>c1 &rarr; d2 &rarr; e2</code>, Zug endet auf <code>e2</code>) und wechseln so die Feldfarbe!</li>
+            <li><b>Mittelspalte (P1–P8):</b> <b>Läufer &amp; Temp-König</b> spiegeln diagonale Züge über die Mitte horizontal (z.&nbsp;B. <code>c1 &rarr; d2 &rarr; e2</code>, Zug endet auf <code>e2</code>). <b>Damen &amp; Temp-Damen</b> können die Mittelspalte nicht schräg betreten, sondern ziehen über ein freies Mittelfeld hinweg schräg auf die andere Seite (z.&nbsp;B. <code>e4 &rarr; d5</code>, nicht <code>e4 &rarr; P5</code>).</li>
           </ul>
         </div>
       </div>
@@ -280,7 +280,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.min.js"></script>
   <script src="../shared/menu-helpers.js?v=20261215"></script>
-  <script src="engine.js?v=20261211"></script>
+  <script src="engine.js?v=20261219"></script>
   <script src="net.js?v=20261210"></script>
   <script src="app.js?v=20261211"></script>
 </body>

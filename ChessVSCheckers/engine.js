@@ -16,7 +16,7 @@
   const CHECKERS_START = [];
   for (let y = 1; y <= 3; y++) {
     for (let x = 1; x <= 8; x++) {
-      if ((x + y) % 2 === 1) CHECKERS_START.push([x, y]);
+      CHECKERS_START.push([x, y]);
     }
   }
 
