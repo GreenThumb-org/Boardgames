@@ -1,0 +1,1778 @@
+/* ============================================================================
+ * One-Armed Bandit – Vegas / Arcade Showtime Stage & Cabinet Styling
+ * Pure Arcade Spectacle: Chrome, Brushed Gold, Deep Obsidian & Neon Halos
+ * ============================================================================ */
+
+:root {
+  --oab-bg-void: #07030f;
+  --oab-bg-stage: #120622;
+  --oab-obsidian: #0d0618;
+  --oab-obsidian-raised: #190c2e;
+  --oab-obsidian-inset: #080310;
+  --oab-gold: #ffd700;
+  --oab-gold-soft: #fff3b0;
+  --oab-gold-deep: #b45309;
+  --oab-ruby: #ff2a5f;
+  --oab-magenta: #ec4899;
+  --oab-cyan: #38bdf8;
+  --oab-violet: #a855f7;
+  --oab-emerald: #34d399;
+  --oab-ink: #fdf8ff;
+  --oab-muted: #cbb8e6;
+  --oab-font-display: 'Outfit', 'Syne', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --oab-font-ui: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --oab-font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+::selection {
+  background: rgba(255, 215, 0, 0.32);
+  color: #fffdf2;
+}
+
+html {
+  scrollbar-color: #4c1d95 #090313;
+  scrollbar-width: thin;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  background-color: var(--oab-bg-void);
+  color: var(--oab-ink);
+  font-family: var(--oab-font-ui);
+  overflow-x: hidden;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  background-image:
+    radial-gradient(ellipse 75% 50% at 50% 42%, rgba(168, 85, 247, 0.22) 0%, rgba(59, 10, 42, 0.16) 46%, transparent 78%),
+    radial-gradient(circle at 18% 15%, rgba(56, 189, 248, 0.12) 0%, transparent 45%),
+    radial-gradient(circle at 82% 18%, rgba(255, 42, 95, 0.14) 0%, transparent 46%),
+    linear-gradient(180deg, #0c041a 0%, #070210 60%, #05010b 100%);
+  background-attachment: fixed;
+}
+
+/* ============================================================================
+ * 1. Full-Viewport VFX Canvases & Canonical Topbar Controls
+ * ============================================================================ */
+#vfx-bg-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  z-index: 1;
+}
+
+#vfx-fg-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  z-index: 60;
+}
+
+.gt-topbar {
+  position: relative;
+  z-index: 65;
+  height: 54px;
+  flex: none;
+  background: rgba(13, 6, 24, 0.9);
+  border-bottom: 1px solid rgba(255, 215, 0, 0.22);
+  box-shadow: 0 8px 24px rgba(2, 0, 8, 0.6);
+}
+
+.oab-top-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(203, 184, 230, 0.26);
+  background: rgba(28, 14, 48, 0.88);
+  color: #efe7ff;
+  font: 700 12.5px/1 var(--oab-font-ui);
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.16s ease, background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.oab-top-pill i {
+  color: var(--oab-gold);
+  font-size: 12.5px;
+}
+
+.oab-top-pill:hover {
+  background: rgba(54, 24, 88, 0.94);
+  border-color: rgba(255, 215, 0, 0.6);
+  color: #ffffff;
+}
+
+.oab-top-pill:active {
+  transform: translateY(1px);
+}
+
+.oab-top-pill:focus-visible {
+  outline: 2px solid var(--oab-gold);
+  outline-offset: 2px;
+}
+
+.oab-icon-pill {
+  width: 34px;
+  padding: 0;
+}
+
+/* Turbo & Showtime active button states (compatible with class or aria state) */
+#btn-turbo.is-active,
+#btn-turbo.active,
+#btn-turbo.is-turbo,
+#btn-turbo[aria-pressed="true"] {
+  background: linear-gradient(135deg, #f59e0b, #ff2a5f);
+  border-color: #fde047;
+  color: #14051e;
+  box-shadow: 0 4px 16px rgba(255, 42, 95, 0.45);
+}
+
+#btn-turbo.is-active i,
+#btn-turbo.active i,
+#btn-turbo.is-turbo i,
+#btn-turbo[aria-pressed="true"] i {
+  color: #14051e;
+}
+
+#btn-showtime-menu.is-active,
+#btn-showtime-menu.active,
+#btn-showtime-menu.is-open,
+#btn-showtime-menu[aria-expanded="true"] {
+  background: linear-gradient(135deg, #38bdf8, #a855f7);
+  border-color: #e0f2fe;
+  color: #090314;
+  box-shadow: 0 4px 16px rgba(56, 189, 248, 0.42);
+}
+
+#btn-showtime-menu.is-active i,
+#btn-showtime-menu.active i,
+#btn-showtime-menu.is-open i,
+#btn-showtime-menu[aria-expanded="true"] i {
+  color: #090314;
+}
+
+#btn-mute.is-muted i,
+#btn-mute.muted i {
+  color: #f87171;
+}
+
+/* ============================================================================
+ * 2. Collapsible Showtime Test Bar (#showtime-drawer)
+ *    Docked in the right stage wing so it never obscures the cabinet or reels
+ * ============================================================================ */
+.showtime-drawer {
+  position: fixed;
+  top: 64px;
+  right: 16px;
+  z-index: 64;
+  width: 232px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px;
+  border-radius: 16px;
+  background: rgba(17, 8, 33, 0.95);
+  border: 1px solid rgba(255, 215, 0, 0.36);
+  box-shadow: 0 16px 36px rgba(2, 0, 10, 0.72);
+  animation: drawerSlideIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.showtime-drawer.hidden:not(.is-open):not(.open):not(.is-active):not(.active),
+.showtime-drawer[hidden]:not(.is-open):not(.open):not(.is-active):not(.active) {
+  display: none !important;
+}
+
+@keyframes drawerSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.showtime-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 7px;
+  border-bottom: 1px solid rgba(203, 184, 230, 0.16);
+}
+
+.showtime-drawer-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--oab-font-display);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--oab-gold-soft);
+}
+
+.showtime-drawer-title i {
+  color: var(--oab-cyan);
+}
+
+.showtime-drawer-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.showtime-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(203, 184, 230, 0.22);
+  background: rgba(32, 15, 58, 0.9);
+  color: #f6f0ff;
+  font: 700 12.5px/1.2 var(--oab-font-ui);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.showtime-btn i {
+  width: 15px;
+  text-align: center;
+  flex: none;
+}
+
+.showtime-btn:hover {
+  transform: translateX(-2px);
+  background: rgba(54, 25, 92, 0.96);
+  border-color: var(--oab-gold);
+}
+
+.showtime-btn:active {
+  transform: translateY(1px);
+}
+
+.showtime-btn:focus-visible {
+  outline: 2px solid var(--oab-gold);
+  outline-offset: 2px;
+}
+
+.showtime-btn.t1 i { color: #34d399; }
+.showtime-btn.t2 i { color: #38bdf8; }
+.showtime-btn.t3 i { color: #c084fc; }
+.showtime-btn.t4 i { color: #f472b6; }
+
+.showtime-btn.t5 {
+  background: linear-gradient(135deg, rgba(180, 83, 9, 0.45), rgba(255, 42, 95, 0.38));
+  border-color: rgba(255, 215, 0, 0.58);
+  color: #fff8d6;
+}
+.showtime-btn.t5 i { color: #ffd700; }
+
+.showtime-btn.nearmiss {
+  border-color: rgba(248, 113, 113, 0.42);
+}
+.showtime-btn.nearmiss i { color: #fb7185; }
+
+.showtime-btn.fever {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(236, 72, 153, 0.34));
+  border-color: rgba(56, 189, 248, 0.56);
+  color: #e0f2fe;
+}
+.showtime-btn.fever i { color: #38bdf8; }
+
+/* ============================================================================
+ * 3. Main Arcade Stage & Sculpted Vegas Slot Cabinet (#bandit-stage / #bandit-cabinet)
+ * ============================================================================ */
+#bandit-stage {
+  position: relative;
+  z-index: 10;
+  flex: 1;
+  min-height: calc(100vh - 54px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 78px 14px 20px;
+}
+
+.cabinet-rig {
+  position: relative;
+  width: min(100%, 684px);
+  display: flex;
+  justify-content: center;
+}
+
+#bandit-cabinet {
+  position: relative;
+  width: 100%;
+  padding: 18px 20px 16px;
+  border-radius: 28px;
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgba(255, 215, 0, 0.12) 0%, transparent 54%),
+    linear-gradient(180deg, #271142 0%, #150826 45%, #0c0417 100%);
+  border: 3px solid #eab308;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 250, 214, 0.45),
+    inset 0 -3px 0 rgba(180, 83, 9, 0.65),
+    inset 0 0 0 11px rgba(10, 4, 20, 0.92),
+    inset 0 0 0 13px rgba(236, 72, 153, 0.34),
+    0 24px 56px rgba(2, 0, 10, 0.85),
+    0 10px 32px rgba(168, 85, 247, 0.24);
+  transition: box-shadow 0.24s ease, border-color 0.24s ease, transform 0.2s ease;
+}
+
+/* Chrome corner bumper accents via pseudo-element */
+#bandit-cabinet::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 32px;
+  border: 2px solid rgba(255, 236, 153, 0.26);
+  pointer-events: none;
+}
+
+/* ============================================================================
+ * 4. Cabinet Dramatic State Classes (.is-spinning, .is-nearmiss, .is-fever, .win-tier-1..5)
+ * ============================================================================ */
+#bandit-cabinet.is-spinning {
+  border-color: #38bdf8;
+  box-shadow:
+    inset 0 2px 0 rgba(224, 242, 254, 0.6),
+    inset 0 0 0 11px rgba(10, 4, 20, 0.94),
+    inset 0 0 0 13px rgba(56, 189, 248, 0.55),
+    0 24px 56px rgba(2, 0, 10, 0.86),
+    0 8px 38px rgba(56, 189, 248, 0.34);
+}
+
+#bandit-cabinet.is-nearmiss {
+  border-color: #ff2a5f;
+  animation: cabinetNearMissPulse 0.44s ease-in-out infinite alternate;
+}
+
+@keyframes cabinetNearMissPulse {
+  0% {
+    box-shadow:
+      inset 0 0 0 11px rgba(16, 4, 14, 0.95),
+      inset 0 0 0 13px rgba(255, 42, 95, 0.7),
+      0 24px 56px rgba(2, 0, 10, 0.9),
+      0 6px 36px rgba(255, 42, 95, 0.48);
+  }
+  100% {
+    box-shadow:
+      inset 0 0 0 11px rgba(24, 6, 18, 0.95),
+      inset 0 0 0 14px rgba(255, 215, 0, 0.9),
+      0 24px 58px rgba(2, 0, 10, 0.92),
+      0 8px 52px rgba(255, 215, 0, 0.62);
+  }
+}
+
+#bandit-cabinet.is-fever {
+  border-color: #fde047;
+  animation: cabinetFeverAura 1.1s linear infinite;
+}
+
+@keyframes cabinetFeverAura {
+  0% {
+    box-shadow:
+      inset 0 0 0 11px rgba(12, 4, 24, 0.92),
+      inset 0 0 0 13px rgba(56, 189, 248, 0.85),
+      0 24px 58px rgba(2, 0, 10, 0.86),
+      0 8px 46px rgba(56, 189, 248, 0.52);
+  }
+  33% {
+    box-shadow:
+      inset 0 0 0 11px rgba(16, 4, 26, 0.92),
+      inset 0 0 0 13px rgba(236, 72, 153, 0.88),
+      0 24px 58px rgba(2, 0, 10, 0.86),
+      0 8px 48px rgba(236, 72, 153, 0.54);
+  }
+  66% {
+    box-shadow:
+      inset 0 0 0 11px rgba(18, 8, 22, 0.92),
+      inset 0 0 0 13px rgba(255, 215, 0, 0.9),
+      0 24px 58px rgba(2, 0, 10, 0.86),
+      0 8px 48px rgba(255, 215, 0, 0.56);
+  }
+  100% {
+    box-shadow:
+      inset 0 0 0 11px rgba(12, 4, 24, 0.92),
+      inset 0 0 0 13px rgba(56, 189, 248, 0.85),
+      0 24px 58px rgba(2, 0, 10, 0.86),
+      0 8px 46px rgba(56, 189, 248, 0.52);
+  }
+}
+
+/* Escalating 5-Tier Win States */
+#bandit-cabinet.win-tier-1 {
+  border-color: #34d399;
+  box-shadow:
+    inset 0 0 0 11px rgba(8, 16, 18, 0.92),
+    inset 0 0 0 13px rgba(52, 211, 153, 0.72),
+    0 24px 54px rgba(2, 0, 10, 0.85),
+    0 8px 36px rgba(52, 211, 153, 0.44);
+  animation: cabinetPopSoft 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#bandit-cabinet.win-tier-2 {
+  border-color: #38bdf8;
+  box-shadow:
+    inset 0 0 0 11px rgba(8, 12, 26, 0.92),
+    inset 0 0 0 13px rgba(56, 189, 248, 0.82),
+    0 24px 56px rgba(2, 0, 10, 0.86),
+    0 10px 42px rgba(56, 189, 248, 0.52);
+  animation: cabinetPopMedium 0.46s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#bandit-cabinet.win-tier-3 {
+  border-color: #c084fc;
+  box-shadow:
+    inset 0 0 0 11px rgba(16, 6, 30, 0.92),
+    inset 0 0 0 14px rgba(192, 132, 252, 0.88),
+    0 24px 58px rgba(2, 0, 10, 0.88),
+    0 10px 50px rgba(192, 132, 252, 0.6);
+  animation: cabinetPunchSuper 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#bandit-cabinet.win-tier-4 {
+  border-color: #f472b6;
+  animation: cabinetShakeMega 0.62s cubic-bezier(0.22, 1, 0.36, 1), cabinetMegaStrobe 0.45s ease-in-out infinite alternate;
+}
+
+#bandit-cabinet.win-tier-5 {
+  border-color: #fff3b0;
+  animation: cabinetJackpotQuake 0.78s cubic-bezier(0.22, 1, 0.36, 1), cabinetJackpotRainbow 0.7s linear infinite;
+}
+
+@keyframes cabinetPopSoft {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.012); }
+  100% { transform: scale(1); }
+}
+
+@keyframes cabinetPopMedium {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.018) translateY(-2px); }
+  100% { transform: scale(1) translateY(0); }
+}
+
+@keyframes cabinetPunchSuper {
+  0% { transform: scale(1); }
+  25% { transform: scale(1.024) translateY(-4px); }
+  60% { transform: scale(0.996) translateY(1px); }
+  100% { transform: scale(1) translateY(0); }
+}
+
+@keyframes cabinetShakeMega {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  15% { transform: translate3d(-5px, -3px, 0) scale(1.022); }
+  32% { transform: translate3d(5px, 2px, 0) scale(1.02); }
+  48% { transform: translate3d(-4px, -2px, 0) scale(1.014); }
+  66% { transform: translate3d(3px, 1px, 0) scale(1.008); }
+  82% { transform: translate3d(-2px, 0, 0) scale(1.003); }
+}
+
+@keyframes cabinetMegaStrobe {
+  0% {
+    box-shadow:
+      inset 0 0 0 11px rgba(18, 5, 28, 0.92),
+      inset 0 0 0 14px rgba(244, 114, 182, 0.92),
+      0 24px 60px rgba(2, 0, 10, 0.9),
+      0 10px 56px rgba(244, 114, 182, 0.65);
+  }
+  100% {
+    box-shadow:
+      inset 0 0 0 11px rgba(22, 10, 20, 0.92),
+      inset 0 0 0 14px rgba(255, 215, 0, 0.95),
+      0 24px 60px rgba(2, 0, 10, 0.9),
+      0 10px 60px rgba(255, 215, 0, 0.72);
+  }
+}
+
+@keyframes cabinetJackpotQuake {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  12% { transform: translate3d(-7px, -5px, 0) scale(1.03); }
+  24% { transform: translate3d(7px, 3px, 0) scale(1.028); }
+  36% { transform: translate3d(-6px, 4px, 0) scale(1.024); }
+  50% { transform: translate3d(6px, -3px, 0) scale(1.018); }
+  65% { transform: translate3d(-4px, 2px, 0) scale(1.012); }
+  80% { transform: translate3d(3px, -1px, 0) scale(1.005); }
+}
+
+@keyframes cabinetJackpotRainbow {
+  0% {
+    box-shadow:
+      inset 0 0 0 11px rgba(20, 8, 28, 0.92),
+      inset 0 0 0 14px #ffd700,
+      0 24px 62px rgba(2, 0, 10, 0.92),
+      0 12px 68px rgba(255, 215, 0, 0.8);
+  }
+  33% {
+    box-shadow:
+      inset 0 0 0 11px rgba(20, 8, 28, 0.92),
+      inset 0 0 0 14px #ff2a5f,
+      0 24px 62px rgba(2, 0, 10, 0.92),
+      0 12px 68px rgba(255, 42, 95, 0.8);
+  }
+  66% {
+    box-shadow:
+      inset 0 0 0 11px rgba(20, 8, 28, 0.92),
+      inset 0 0 0 14px #38bdf8,
+      0 24px 62px rgba(2, 0, 10, 0.92),
+      0 12px 68px rgba(56, 189, 248, 0.8);
+  }
+  100% {
+    box-shadow:
+      inset 0 0 0 11px rgba(20, 8, 28, 0.92),
+      inset 0 0 0 14px #ffd700,
+      0 24px 62px rgba(2, 0, 10, 0.92),
+      0 12px 68px rgba(255, 215, 0, 0.8);
+  }
+}
+
+/* ============================================================================
+ * 5. Perimeter Chasing Marquee Bulbs (32 LEDs positioned clockwise around bezel)
+ * ============================================================================ */
+#marquee-bulbs {
+  position: absolute;
+  inset: 8px;
+  pointer-events: none;
+  z-index: 22;
+}
+
+.marquee-bulb {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  margin-top: -4.5px;
+  border-radius: 50%;
+  background: var(--bulb-color, #fde047);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 1px 8px var(--bulb-color, #fde047);
+}
+
+.marquee-bulb:nth-child(odd) {
+  --bulb-color: #ffd700;
+}
+
+.marquee-bulb:nth-child(even) {
+  --bulb-color: #ff4d8d;
+}
+
+.marquee-bulb:nth-child(4n) {
+  --bulb-color: #38bdf8;
+}
+
+/* Top edge: bulbs 1..10 (left -> right) */
+.marquee-bulb:nth-child(1)  { left: 2%;  top: 0%; --b-idx: 0; }
+.marquee-bulb:nth-child(2)  { left: 12%; top: 0%; --b-idx: 1; }
+.marquee-bulb:nth-child(3)  { left: 22%; top: 0%; --b-idx: 2; }
+.marquee-bulb:nth-child(4)  { left: 32%; top: 0%; --b-idx: 3; }
+.marquee-bulb:nth-child(5)  { left: 42%; top: 0%; --b-idx: 4; }
+.marquee-bulb:nth-child(6)  { left: 52%; top: 0%; --b-idx: 5; }
+.marquee-bulb:nth-child(7)  { left: 62%; top: 0%; --b-idx: 6; }
+.marquee-bulb:nth-child(8)  { left: 72%; top: 0%; --b-idx: 7; }
+.marquee-bulb:nth-child(9)  { left: 82%; top: 0%; --b-idx: 8; }
+.marquee-bulb:nth-child(10) { left: 92%; top: 0%; --b-idx: 9; }
+
+/* Right edge: bulbs 11..16 (top -> bottom) */
+.marquee-bulb:nth-child(11) { left: 100%; top: 5%;  --b-idx: 10; }
+.marquee-bulb:nth-child(12) { left: 100%; top: 21%; --b-idx: 11; }
+.marquee-bulb:nth-child(13) { left: 100%; top: 37%; --b-idx: 12; }
+.marquee-bulb:nth-child(14) { left: 100%; top: 53%; --b-idx: 13; }
+.marquee-bulb:nth-child(15) { left: 100%; top: 69%; --b-idx: 14; }
+.marquee-bulb:nth-child(16) { left: 100%; top: 85%; --b-idx: 15; }
+
+/* Bottom edge: bulbs 17..26 (right -> left) */
+.marquee-bulb:nth-child(17) { left: 98%; top: 100%; --b-idx: 16; }
+.marquee-bulb:nth-child(18) { left: 88%; top: 100%; --b-idx: 17; }
+.marquee-bulb:nth-child(19) { left: 78%; top: 100%; --b-idx: 18; }
+.marquee-bulb:nth-child(20) { left: 68%; top: 100%; --b-idx: 19; }
+.marquee-bulb:nth-child(21) { left: 58%; top: 100%; --b-idx: 20; }
+.marquee-bulb:nth-child(22) { left: 48%; top: 100%; --b-idx: 21; }
+.marquee-bulb:nth-child(23) { left: 38%; top: 100%; --b-idx: 22; }
+.marquee-bulb:nth-child(24) { left: 28%; top: 100%; --b-idx: 23; }
+.marquee-bulb:nth-child(25) { left: 18%; top: 100%; --b-idx: 24; }
+.marquee-bulb:nth-child(26) { left: 8%;  top: 100%; --b-idx: 25; }
+
+/* Left edge: bulbs 27..32 (bottom -> top) */
+.marquee-bulb:nth-child(27) { left: 0%; top: 95%; --b-idx: 26; }
+.marquee-bulb:nth-child(28) { left: 0%; top: 79%; --b-idx: 27; }
+.marquee-bulb:nth-child(29) { left: 0%; top: 63%; --b-idx: 28; }
+.marquee-bulb:nth-child(30) { left: 0%; top: 47%; --b-idx: 29; }
+.marquee-bulb:nth-child(31) { left: 0%; top: 31%; --b-idx: 30; }
+.marquee-bulb:nth-child(32) { left: 0%; top: 15%; --b-idx: 31; }
+
+/* Rich CSS fallback chasing wave whenever vfx.js is not setting inline styles */
+.marquee-bulb:not([style]) {
+  animation: bulbChaseWave 1.6s ease-in-out infinite;
+  animation-delay: calc(var(--b-idx, 0) * -0.05s);
+}
+
+#bandit-cabinet.is-spinning .marquee-bulb:not([style]),
+#bandit-cabinet.is-fever .marquee-bulb:not([style]),
+#bandit-cabinet.win-tier-4 .marquee-bulb:not([style]),
+#bandit-cabinet.win-tier-5 .marquee-bulb:not([style]) {
+  animation-duration: 0.55s;
+}
+
+.marquee-bulb.is-lit,
+.marquee-bulb.lit,
+.marquee-bulb.active {
+  opacity: 1;
+  transform: scale(1.3);
+  filter: brightness(1.35);
+}
+
+@keyframes bulbChaseWave {
+  0%, 100% {
+    opacity: 0.32;
+    transform: scale(0.84);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.22);
+  }
+}
+
+/* ============================================================================
+ * 6. Illuminated Vegas Crown Sign (#marquee-header)
+ * ============================================================================ */
+#marquee-header {
+  position: relative;
+  z-index: 5;
+  text-align: center;
+  padding: 10px 18px 11px;
+  margin-bottom: 11px;
+  border-radius: 18px;
+  background:
+    radial-gradient(90% 100% at 50% 0%, rgba(255, 215, 0, 0.2) 0%, rgba(236, 72, 153, 0.12) 55%, rgba(12, 4, 24, 0.96) 100%);
+  border: 1.5px solid rgba(255, 215, 0, 0.48);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 220, 0.35),
+    0 6px 20px rgba(4, 1, 12, 0.65);
+}
+
+.marquee-crown-arch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.crown-jewel {
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  border-radius: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+}
+
+.crown-jewel.gold {
+  background: #ffd700;
+  box-shadow: 0 1px 8px rgba(255, 215, 0, 0.75);
+}
+
+.crown-jewel.ruby {
+  width: 10px;
+  height: 10px;
+  background: #ff2a5f;
+  box-shadow: 0 1px 10px rgba(255, 42, 95, 0.85);
+}
+
+.crown-jewel.cyan {
+  background: #38bdf8;
+  box-shadow: 0 1px 8px rgba(56, 189, 248, 0.75);
+}
+
+#marquee-banner-text {
+  margin: 0;
+  font-family: var(--oab-font-display);
+  font-size: clamp(21px, 2.5vw, 30px);
+  font-weight: 900;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  color: #fff6c4;
+  text-shadow:
+    0 2px 0 #b45309,
+    0 4px 12px rgba(255, 42, 95, 0.55),
+    0 2px 22px rgba(255, 215, 0, 0.5);
+}
+
+#bandit-cabinet.is-nearmiss #marquee-banner-text {
+  color: #ffe4e6;
+  text-shadow:
+    0 2px 0 #9f1239,
+    0 3px 16px rgba(255, 42, 95, 0.9);
+}
+
+#bandit-cabinet.is-fever #marquee-banner-text,
+#bandit-cabinet.win-tier-5 #marquee-banner-text {
+  color: #ffffff;
+  text-shadow:
+    0 2px 0 #d97706,
+    0 3px 16px rgba(56, 189, 248, 0.85),
+    0 4px 26px rgba(255, 215, 0, 0.9);
+}
+
+#marquee-sub-text {
+  margin: 3px auto 0;
+  max-width: 56ch;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #e9d8fd;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ============================================================================
+ * 7. Reel Bay (#reel-window, #reels-stage, .reel-glass-overlay, #payline-overlay)
+ * ============================================================================ */
+.reel-bay-shell {
+  position: relative;
+  z-index: 6;
+  padding: 0 26px;
+  margin-bottom: 12px;
+}
+
+.payline-rail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 22px;
+  pointer-events: none;
+  z-index: 12;
+}
+
+.payline-rail.left {
+  left: 0;
+}
+
+.payline-rail.right {
+  right: 0;
+}
+
+.payline-pip {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 20px;
+  height: 18px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  font-family: var(--oab-font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #0b0416;
+  background: var(--pip-color, #ffd700);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+}
+
+.payline-pip.is-active,
+.payline-pip.active {
+  transform: translate(-50%, -50%) scale(1.18);
+  box-shadow: 0 0 14px var(--pip-color, #ffd700), 0 2px 8px rgba(0, 0, 0, 0.6);
+  filter: brightness(1.2);
+}
+
+.pip-center {
+  --pip-color: #ffd700;
+  top: 50%;
+}
+
+.pip-top {
+  --pip-color: #38bdf8;
+  top: 21%;
+}
+
+.pip-bottom {
+  --pip-color: #34d399;
+  top: 79%;
+}
+
+.payline-rail.left .pip-diag-down {
+  --pip-color: #f472b6;
+  top: 8%;
+}
+
+.payline-rail.left .pip-diag-up {
+  --pip-color: #a78bfa;
+  top: 92%;
+}
+
+.payline-rail.right .pip-diag-up {
+  --pip-color: #a78bfa;
+  top: 8%;
+}
+
+.payline-rail.right .pip-diag-down {
+  --pip-color: #f472b6;
+  top: 92%;
+}
+
+#reel-window {
+  position: relative;
+  width: 100%;
+  height: 294px;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #080312;
+  border: 2.5px solid rgba(255, 215, 0, 0.62);
+  box-shadow:
+    inset 0 10px 24px rgba(0, 0, 0, 0.85),
+    inset 0 -10px 24px rgba(0, 0, 0, 0.85),
+    0 10px 26px rgba(3, 0, 10, 0.78);
+}
+
+#reels-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 0;
+  background:
+    linear-gradient(90deg,
+      rgba(255, 215, 0, 0.16) 0%,
+      rgba(16, 7, 30, 0.96) 32.8%,
+      rgba(255, 215, 0, 0.42) 33.3%,
+      rgba(16, 7, 30, 0.96) 33.9%,
+      rgba(16, 7, 30, 0.96) 66.1%,
+      rgba(255, 215, 0, 0.42) 66.7%,
+      rgba(16, 7, 30, 0.96) 67.3%,
+      rgba(255, 215, 0, 0.16) 100%);
+}
+
+#reels-stage canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  background: linear-gradient(180deg, #0d061b 0%, #1c0c36 50%, #0d061b 100%);
+  transition: box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+/* Near-miss Reel 3 spotlight pulse */
+#bandit-cabinet.is-nearmiss #reel-2,
+#reel-2.is-spotlight,
+#reel-2.nearmiss-spotlight,
+#reel-2.is-nearmiss {
+  box-shadow: inset 0 0 0 2.5px #ffd700, inset 0 0 26px rgba(255, 42, 95, 0.72);
+  filter: brightness(1.14);
+}
+
+/* Cylindrical 3D Drum Curvature Shading & Glossy Cabinet Glass Reflection */
+.reel-glass-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+  background:
+    linear-gradient(180deg,
+      rgba(4, 1, 10, 0.76) 0%,
+      rgba(8, 3, 18, 0.18) 18%,
+      rgba(255, 255, 255, 0.05) 48%,
+      rgba(255, 255, 255, 0) 54%,
+      rgba(8, 3, 18, 0.2) 82%,
+      rgba(4, 1, 10, 0.78) 100%),
+    linear-gradient(125deg,
+      rgba(255, 255, 255, 0.11) 0%,
+      rgba(255, 255, 255, 0.03) 26%,
+      transparent 38%);
+}
+
+.reel-center-hairline {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 3px;
+  margin-top: -1.5px;
+  background: #ffd700;
+  box-shadow: 0 0 10px #ffd700;
+}
+
+.reel-center-hairline.left {
+  left: 0;
+  border-radius: 0 3px 3px 0;
+}
+
+.reel-center-hairline.right {
+  right: 0;
+  border-radius: 3px 0 0 3px;
+}
+
+/* SVG Laser Payline Overlay */
+#payline-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 15;
+}
+
+#payline-overlay polyline,
+#payline-overlay path,
+#payline-overlay line {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 8px currentColor);
+}
+
+/* ============================================================================
+ * 8. 3D Mechanical Side Lever (#lever-assembly, #lever-base, #lever-arm, #lever-knob)
+ *    Driven smoothly by --lever-pull (0..1) and .is-pulled in 3D perspective
+ * ============================================================================ */
+#lever-assembly {
+  --p: clamp(0, var(--lever-pull, 0), 1);
+  position: absolute;
+  right: -68px;
+  top: 178px;
+  width: 68px;
+  height: 232px;
+  z-index: 18;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  outline: none;
+}
+
+#lever-assembly.is-pulled {
+  --p: clamp(0, var(--lever-pull, 1), 1);
+  cursor: grabbing;
+}
+
+#lever-assembly:active {
+  cursor: grabbing;
+}
+
+#lever-assembly:focus-visible #lever-knob {
+  outline: 3px solid var(--oab-gold);
+  outline-offset: 4px;
+}
+
+/* Side-mounted Chrome & Brass Pivot Housing */
+#lever-base {
+  position: absolute;
+  left: -3px;
+  top: 90px;
+  width: 32px;
+  height: 104px;
+  border-radius: 0 14px 14px 0;
+  background: linear-gradient(90deg, #64748b 0%, #e2e8f0 38%, #94a3b8 72%, #334155 100%);
+  border: 2px solid #eab308;
+  border-left: none;
+  box-shadow:
+    6px 10px 20px rgba(2, 0, 10, 0.72),
+    inset 0 2px 2px rgba(255, 255, 255, 0.65);
+  z-index: 1;
+}
+
+.lever-bolt {
+  position: absolute;
+  left: 9px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fef08a, #b45309);
+  border: 1px solid #451a03;
+}
+
+.lever-bolt.top { top: 8px; }
+.lever-bolt.bottom { bottom: 8px; }
+
+.lever-slot-groove {
+  position: absolute;
+  right: 6px;
+  top: 22px;
+  bottom: 22px;
+  width: 7px;
+  border-radius: 999px;
+  background: #090412;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.9);
+}
+
+.lever-pivot-drum {
+  position: absolute;
+  right: -7px;
+  top: 50%;
+  width: 18px;
+  height: 28px;
+  margin-top: -14px;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #f8fafc 0%, #cbd5e1 45%, #475569 100%);
+  border: 1.5px solid #eab308;
+  box-shadow: 2px 4px 10px rgba(0, 0, 0, 0.6);
+}
+
+/* Cylindrical Chrome Shaft foreshortening & tilting smoothly around pivot (36px, 142px) */
+#lever-arm {
+  position: absolute;
+  left: 30px;
+  bottom: 90px;
+  width: 12px;
+  height: 108px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #475569 0%, #f8fafc 36%, #cbd5e1 68%, #334155 100%);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  box-shadow: 4px 6px 12px rgba(0, 0, 0, 0.62);
+  transform-origin: 50% 100%;
+  transform:
+    translateX(calc(8px * sin(var(--p) * 142deg)))
+    scaleY(calc(cos(var(--p) * 142deg)));
+  z-index: 2;
+  will-change: transform;
+}
+
+/* Gleaming Ruby & Gold Sphere Knob projecting forward toward the viewer at mid-pull */
+#lever-knob {
+  position: absolute;
+  left: 12px;
+  top: 118px;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 32% 28%, #ffffff 0%, #ffd6e0 12%, #ff2a5f 44%, #9f1239 82%, #4c0519 100%);
+  border: 2px solid #fde047;
+  box-shadow:
+    0 10px 22px rgba(0, 0, 0, 0.72),
+    0 2px 18px rgba(255, 42, 95, 0.68),
+    inset -4px -6px 12px rgba(60, 4, 24, 0.75);
+  transform:
+    translate(
+      calc(8px * sin(var(--p) * 142deg)),
+      calc(-108px * cos(var(--p) * 142deg))
+    )
+    scale(calc(1 + 0.26 * sin(var(--p) * 142deg)));
+  transition: box-shadow 0.16s ease;
+  z-index: 4;
+  will-change: transform;
+}
+
+#lever-assembly:hover #lever-knob {
+  box-shadow:
+    0 12px 24px rgba(0, 0, 0, 0.76),
+    0 2px 26px rgba(255, 215, 0, 0.82),
+    inset -4px -6px 12px rgba(60, 4, 24, 0.72);
+}
+
+.lever-knob-collar {
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  width: 18px;
+  height: 7px;
+  margin-left: -9px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b45309, #fef08a, #b45309);
+  border: 1px solid #451a03;
+}
+
+/* ============================================================================
+ * 9. Arcade Control Deck (#fever-panel, #btn-spin, Hype Telemetry)
+ * ============================================================================ */
+.control-deck {
+  position: relative;
+  z-index: 6;
+  display: grid;
+  grid-template-columns: minmax(0, 1.26fr) auto minmax(0, 1.06fr);
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  margin-bottom: 11px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(26, 12, 46, 0.96) 0%, rgba(13, 6, 26, 0.98) 100%);
+  border: 1.5px solid rgba(203, 184, 230, 0.24);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 8px 20px rgba(2, 0, 10, 0.62);
+}
+
+/* Fever Overdrive Gauge */
+#fever-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.fever-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fever-icon {
+  color: #fb923c;
+  font-size: 12.5px;
+  flex: none;
+}
+
+#bandit-cabinet.is-fever .fever-icon {
+  color: #38bdf8;
+  animation: feverFlamePulse 0.45s ease-in-out infinite alternate;
+}
+
+@keyframes feverFlamePulse {
+  from { transform: scale(0.95); }
+  to { transform: scale(1.22); }
+}
+
+#fever-status-text {
+  font-family: var(--oab-font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  color: #fde68a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#bandit-cabinet.is-fever #fever-status-text {
+  color: #e0f2fe;
+}
+
+#fever-meter-track {
+  position: relative;
+  width: 100%;
+  height: 16px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #070310;
+  border: 1.5px solid rgba(255, 215, 0, 0.36);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+
+#fever-meter-fill {
+  height: 100%;
+  width: 0%;
+  max-width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ff2a5f 0%, #f59e0b 52%, #fde047 82%, #38bdf8 100%);
+  box-shadow: 0 0 14px rgba(255, 215, 0, 0.65);
+  transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#bandit-cabinet.is-fever #fever-meter-fill {
+  width: 100% !important;
+  background: linear-gradient(90deg, #38bdf8 0%, #ec4899 50%, #fde047 100%);
+  background-size: 200% 100%;
+  animation: feverBarFlow 0.8s linear infinite;
+}
+
+@keyframes feverBarFlow {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+
+.fever-meter-ticks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: linear-gradient(
+    90deg,
+    transparent 24%,
+    rgba(10, 4, 20, 0.55) 25%,
+    transparent 26%,
+    transparent 49%,
+    rgba(10, 4, 20, 0.55) 50%,
+    transparent 51%,
+    transparent 74%,
+    rgba(10, 4, 20, 0.55) 75%,
+    transparent 76%
+  );
+}
+
+/* Giant Tactile 3D Illuminated Push-Button (#btn-spin) */
+.spin-pedestal {
+  padding: 4px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #e2e8f0 0%, #64748b 55%, #1e293b 100%);
+  box-shadow:
+    0 8px 18px rgba(0, 0, 0, 0.72),
+    inset 0 1px 1px rgba(255, 255, 255, 0.8);
+}
+
+#btn-spin {
+  position: relative;
+  display: block;
+  width: 134px;
+  height: 60px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: #7f1d1d;
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+}
+
+#btn-spin .spin-cap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background:
+    radial-gradient(85% 90% at 50% 18%, rgba(255, 255, 255, 0.42) 0%, transparent 48%),
+    linear-gradient(180deg, #ffd700 0%, #f59e0b 32%, #ff2a5f 100%);
+  border: 2px solid #fff3b0;
+  box-shadow:
+    0 6px 0 #9f1239,
+    0 10px 22px rgba(255, 42, 95, 0.52),
+    inset 0 2px 3px rgba(255, 255, 255, 0.75);
+  transform: translateY(-4px);
+  transition: transform 0.09s ease, box-shadow 0.12s ease, filter 0.15s ease;
+}
+
+#btn-spin:hover:not(:disabled) .spin-cap {
+  filter: brightness(1.08);
+  box-shadow:
+    0 6px 0 #9f1239,
+    0 12px 28px rgba(255, 215, 0, 0.66),
+    inset 0 2px 4px rgba(255, 255, 255, 0.85);
+}
+
+#btn-spin:active:not(:disabled) .spin-cap,
+#bandit-cabinet.is-spinning #btn-spin .spin-cap {
+  transform: translateY(1px);
+  box-shadow:
+    0 1px 0 #9f1239,
+    0 4px 12px rgba(255, 42, 95, 0.45),
+    inset 0 2px 3px rgba(255, 255, 255, 0.6);
+}
+
+#btn-spin:focus-visible {
+  outline: 3px solid var(--oab-cyan);
+  outline-offset: 4px;
+}
+
+#btn-spin:disabled {
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+.spin-label {
+  font-family: var(--oab-font-display);
+  font-size: 23px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0.03em;
+  color: #19051e;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.spin-hint {
+  margin-top: 2px;
+  font-family: var(--oab-font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: rgba(25, 5, 30, 0.82);
+}
+
+/* Hype Telemetry Readouts (Zero Currency!) */
+.telemetry-cluster {
+  display: grid;
+  grid-template-columns: minmax(0, 0.84fr) minmax(0, 0.84fr) minmax(0, 1.32fr);
+  gap: 5px;
+}
+
+.telemetry-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 4px;
+  border-radius: 11px;
+  background: #080311;
+  border: 1px solid rgba(203, 184, 230, 0.2);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.8);
+  text-align: center;
+  min-width: 0;
+}
+
+.telemetry-label {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #c4b5fd;
+  line-height: 1.1;
+  margin-bottom: 3px;
+}
+
+.telemetry-cell strong {
+  font-family: var(--oab-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 14.5px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: #f8fafc;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.telemetry-cell.streak strong {
+  color: #38bdf8;
+}
+
+.telemetry-cell.streak strong.is-hot {
+  color: #fb923c;
+  text-shadow: 0 0 10px rgba(251, 146, 60, 0.65);
+}
+
+.telemetry-cell.best strong {
+  font-size: 12px;
+  letter-spacing: -0.02em;
+  color: #ffd700;
+}
+
+/* ============================================================================
+ * 10. Collectible Symbol Combo Showcase (#trophy-panel -> #trophy-grid)
+ * ============================================================================ */
+#trophy-panel {
+  position: relative;
+  z-index: 6;
+  padding: 9px 10px 10px;
+  border-radius: 16px;
+  background: rgba(11, 5, 22, 0.92);
+  border: 1px solid rgba(255, 215, 0, 0.25);
+}
+
+.trophy-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 7px;
+  flex-wrap: wrap;
+}
+
+.trophy-panel-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--oab-font-display);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--oab-gold-soft);
+}
+
+.trophy-panel-title i {
+  color: var(--oab-gold);
+}
+
+.trophy-panel-sub {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--oab-muted);
+}
+
+#trophy-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+  min-height: 76px;
+}
+
+#trophy-grid > * {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  padding: 6px 3px;
+  border-radius: 11px;
+  background: rgba(24, 11, 44, 0.72);
+  border: 1px solid rgba(203, 184, 230, 0.16);
+  text-align: center;
+  min-width: 0;
+  opacity: 0.64;
+  filter: saturate(0.68);
+  transition: transform 0.18s ease, opacity 0.2s ease, filter 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+#trophy-grid svg {
+  width: 30px;
+  height: 30px;
+  max-width: 32px;
+  max-height: 32px;
+  display: block;
+  flex: none;
+}
+
+#trophy-grid > * span,
+#trophy-grid > * small,
+#trophy-grid > * .trophy-name {
+  display: block;
+  width: 100%;
+  min-height: 2.24em;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+  color: #e9d8fd;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+#trophy-grid > * strong,
+#trophy-grid > * b,
+#trophy-grid > * em,
+#trophy-grid > * .trophy-count,
+#trophy-grid > * .trophy-badge,
+#trophy-grid > * .hit-count {
+  font-family: var(--oab-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.1;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(9, 4, 18, 0.85);
+  color: #fde68a;
+  border: 1px solid rgba(255, 215, 0, 0.24);
+}
+
+/* Unlocked & Newly Hit Trophy Slot States */
+#trophy-grid > *.is-unlocked,
+#trophy-grid > *.unlocked,
+#trophy-grid > *.has-hits,
+#trophy-grid > *.active,
+#trophy-grid > *[data-unlocked="true"],
+#trophy-grid > *[data-hits]:not([data-hits="0"]),
+#trophy-grid > *[data-count]:not([data-count="0"]) {
+  opacity: 1;
+  filter: saturate(1.1);
+  background: linear-gradient(180deg, rgba(50, 20, 82, 0.92) 0%, rgba(22, 9, 40, 0.96) 100%);
+  border-color: rgba(255, 215, 0, 0.58);
+  box-shadow: 0 4px 14px rgba(255, 215, 0, 0.2);
+}
+
+#trophy-grid > *.is-hit,
+#trophy-grid > *.just-hit,
+#trophy-grid > *.is-new,
+#trophy-grid > *.pulse,
+#trophy-grid > *.trophy-hit,
+#trophy-grid > *.pop {
+  opacity: 1;
+  filter: saturate(1.2);
+  border-color: #fff3b0;
+  animation: trophyHitPop 0.56s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes trophyHitPop {
+  0% { transform: scale(0.88); }
+  45% { transform: scale(1.14) translateY(-4px); box-shadow: 0 8px 22px rgba(255, 215, 0, 0.55); }
+  100% { transform: scale(1) translateY(0); }
+}
+
+/* ============================================================================
+ * 11. Theatrical Win Celebration Banner (#win-banner-overlay, z-index: 55)
+ *     Docked across lower stage apron so blazing 777 reels & payline lasers
+ *     remain 100% visible above the crest!
+ * ============================================================================ */
+#win-banner-overlay {
+  --tier-accent: #34d399;
+  --tier-secondary: #ffd700;
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 20px 16px clamp(22px, 4vh, 44px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.2s ease, visibility 0.2s ease;
+}
+
+#win-banner-overlay.is-active {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+#win-banner-overlay[data-tier="1"] {
+  --tier-accent: #34d399;
+  --tier-secondary: #fde047;
+}
+
+#win-banner-overlay[data-tier="2"] {
+  --tier-accent: #38bdf8;
+  --tier-secondary: #f472b6;
+}
+
+#win-banner-overlay[data-tier="3"] {
+  --tier-accent: #c084fc;
+  --tier-secondary: #ffd700;
+}
+
+#win-banner-overlay[data-tier="4"] {
+  --tier-accent: #f472b6;
+  --tier-secondary: #ffd700;
+}
+
+#win-banner-overlay[data-tier="5"] {
+  --tier-accent: #ffd700;
+  --tier-secondary: #ff2a5f;
+}
+
+/* Rotating Prismatic Sunburst Rays behind the Win Crest */
+.win-sunburst {
+  position: absolute;
+  bottom: -110px;
+  left: 50%;
+  width: 640px;
+  height: 640px;
+  margin-left: -320px;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0.44;
+  background: repeating-conic-gradient(
+    from 0deg,
+    var(--tier-accent) 0deg 8deg,
+    transparent 8deg 20deg,
+    var(--tier-secondary) 20deg 26deg,
+    transparent 26deg 40deg
+  );
+  -webkit-mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.95) 12%, rgba(0, 0, 0, 0.35) 48%, transparent 70%);
+  mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.95) 12%, rgba(0, 0, 0, 0.35) 48%, transparent 70%);
+  animation: sunburstSpin 14s linear infinite;
+}
+
+#win-banner-overlay[data-tier="4"] .win-sunburst,
+#win-banner-overlay[data-tier="5"] .win-sunburst {
+  opacity: 0.68;
+  animation-duration: 8s;
+}
+
+@keyframes sunburstSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.win-plaque {
+  position: relative;
+  z-index: 2;
+  width: min(100%, 590px);
+  padding: 16px 24px 18px;
+  border-radius: 24px;
+  text-align: center;
+  background:
+    radial-gradient(110% 100% at 50% 0%, rgba(255, 215, 0, 0.22) 0%, rgba(18, 7, 36, 0.96) 62%),
+    rgba(12, 5, 24, 0.96);
+  border: 2.5px solid var(--tier-accent);
+  box-shadow:
+    0 20px 48px rgba(2, 0, 10, 0.88),
+    0 6px 36px color-mix(in srgb, var(--tier-accent) 56%, transparent),
+    inset 0 2px 0 rgba(255, 255, 255, 0.35);
+  transform: translateY(16px) scale(0.92);
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#win-banner-overlay.is-active .win-plaque {
+  transform: translateY(0) scale(1);
+}
+
+#win-tier-badge {
+  display: inline-block;
+  padding: 4px 14px;
+  border-radius: 999px;
+  font-family: var(--oab-font-mono);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: var(--tier-accent);
+  color: #12051e;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.45);
+}
+
+#win-title {
+  margin: 8px 0 10px;
+  font-family: var(--oab-font-display);
+  font-size: clamp(28px, 4.2vw, 46px);
+  font-weight: 900;
+  line-height: 1.04;
+  letter-spacing: -0.025em;
+  text-transform: uppercase;
+  color: #fff9db;
+  text-shadow:
+    0 3px 0 #9a3412,
+    0 6px 20px rgba(0, 0, 0, 0.72),
+    0 2px 24px var(--tier-accent);
+}
+
+#win-banner-overlay[data-tier="5"] #win-title {
+  font-size: clamp(32px, 4.6vw, 52px);
+  color: #ffffff;
+  text-shadow:
+    0 3px 0 #b45309,
+    0 6px 0 #7f1d1d,
+    0 8px 28px rgba(255, 215, 0, 0.92);
+}
+
+#win-combos-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+#win-combos-list > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(26, 11, 48, 0.92);
+  border: 1px solid rgba(255, 215, 0, 0.42);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #fdf4ff;
+}
+
+#win-combos-list svg {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
+/* ============================================================================
+ * 12. Responsive Breakpoints & Reduced Motion
+ * ============================================================================ */
+@media (max-width: 1180px) {
+  .showtime-drawer {
+    top: 58px;
+    right: 12px;
+    left: 12px;
+    width: auto;
+  }
+
+  .showtime-drawer-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  }
+}
+
+@media (max-width: 820px) {
+  #bandit-stage {
+    padding: 12px 54px 20px 12px;
+    align-items: flex-start;
+  }
+
+  #bandit-cabinet {
+    padding: 16px 14px 15px;
+    border-radius: 22px;
+  }
+
+  #reel-window {
+    height: 236px;
+  }
+
+  #lever-assembly {
+    right: -48px;
+    top: 146px;
+    transform: scale(0.74);
+    transform-origin: left center;
+  }
+
+  .control-deck {
+    grid-template-columns: 1fr;
+    justify-items: stretch;
+    gap: 10px;
+  }
+
+  .spin-pedestal {
+    justify-self: center;
+  }
+
+  #trophy-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .oab-top-pill span {
+    display: none;
+  }
+
+  .oab-top-pill {
+    width: 34px;
+    padding: 0;
+  }
+
+  .gt-topbar .gt-brand {
+    font-size: 14.5px;
+  }
+
+  #reel-window {
+    height: 204px;
+  }
+
+  #marquee-sub-text {
+    white-space: normal;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee-bulb:not([style]),
+  .win-sunburst,
+  #bandit-cabinet.is-fever,
+  #bandit-cabinet.is-nearmiss,
+  #bandit-cabinet.win-tier-4,
+  #bandit-cabinet.win-tier-5 {
+    animation: none !important;
+  }
+}
