@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>Echo Chess &middot; GreenThumbGames</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,600;0,700;1,600&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../shared/menu.css?v=20261209g">
+  <link rel="stylesheet" href="style.css?v=20261230">
+</head>
+<body>
+  <header class="topbar gt-topbar">
+    <a class="gt-back" href="../index.html">&larr; Spieleübersicht</a>
+    <span class="gt-brand">GreenThumb<span>Games</span></span>
+  </header>
+
+  <main class="ec-main">
+    <!-- Startmenü -->
+    <section id="screen-menu" class="screen active">
+      <div class="gt-hero">
+        <div class="gt-hero-head">
+          <h1 class="title gt-title">Echo <span class="ec-hero-accent">Chess</span></h1>
+          <span class="gt-pill">Online, Lokal &amp; KI &middot; 1&ndash;2 Spieler</span>
+        </div>
+        <p class="lead gt-lead">
+          Jeder Zug eines Offiziers hinterlässt einen <b>Zeitschatten (Echo)</b> auf seinem Startfeld.
+          Rufe deine Figur zurück, schlage aus dem Echo heraus oder zertrete gegnerische Echos für <b>Chrono-Stasis</b>.
+        </p>
+      </div>
+
+      <div class="gt-menu-grid">
+        <div class="panel gt-panel">
+          <h2>Spiel starten</h2>
+          <p class="gt-sub">Spiele zu zweit am selben Gerät, online per 5-stelligem Raumcode oder direkt gegen die Echo-KI.</p>
+
+          <div class="ec-mode-cards">
+            <button class="ec-mode-btn primary" id="btn-local" type="button">
+              <strong>Lokal (2 Spieler)</strong>
+              <span>Klassisch zu zweit an einem Bildschirm.</span>
+            </button>
+            <button class="ec-mode-btn" id="btn-host" type="button">
+              <strong>Online erstellen</strong>
+              <span>Raumcode &amp; Einladungslink für Freunde.</span>
+            </button>
+            <button class="ec-mode-btn" id="btn-join" type="button">
+              <strong>Online beitreten</strong>
+              <span>Mit 5-stelligem Raumcode einsteigen.</span>
+            </button>
+            <button class="ec-mode-btn" id="btn-bot" type="button">
+              <strong>Gegen KI spielen</strong>
+              <span>Teste Taktiken gegen den Chrono-Bot.</span>
+            </button>
+          </div>
+
+          <div class="ec-bot-row">
+            <label for="bot-difficulty">
+              KI-Stärke:
+              <select id="bot-difficulty" class="ec-select">
+                <option value="easy">Leicht</option>
+                <option value="normal" selected>Mittel</option>
+                <option value="hard">Stark</option>
+              </select>
+            </label>
+            <label for="bot-color">
+              Deine Farbe (KI):
+              <select id="bot-color" class="ec-select">
+                <option value="w" selected>Weiß (Beginnt)</option>
+                <option value="b">Schwarz</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div class="panel gt-panel">
+          <h2>Regeln in 30 Sekunden</h2>
+          <ul class="rules gt-rules">
+            <li><b>Echtes Schach als Basis:</b> Alle klassischen Regeln gelten (Schach, Schachmatt, Patt, Rochade, En Passant, Bauernumwandlung).</li>
+            <li><b>Zeitschatten (Echo):</b> Zieht ein Offizier (Springer, Läufer, Turm, Dame), bleibt auf dem Startfeld ein <b>Echo</b> zurück (max. 1 Echo pro Spieler). Echos blockieren keine Linien.</li>
+            <li><b>Rückruf &amp; Echo-Schlag:</b> Wähle deine Figur oder klicke ihr Echo an, um sie <b>zurückzuteleportieren</b> (gelber Rahmen) oder <b>direkt aus dem Echo heraus zu schlagen</b> (roter Ring, +1 Energie).</li>
+            <li><b>Zertreten &amp; Resonanz:</b> Ziehst du auf ein gegnerisches Echo, zerschlägst du es (<b>+1 Energie</b>). Schlägst du auf einem der 4 goldenen Mittelfelder (<code>d4, e4, d5, e5</code>), gibt es ebenfalls <b>+1 Energie</b>.</li>
+            <li><b>Chrono-Stasis (2 Energie):</b> Als <i>freie Bonusaktion</i> vor deinem Zug frierst du eine gegnerische Figur (nicht den König) für deren nächsten Zug ein.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Host: Farbwahl -->
+    <section id="screen-host" class="screen">
+      <div class="gt-hero">
+        <h1 class="title gt-title">Farbe <span class="ec-hero-accent">wählen</span></h1>
+        <p class="lead gt-lead">Entscheide als Host, wer mit Weiß beginnt.</p>
+      </div>
+      <div class="panel gt-panel">
+        <div class="role-grid">
+          <button class="role" data-role="host-w" type="button"><strong>Ich spiele Weiß</strong><span>Goldenes Echo &middot; ich mache den ersten Zug.</span></button>
+          <button class="role" data-role="guest-w" type="button"><strong>Mein Freund spielt Weiß</strong><span>Ich spiele Schwarz (Cyan-Echo).</span></button>
+          <button class="role" data-role="random" type="button"><strong>Zufällig</strong><span>Die Farben werden beim Beitritt gelost.</span></button>
+        </div>
+        <div class="gt-footer-bar">
+          <button class="btn gt-btn ghost" data-back type="button">Zurück</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Host: Warten -->
+    <section id="screen-wait" class="screen">
+      <div class="gt-shell--narrow" style="margin:0 auto">
+        <div class="gt-hero">
+          <div class="gt-hero-head">
+            <h1 class="title gt-title">Raum <span class="ec-hero-accent">geöffnet</span></h1>
+            <span class="gt-pill">Online &middot; 2 Spieler</span>
+          </div>
+          <p class="lead gt-lead">Teile den Code oder Link mit deinem Mitspieler.</p>
+        </div>
+        <div class="panel gt-panel">
+          <div class="gt-code-hero">
+            <span class="gt-code-hero-label">Raumcode</span>
+            <div class="code-box gt-code-value" id="host-code">…</div>
+            <div class="gt-copy-row">
+              <button class="btn gt-btn sm" id="copy-code" type="button">Code kopieren</button>
+              <button class="btn gt-btn sm" id="copy-link" type="button">Link kopieren</button>
+            </div>
+          </div>
+          <p class="status-line gt-status" id="wait-status">Verbinde mit Relays…</p>
+          <div class="gt-footer-bar">
+            <button class="btn gt-btn ghost" data-leave type="button">Abbrechen</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Gast: Code eingeben -->
+    <section id="screen-join" class="screen">
+      <div class="gt-shell--narrow" style="margin:0 auto">
+        <div class="gt-hero">
+          <h1 class="title gt-title">Spiel <span class="ec-hero-accent">beitreten</span></h1>
+          <p class="lead gt-lead">Gib den 5-stelligen Raumcode ein.</p>
+        </div>
+        <div class="panel gt-panel">
+          <label class="gt-field"><span>Raumcode</span>
+            <input id="join-code" class="code-input gt-code-input" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE" aria-label="Raumcode">
+          </label>
+          <p class="error gt-error" id="join-error" role="alert"></p>
+          <div class="gt-footer-bar">
+            <button class="btn gt-btn ghost" data-leave type="button">Zurück</button>
+            <button class="btn gt-btn primary" id="join-go" type="button">Beitreten</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Spielbrett -->
+    <section id="screen-game" class="screen">
+      <div class="game-layout">
+        <div class="board-col">
+          <!-- Oberer Spieler -->
+          <div class="player-strip" id="strip-top">
+            <div class="player-id">
+              <span class="player-swatch b" id="swatch-top"></span>
+              <span class="player-name" id="name-top">Schwarz</span>
+              <div class="player-captured" id="cap-top"></div>
+            </div>
+            <div class="energy-meter" title="Chrono-Energie (2 für Stasis)">
+              <span class="energy-label">Chrono</span>
+              <div class="energy-pips" id="energy-top"></div>
+            </div>
+          </div>
+
+          <!-- Status & Stasis -->
+          <div class="action-strip">
+            <div class="status-pill" id="status-pill">Weiß ist am Zug</div>
+            <button class="stasis-btn" id="btn-stasis" type="button" disabled>
+              <span aria-hidden="true">&#10052;</span>
+              <span id="stasis-label">Stasis (2 Energie)</span>
+            </button>
+          </div>
+
+          <!-- 8x8 Brett -->
+          <div class="board-shell">
+            <div class="board-stage">
+              <div class="board-grid" id="board" role="grid" aria-label="Echo Chess 8x8 Spielbrett"></div>
+              <svg class="board-overlay" id="board-overlay" viewBox="0 0 800 800" preserveAspectRatio="none" aria-hidden="true"></svg>
+            </div>
+          </div>
+
+          <!-- Unterer Spieler -->
+          <div class="player-strip" id="strip-bottom">
+            <div class="player-id">
+              <span class="player-swatch w" id="swatch-bottom"></span>
+              <span class="player-name" id="name-bottom">Weiß</span>
+              <div class="player-captured" id="cap-bottom"></div>
+            </div>
+            <div class="energy-meter" title="Chrono-Energie (2 für Stasis)">
+              <span class="energy-label">Chrono</span>
+              <div class="energy-pips" id="energy-bottom"></div>
+            </div>
+          </div>
+
+          <div class="game-controls">
+            <button class="ec-btn" id="btn-flip" type="button">Brett drehen</button>
+            <button class="ec-btn" id="btn-mute" type="button">Ton: An</button>
+            <button class="ec-btn primary" id="btn-rematch" type="button" hidden>Neues Spiel</button>
+            <button class="ec-btn danger" id="btn-resign" type="button">Aufgeben</button>
+            <button class="ec-btn" data-leave type="button">Menü</button>
+          </div>
+        </div>
+
+        <!-- Seitenleiste -->
+        <aside class="side-panel" aria-label="Spielinformationen">
+          <div class="ec-card">
+            <div class="ec-card-head">
+              <h2>Zugverlauf</h2>
+              <span class="mode-tag" id="mode-tag">Lokal</span>
+            </div>
+            <ol class="history-list" id="history-list"></ol>
+            <p class="history-empty" id="history-empty">Noch keine Züge gespielt.</p>
+          </div>
+
+          <div class="ec-card">
+            <div class="ec-card-head">
+              <h2>Echo-Legende</h2>
+            </div>
+            <div class="legend-list">
+              <div class="legend-row">
+                <span class="legend-dot" style="background:#f59e0b"></span>
+                <span><b>Echo-Rückruf (↺):</b> Figur springt auf ihr eigenes Echo-Feld zurück.</span>
+              </div>
+              <div class="legend-row">
+                <span class="legend-dot" style="background:#fb7185"></span>
+                <span><b>Echo-Schlag (⚡):</b> Figur schlägt direkt aus dem Echo heraus (+1 Chrono).</span>
+              </div>
+              <div class="legend-row">
+                <span class="legend-dot" style="background:#7dd3fc"></span>
+                <span><b>Stasis (❄):</b> 2 Chrono-Energie frieren eine gegnerische Figur 1 Zug ein.</span>
+              </div>
+              <div class="legend-row">
+                <span class="legend-dot" style="border:1.5px solid #f59e0b; background:transparent"></span>
+                <span><b>Resonanzfelder (d4–e5):</b> Schlagen im Zentrum bringt +1 Chrono.</span>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <!-- Bauernumwandlung -->
+  <div class="modal-backdrop" id="promo-modal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="promo-title">
+      <h3 id="promo-title">Bauernumwandlung</h3>
+      <p>Wähle die Figur, in die sich dein Bauer verwandelt.</p>
+      <div class="promo-grid" id="promo-grid"></div>
+    </div>
+  </div>
+
+  <!-- Spielende -->
+  <div class="modal-backdrop" id="end-modal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="end-title">
+      <h3 id="end-title">Spiel beendet</h3>
+      <p id="end-sub"></p>
+      <div class="modal-actions">
+        <button class="ec-btn primary" id="end-rematch" type="button">Noch eine Runde</button>
+        <button class="ec-btn" id="end-close" type="button">Brett ansehen</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+  <script src="../shared/room.js?v=20261209"></script>
+  <script src="engine.js?v=20261230"></script>
+  <script src="pieces.js?v=20261230"></script>
+  <script src="sound.js?v=20261230"></script>
+  <script src="app.js?v=20261230"></script>
+</body>
+</html>

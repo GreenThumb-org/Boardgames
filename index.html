@@ -451,6 +451,7 @@
         <button class="filter-pill" data-filter="action" type="button">Action &amp; 3D</button>
         <button class="filter-pill" data-filter="party" type="button">Party &amp; Social</button>
         <button class="filter-pill" data-filter="solo" type="button">Solo möglich</button>
+        <button class="filter-pill" data-filter="tools" type="button">Tools</button>
       </div>
       <div class="search-wrap">
         <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
@@ -478,7 +479,7 @@
       const DEFAULT_REPO = { owner: 'GreenThumb-org', repo: 'Boardgames' };
       const FALLBACK_FOLDERS = [
         '3ManChess', 'AmoungThumb', 'ArchitectVsRunner', 'Battleship',
-        'ChessVSCheckers', 'Flottenkampf', 'MenschAergereDichNicht', 'PaiSho',
+        'ChessVSCheckers', 'EchoChess', 'FileDrop', 'Flottenkampf', 'MenschAergereDichNicht', 'PaiSho',
         'PlanetForge', 'PosePop', 'PrismDuel', 'SacraficialChess', 'SlowRoads',
         'StickBrawl', 'ThumbParty', 'Ubongo', 'UltimateTTT', 'VoxelBlade'
       ];
@@ -488,6 +489,8 @@
         'ArchitectVsRunner': 'board',
         'Battleship': 'board',
         'ChessVSCheckers': 'board',
+        'EchoChess': 'board',
+        'FileDrop': 'tools',
         'Flottenkampf': 'board',
         'MenschAergereDichNicht': 'board',
         'PaiSho': 'board',
@@ -657,11 +660,12 @@
         let folders = await discoverFromDirectoryListing();
         if (folders.length === 0) folders = await discoverFromGitHubApi();
         if (folders.length > 0) {
-          saveCachedFolders(folders);
-          return folders;
+          const merged = filterFolders(folders.concat(FALLBACK_FOLDERS));
+          saveCachedFolders(merged);
+          return merged;
         }
         const cached = readCachedFolders();
-        return cached.length > 0 ? cached : FALLBACK_FOLDERS;
+        return cached.length > 0 ? filterFolders(cached.concat(FALLBACK_FOLDERS)) : FALLBACK_FOLDERS;
       }
 
       function cardCategory(card) {

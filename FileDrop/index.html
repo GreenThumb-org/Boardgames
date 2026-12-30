@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>ThumbDrop – Datei- &amp; Ordner-Raum | GreenThumbGames</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="../shared/menu.css?v=20261230">
+  <link rel="stylesheet" href="style.css?v=20261230">
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js"></script>
+  <script src="../shared/menu-helpers.js?v=20261230"></script>
+  <script src="zip.js?v=20261230"></script>
+  <script src="net.js?v=20261230"></script>
+  <script src="app.js?v=20261230"></script>
+</head>
+<body>
+  <header class="topbar gt-topbar">
+    <a class="gt-back" href="../index.html">&larr; Spieleübersicht</a>
+    <span class="gt-brand">GreenThumb<span>Games</span></span>
+  </header>
+
+  <main class="fd-main">
+    <!-- 1. LOBBY SCREEN -->
+    <section id="screen-lobby" class="gt-shell">
+      <div class="gt-hero">
+        <div class="gt-hero-head">
+          <h1 class="gt-title">Thumb<span>Drop</span></h1>
+          <span class="gt-pill"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> P2P &middot; WSS-Relay</span>
+        </div>
+        <p class="gt-lead">
+          Datei- &amp; Ordner-Raum über jedes Netzwerk — direkt per P2P WebRTC mit automatischem WSS-Relay-Fallback, ohne Account und ohne Upload-Server.
+        </p>
+      </div>
+
+      <div class="gt-menu-grid">
+        <div class="gt-panel">
+          <h2>Raum starten oder beitreten</h2>
+          <p class="gt-sub">Öffne einen neuen Transfer-Raum mit 5-stelligem Code oder tritt per Code bzw. Einladungslink bei.</p>
+
+          <label class="gt-field" for="input-name">
+            <span>Anzeigename</span>
+            <input id="input-name" class="gt-input" type="text" maxlength="24" placeholder="z. B. Alice" autocomplete="nickname" spellcheck="false">
+          </label>
+
+          <button id="btn-create-room" class="gt-btn primary fd-btn-block" type="button">
+            <i class="fa-solid fa-plus" aria-hidden="true"></i>
+            <span>Raum erstellen</span>
+          </button>
+
+          <div class="fd-divider"><span>oder bestehenden Raum öffnen</span></div>
+
+          <form id="form-join-room" class="fd-join-form" autocomplete="off">
+            <label class="gt-field" for="input-join-code">
+              <span>5-stelliger Raumcode oder Einladungslink</span>
+              <div class="fd-join-row">
+                <input id="input-join-code" class="gt-input fd-join-input" type="text" maxlength="180" placeholder="ABCDE oder Link…" spellcheck="false">
+                <button id="btn-join-room" class="gt-btn" type="submit">
+                  <i class="fa-solid fa-arrow-right-to-bracket" aria-hidden="true"></i>
+                  <span>Raum beitreten</span>
+                </button>
+              </div>
+            </label>
+          </form>
+
+          <p id="lobby-error" class="gt-error hidden" role="alert"></p>
+        </div>
+
+        <div class="gt-panel">
+          <h2>Direkt von Browser zu Browser</h2>
+          <p class="gt-sub">Dateien bleiben lokal in deinem Browser, bis ein Empfänger im Raum den Download annimmt.</p>
+
+          <ul class="fd-spec-list">
+            <li>
+              <span class="fd-spec-icon" aria-hidden="true"><i class="fa-solid fa-bolt"></i></span>
+              <div>
+                <strong>P2P WebRTC + WSS-Relay-Fallback</strong>
+                <p>Schneller Direktkanal im selben oder offenen Netz; automatischer Wechsel auf binäres WSS-Relay hinter VPNs und strengen Firewalls.</p>
+              </div>
+            </li>
+            <li>
+              <span class="fd-spec-icon" aria-hidden="true"><i class="fa-solid fa-folder-tree"></i></span>
+              <div>
+                <strong>Dateien &amp; komplette Ordnerstrukturen</strong>
+                <p>Ziehe einzelne Dateien oder ganze Ordner samt Unterordnern hinein — Ordner und Mehrfachauswahlen werden direkt als <code>.zip</code> gebündelt.</p>
+              </div>
+            </li>
+            <li>
+              <span class="fd-spec-icon" aria-hidden="true"><i class="fa-solid fa-hand-holding-hand"></i></span>
+              <div>
+                <strong>Gezielte Freigabe mit Annahme</strong>
+                <p>Teile an alle im Raum oder gezielt an eine Person. Daten fließen erst, wenn der Empfänger auf <em>Annehmen &amp; Herunterladen</em> klickt.</p>
+              </div>
+            </li>
+            <li>
+              <span class="fd-spec-icon" aria-hidden="true"><i class="fa-solid fa-shield-halved"></i></span>
+              <div>
+                <strong>SHA-256 Integritätsprüfung</strong>
+                <p>Jedes empfangene Paket wird vor dem Speichern automatisch gegen die SHA-256-Prüfsumme des Senders verifiziert.</p>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. ACTIVE ROOM SCREEN -->
+    <section id="screen-room" class="fd-workspace hidden" aria-label="Aktiver Transfer-Raum">
+      <!-- Room Status & Invite Strip -->
+      <div class="fd-room-strip">
+        <div class="fd-strip-left">
+          <div class="fd-code-chip" title="5-stelliger Raumcode">
+            <span class="fd-code-prefix">Raum</span>
+            <strong id="room-code" class="fd-code-digits">-----</strong>
+          </div>
+
+          <div class="fd-invite-actions">
+            <button id="btn-copy-code" class="gt-btn sm" type="button">
+              <i class="fa-regular fa-copy" aria-hidden="true"></i>
+              <span id="copy-code-label">Code kopieren</span>
+            </button>
+            <button id="btn-copy-link" class="gt-btn sm" type="button">
+              <i class="fa-solid fa-link" aria-hidden="true"></i>
+              <span id="copy-link-label">Link kopieren</span>
+            </button>
+          </div>
+
+          <div id="room-net-badge" class="fd-net-badge is-connecting" role="status" aria-live="polite">
+            <span class="fd-net-dot" aria-hidden="true"></span>
+            <span id="room-net-text">Verbinde mit Raum…</span>
+          </div>
+        </div>
+
+        <div class="fd-strip-right">
+          <label class="fd-relay-switch" for="toggle-force-relay" title="Erzwingt den Transfer über WSS-Relay statt direktem WebRTC – ideal bei strikten Firewalls, Mobilfunk-NAT oder VPN">
+            <input id="toggle-force-relay" type="checkbox">
+            <span class="fd-switch-ui" aria-hidden="true"></span>
+            <span class="fd-relay-text">Relay-Modus erzwingen (VPN/Firewall)</span>
+          </label>
+
+          <button id="btn-leave-room" class="gt-btn danger sm" type="button">
+            <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
+            <span>Raum verlassen</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Incoming Offer Notification Banner -->
+      <div id="incoming-banner" class="fd-incoming-banner hidden" role="status" aria-live="polite">
+        <div class="fd-incoming-main">
+          <span class="fd-incoming-icon" aria-hidden="true"><i class="fa-solid fa-bell"></i></span>
+          <p id="incoming-banner-text"></p>
+        </div>
+        <div class="fd-incoming-actions">
+          <button id="btn-banner-accept" class="gt-btn primary sm" type="button">
+            <i class="fa-solid fa-download" aria-hidden="true"></i>
+            <span>Annehmen &amp; Herunterladen</span>
+          </button>
+          <button id="btn-banner-dismiss" class="gt-btn ghost sm" type="button" aria-label="Hinweis schließen">
+            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Workspace Grid -->
+      <div class="fd-room-grid">
+        <!-- Left Sidebar: Participants -->
+        <aside class="fd-panel fd-peers-panel" aria-labelledby="heading-peers">
+          <div class="fd-panel-head">
+            <h2 id="heading-peers">Personen im Raum</h2>
+            <span id="peers-count" class="fd-count-pill">1</span>
+          </div>
+
+          <div class="fd-self-bar">
+            <div id="self-display-row" class="fd-self-display">
+              <div class="fd-self-meta">
+                <span class="fd-self-label">Dein Name:</span>
+                <strong id="self-name-text">—</strong>
+              </div>
+              <button id="btn-edit-name" class="gt-btn ghost sm" type="button" title="Anzeigenamen bearbeiten">
+                <i class="fa-solid fa-pen" aria-hidden="true"></i>
+                <span>Ändern</span>
+              </button>
+            </div>
+
+            <form id="form-rename" class="fd-rename-form hidden" autocomplete="off">
+              <input id="input-room-name" class="gt-input fd-rename-input" type="text" maxlength="24" placeholder="Dein Name" aria-label="Neuer Anzeigename" spellcheck="false">
+              <div class="fd-rename-btns">
+                <button class="gt-btn primary sm" type="submit">Speichern</button>
+                <button id="btn-cancel-rename" class="gt-btn ghost sm" type="button">Abbrechen</button>
+              </div>
+            </form>
+          </div>
+
+          <p class="fd-peers-hint">Wähle einen Empfänger für deine nächste Freigabe:</p>
+
+          <div id="peers-list" class="fd-peers-list" role="listbox" aria-label="Empfänger im Raum"></div>
+        </aside>
+
+        <!-- Main Column: Dropzone, Offers, Transfers -->
+        <div class="fd-stage-col">
+          <!-- 1. Upload / Share Dropzone -->
+          <section class="fd-panel" aria-labelledby="heading-share">
+            <div class="fd-panel-head fd-panel-head--wrap">
+              <h2 id="heading-share">Dateien oder Ordner teilen</h2>
+
+              <div class="fd-share-toolbar">
+                <label class="fd-recipient-field" for="select-recipient">
+                  <span>An:</span>
+                  <select id="select-recipient" class="gt-select fd-recipient-select">
+                    <option value="all">Alle im Raum</option>
+                  </select>
+                </label>
+
+                <label class="fd-zip-toggle" for="chk-force-zip">
+                  <input id="chk-force-zip" type="checkbox">
+                  <span>Einzeldateien als .ZIP bündeln</span>
+                </label>
+              </div>
+            </div>
+
+            <div id="dropzone" class="fd-dropzone" tabindex="0" role="region" aria-label="Dateien oder Ordner zum Teilen ablegen">
+              <div class="fd-dropzone-icon" aria-hidden="true">
+                <i class="fa-solid fa-cloud-arrow-up"></i>
+              </div>
+              <p class="fd-dropzone-title">Dateien oder komplette Ordner hierher ziehen</p>
+              <p class="fd-dropzone-sub">
+                Ordner und Mehrfachauswahlen werden automatisch als <code>.zip</code> gebündelt &middot; Kein Upload auf fremde Server
+              </p>
+              <div class="fd-dropzone-actions">
+                <button id="btn-pick-files" class="gt-btn primary" type="button">
+                  <i class="fa-solid fa-file-circle-plus" aria-hidden="true"></i>
+                  <span>Dateien wählen</span>
+                </button>
+                <button id="btn-pick-folder" class="gt-btn" type="button">
+                  <i class="fa-solid fa-folder-plus" aria-hidden="true"></i>
+                  <span>Ordner wählen</span>
+                </button>
+              </div>
+
+              <input id="input-files" type="file" multiple hidden>
+              <input id="input-folder" type="file" webkitdirectory directory multiple hidden>
+            </div>
+
+            <!-- Live Packaging Progress -->
+            <div id="pack-progress" class="fd-pack-box hidden" role="status" aria-live="polite">
+              <div class="fd-pack-top">
+                <span id="pack-status-text"><i class="fa-solid fa-box-archive" aria-hidden="true"></i> Verpacke Auswahl…</span>
+                <strong id="pack-percent">0%</strong>
+              </div>
+              <div class="fd-progress-track">
+                <div id="pack-bar-fill" class="fd-progress-fill" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <p id="share-feedback" class="fd-share-feedback hidden" role="status"></p>
+          </section>
+
+          <!-- 2. Shared Offers in Room -->
+          <section class="fd-panel" aria-labelledby="heading-offers">
+            <div class="fd-panel-head">
+              <h2 id="heading-offers">Geteilte Dateien im Raum</h2>
+              <span id="offers-count" class="fd-count-pill">0</span>
+            </div>
+
+            <div id="offers-empty" class="fd-empty-state">
+              <i class="fa-solid fa-inbox" aria-hidden="true"></i>
+              <p>Noch keine geteilten Dateien im Raum. Lege oben eine Datei oder einen Ordner ab, um ein Angebot für den Raum bereitzustellen.</p>
+            </div>
+
+            <div id="offers-list" class="fd-stack-list hidden"></div>
+          </section>
+
+          <!-- 3. Active & Completed Transfers -->
+          <section class="fd-panel" aria-labelledby="heading-transfers">
+            <div class="fd-panel-head">
+              <h2 id="heading-transfers">Aktive &amp; abgeschlossene Transfers</h2>
+              <span id="transfers-count" class="fd-count-pill">0</span>
+            </div>
+
+            <div id="transfers-empty" class="fd-empty-state">
+              <i class="fa-solid fa-right-left" aria-hidden="true"></i>
+              <p>Sobald jemand eine geteilte Datei annimmt, erscheinen hier Live-Fortschritt, Übertragungskanal (Direkt P2P oder WSS-Relay) und SHA-256-Status.</p>
+            </div>
+
+            <div id="transfers-list" class="fd-stack-list hidden"></div>
+          </section>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
