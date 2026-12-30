@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const MAX_PARTICLES = 280;
+const MAX_PARTICLES = 420;
 
 export class EffectsSystem {
   constructor(scene) {
@@ -73,15 +73,19 @@ export class EffectsSystem {
     this.cb[idx] = b;
   }
 
-  emitDust(pos, vel, count = 3) {
+  emitDust(pos, vel, count = 3, dustRgb = null) {
     const n = Math.min(8, Math.max(1, count | 0));
     const vxBase = vel ? vel.x * 0.25 : 0;
     const vzBase = vel ? vel.z * 0.25 : 0;
+    const baseR = dustRgb ? dustRgb[0] : 0.74;
+    const baseG = dustRgb ? dustRgb[1] : 0.66;
+    const baseB = dustRgb ? dustRgb[2] : 0.50;
+
     for (let i = 0; i < n; i++) {
       const ox = (Math.random() - 0.5) * 0.9;
       const oy = Math.random() * 0.22;
       const oz = (Math.random() - 0.5) * 0.9;
-      const shade = 0.78 + Math.random() * 0.16;
+      const shade = 0.84 + Math.random() * 0.20;
       this._spawn(
         pos.x + ox,
         pos.y + 0.18 + oy,
@@ -94,9 +98,86 @@ export class EffectsSystem {
         1.45 + Math.random() * 0.4,
         -1.2,
         2.4,
-        0.74 * shade,
-        0.66 * shade,
-        0.50 * shade
+        Math.min(1, baseR * shade),
+        Math.min(1, baseG * shade),
+        Math.min(1, baseB * shade)
+      );
+    }
+  }
+
+  emitAmbientBiome(originPos, forwardDir, kind) {
+    if (!kind || !originPos) return;
+    const fx = forwardDir ? forwardDir.x : 0;
+    const fz = forwardDir ? forwardDir.z : -1;
+
+    // Spawn ahead and around the car so you drive through floating petals / leaves / snow
+    const spread = 26;
+    const ahead = 12;
+    const x = originPos.x + fx * ahead + (Math.random() - 0.5) * spread;
+    const z = originPos.z + fz * ahead + (Math.random() - 0.5) * spread;
+    const y = originPos.y + 1.5 + Math.random() * 7.5;
+
+    if (kind === 'petal') {
+      const pink = Math.random() > 0.3;
+      this._spawn(
+        x, y, z,
+        -0.8 + (Math.random() - 0.5) * 1.6,
+        -0.85 - Math.random() * 0.55,
+        0.6 + (Math.random() - 0.5) * 1.6,
+        2.4 + Math.random() * 1.2,
+        0.24 + Math.random() * 0.12,
+        0.16,
+        0.12,
+        0.35,
+        pink ? 0.98 : 1.0,
+        pink ? 0.68 : 0.92,
+        pink ? 0.82 : 0.95
+      );
+    } else if (kind === 'leaf') {
+      const crimson = Math.random() > 0.58;
+      this._spawn(
+        x, y, z,
+        1.1 + (Math.random() - 0.5) * 1.8,
+        -1.05 - Math.random() * 0.65,
+        (Math.random() - 0.5) * 1.8,
+        2.2 + Math.random() * 1.1,
+        0.28 + Math.random() * 0.12,
+        0.18,
+        0.18,
+        0.4,
+        crimson ? 0.92 : 0.96,
+        crimson ? 0.36 : 0.68,
+        crimson ? 0.16 : 0.18
+      );
+    } else if (kind === 'snow') {
+      this._spawn(
+        x, y + 1.5, z,
+        (Math.random() - 0.5) * 1.4,
+        -1.35 - Math.random() * 0.8,
+        (Math.random() - 0.5) * 1.4,
+        2.5 + Math.random() * 1.2,
+        0.22 + Math.random() * 0.12,
+        0.14,
+        0.08,
+        0.3,
+        0.94,
+        0.97,
+        1.0
+      );
+    } else if (kind === 'sand') {
+      this._spawn(
+        x, originPos.y + 0.4 + Math.random() * 2.4, z,
+        2.2 + (Math.random() - 0.5) * 1.8,
+        0.15 + Math.random() * 0.4,
+        (Math.random() - 0.5) * 1.8,
+        1.4 + Math.random() * 0.8,
+        0.22,
+        0.55,
+        -0.05,
+        0.9,
+        0.90,
+        0.60,
+        0.38
       );
     }
   }
@@ -221,11 +302,9 @@ export class EffectsSystem {
       this.mesh.setColorAt(i, this._color);
     }
 
-    if (anyActive) {
-      this.mesh.instanceMatrix.needsUpdate = true;
-      if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
-    } else {
-      this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (anyActive && this.mesh.instanceColor) {
+      this.mesh.instanceColor.needsUpdate = true;
     }
   }
 

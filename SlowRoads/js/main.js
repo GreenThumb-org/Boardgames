@@ -3,6 +3,7 @@ import { WorldNoise, RoadSystem } from './road.js';
 import { TerrainManager } from './terrain.js';
 import { SkySystem, SKY_PRESETS } from './sky.js';
 import { CarController, RemoteCar, CAR_COLORS } from './car.js';
+import { lerpAngleRad } from './drivingMath.js';
 import { SoundEngine } from './audio.js';
 import { MultiplayerClient, generateRoomCode } from './net.js';
 import {
@@ -17,9 +18,9 @@ import { WorldMarkers } from './worldMarkers.js';
 import { HudController } from './ui.js';
 
 const CAMERA_MODES = [
-  { id: 'chase', label: 'Verfolger', dist: 8.5, height: 3.3, lookAhead: 9.0, fov: 62 },
-  { id: 'far', label: 'Weitblick', dist: 14.5, height: 5.5, lookAhead: 12.0, fov: 58 },
-  { id: 'hood', label: 'Motorhaube', dist: -0.35, height: 1.48, lookAhead: 18.0, fov: 70 }
+  { id: 'chase', label: 'Verfolger', dist: 8.4, height: 3.25, lookAhead: 10.5, fov: 62 },
+  { id: 'far', label: 'Weitblick', dist: 14.5, height: 5.5, lookAhead: 13.5, fov: 58 },
+  { id: 'hood', label: 'Motorhaube', dist: -0.35, height: 1.48, lookAhead: 19.0, fov: 70 }
 ];
 
 const LS_SOLO_BEST = 'sr_best_score_solo';
@@ -79,6 +80,7 @@ class SlowRoadsApp {
     this.camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.3, 2800);
     this.camPos = new THREE.Vector3(0, 6, 12);
     this.camLook = new THREE.Vector3(0, 2, -10);
+    this.camHeading = 0;
     this.camModeIdx = 0;
 
     this.sound = new SoundEngine();
@@ -94,6 +96,8 @@ class SlowRoadsApp {
     this.effects = null;
     this.worldMarkers = null;
     this.mission = null;
+    this._currentBiomeSample = null;
+    this._announcedBiomeId = '';
 
     // Multiplayer
     this.net = null;
@@ -121,9 +125,13 @@ class SlowRoadsApp {
     this.accumulator = 0;
     this.fixedDt = 1 / 120;
     this._fxTimer = 0;
+    this._ambientTimer = 0;
     this._reducedMotionMedia = typeof window.matchMedia === 'function'
       ? window.matchMedia('(prefers-reduced-motion: reduce)')
       : null;
+
+    this._tmpVecA = new THREE.Vector3();
+    this._tmpVecB = new THREE.Vector3();
 
     this._initUI();
     this._bindEvents();
@@ -181,6 +189,9 @@ class SlowRoadsApp {
     this.car.resetToRoad(40);
     this.terrain.update(this.car.position);
 
+    this._currentBiomeSample = this.worldNoise.getBiome(this.car.position.x, this.car.position.z);
+    this._announcedBiomeId = this._currentBiomeSample.dominantId;
+
     // Initialize MissionManager
     const isAuthoritative = options.isAuthoritative !== undefined ? !!options.isAuthoritative : true;
     this.mission = new MissionManager(this.road, {
@@ -208,6 +219,7 @@ class SlowRoadsApp {
     }
 
     // Snap camera behind car
+    this.camHeading = this.car.heading;
     const fx = -Math.sin(this.car.heading);
     const fz = -Math.cos(this.car.heading);
     this.camPos.set(
@@ -220,8 +232,22 @@ class SlowRoadsApp {
     this.camera.lookAt(this.camLook);
   }
 
+  _triggerResetToRoad() {
+    if (!this.car || this.paused) return;
+    const didReset = this.car.resetToRoad();
+    if (didReset) {
+      this.sound.playReset();
+      this.accumulator = 0;
+    }
+  }
+
+  _toggleCruiseControl() {
+    if (!this.car || this.paused) return;
+    const res = this.car.toggleCruiseControl();
+    this.sound.playCruiseToggle(res.active);
+  }
+
   _initUI() {
-    // Populate color swatches
     const swatchBox = document.getElementById('color-swatches');
     swatchBox.innerHTML = '';
     for (const c of CAR_COLORS) {
@@ -252,8 +278,9 @@ class SlowRoadsApp {
     const seedInput = document.getElementById('world-seed');
     seedInput.value = this.seed;
     document.getElementById('btn-random-seed').addEventListener('click', () => {
-      const s = 'road-' + Math.floor(1000 + Math.random() * 9000);
-      seedInput.value = s;
+      const prefixes = ['alpine', 'canyon', 'sakura', 'nord', 'wald', 'tour'];
+      const p = prefixes[Math.floor(Math.random() * prefixes.length)];
+      seedInput.value = `${p}-${Math.floor(1000 + Math.random() * 9000)}`;
     });
 
     // Sky selector in HUD
@@ -311,7 +338,8 @@ class SlowRoadsApp {
     document.getElementById('btn-menu').addEventListener('click', () => this._openMenu());
     document.getElementById('btn-resume').addEventListener('click', () => this._startDriving());
     document.getElementById('btn-camera').addEventListener('click', () => this._cycleCamera());
-    document.getElementById('btn-reset').addEventListener('click', () => this.car?.resetToRoad());
+    document.getElementById('btn-cruise').addEventListener('click', () => this._toggleCruiseControl());
+    document.getElementById('btn-reset').addEventListener('click', () => this._triggerResetToRoad());
     document.getElementById('btn-lights').addEventListener('click', () => {
       if (this.car) this.car.setHeadlights(!this.car.headlightsOn);
     });
@@ -328,7 +356,6 @@ class SlowRoadsApp {
       setTimeout(() => { btn.textContent = `Code: ${this.net?.code || ''}`; }, 1500);
     });
 
-    // Check URL ?room=CODE
     const params = new URLSearchParams(window.location.search);
     const urlRoom = params.get('room');
     if (urlRoom) {
@@ -504,11 +531,11 @@ class SlowRoadsApp {
         tp.addEventListener('click', () => {
           const rc = this.remoteCars.get(p.id);
           if (rc && rc.hasState) {
-            // Ensure spline exists ahead of remote car before teleporting
             this.road.ensureGeneratedAhead(rc.roadS + 950);
             const fx = -Math.sin(rc.heading);
             const fz = -Math.cos(rc.heading);
             this.car.teleportTo(rc.pos.x - fx * 8, rc.pos.z - fz * 8, rc.heading);
+            this.camHeading = rc.heading;
           }
         });
         row.appendChild(tp);
@@ -546,7 +573,6 @@ class SlowRoadsApp {
     if (!event) return;
 
     if (event.type === 'trigger') {
-      // Guest client-side >= 500ms trigger throttle per (missionId, phase)
       const nowMs = Date.now();
       const key = `${event.missionId}:${event.phase}`;
       if (this._lastGuestTriggerKey === key && nowMs - this._lastGuestTriggerAt < 500) {
@@ -652,6 +678,7 @@ class SlowRoadsApp {
 
   _startDriving() {
     this.paused = false;
+    this.accumulator = 0;
     document.getElementById('lobby-overlay').classList.add('hidden');
     document.getElementById('hud').classList.remove('hidden');
     this.sound.init();
@@ -662,6 +689,7 @@ class SlowRoadsApp {
 
   _openMenu() {
     this.paused = true;
+    this.keys.clear();
     document.getElementById('lobby-overlay').classList.remove('hidden');
     document.getElementById('btn-resume').classList.remove('hidden');
   }
@@ -681,6 +709,10 @@ class SlowRoadsApp {
       this.renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
+    window.addEventListener('blur', () => {
+      this.keys.clear();
+    });
+
     window.addEventListener('keydown', (e) => {
       if (document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
         return;
@@ -688,7 +720,11 @@ class SlowRoadsApp {
       const code = e.code;
       this.keys.add(code);
 
-      if (code === 'KeyR' && !this.paused) this.car?.resetToRoad();
+      // Ignore key auto-repeat on discrete action triggers (prevents holding R spam)
+      if (e.repeat) return;
+
+      if (code === 'KeyR' && !this.paused) this._triggerResetToRoad();
+      if (code === 'KeyQ' && !this.paused) this._toggleCruiseControl();
       if (code === 'KeyC' && !this.paused) this._cycleCamera();
       if (code === 'KeyL' && !this.paused && this.car) this.car.setHeadlights(!this.car.headlightsOn);
       if (code === 'Escape') {
@@ -705,7 +741,6 @@ class SlowRoadsApp {
       this.net?.close();
     });
 
-    // Touch controls binding
     const bindTouch = (id, onStart, onEnd) => {
       const el = document.getElementById(id);
       if (!el) return;
@@ -739,45 +774,81 @@ class SlowRoadsApp {
     };
   }
 
-  _updateEffects(dt, input) {
-    if (!this.effects || !this.car || this.paused) return;
+  _updateBiomeAndEffects(dt, input) {
+    if (!this.effects || !this.car || !this.worldNoise) return;
+
+    const biomeSample = this.worldNoise.getBiome(this.car.position.x, this.car.position.z);
+    this._currentBiomeSample = biomeSample;
+
+    // Gentle biome discovery toast when crossing firmly into a new landscape
+    if (
+      !this.paused &&
+      biomeSample.dominantId !== this._announcedBiomeId &&
+      biomeSample.dominance > 0.46 &&
+      this.car.roadS > 120
+    ) {
+      this._announcedBiomeId = biomeSample.dominantId;
+      this.hud.showToast(biomeSample.dominant.label, biomeSample.dominant.subtitle, 'biome', 2900);
+    }
+
+    // Ambient floating biome particles (petals, autumn leaves, snowflakes, canyon motes)
+    const ambientKind = biomeSample.dominant.ambientParticle;
+    if (ambientKind) {
+      this._ambientTimer += dt;
+      if (this._ambientTimer >= 0.085) {
+        this._ambientTimer = 0;
+        const fx = -Math.sin(this.car.renderHeading);
+        const fz = -Math.cos(this.car.renderHeading);
+        this._tmpVecA.set(fx, 0, fz);
+        this.effects.emitAmbientBiome(this.car.renderPosition, this._tmpVecA, ambientKind);
+      }
+    }
+
+    if (this.paused) return;
+
+    // Landing impact feedback
+    const landingImpact = this.car.consumeLandingImpact();
+    if (landingImpact > 0) {
+      this.sound.playLanding(landingImpact);
+      this.effects.emitDust(this.car.renderPosition, this.car.velocity, 5, biomeSample.dustColor);
+    }
 
     this._fxTimer += dt;
     if (this._fxTimer < 0.045) return;
     this._fxTimer = 0;
 
-    const fx = -Math.sin(this.car.heading);
-    const fz = -Math.cos(this.car.heading);
-    const rx = Math.cos(this.car.heading);
-    const rz = -Math.sin(this.car.heading);
+    const fx = -Math.sin(this.car.renderHeading);
+    const fz = -Math.cos(this.car.renderHeading);
+    const rx = Math.cos(this.car.renderHeading);
+    const rz = -Math.sin(this.car.renderHeading);
     const absSpeed = Math.abs(this.car.speed);
     const vLateral = this.car.velocity.x * rx + this.car.velocity.z * rz;
 
-    const rearCenter = new THREE.Vector3(
-      this.car.position.x - fx * 1.65,
-      this.car.position.y + 0.2,
-      this.car.position.z - fz * 1.65
+    const rearCenter = this._tmpVecA.set(
+      this.car.renderPosition.x - fx * 1.65,
+      this.car.renderPosition.y + 0.2,
+      this.car.renderPosition.z - fz * 1.65
     );
 
-    if (this.car.offRoad && absSpeed > 4 && this.car.grounded) {
-      const leftWheel = rearCenter.clone().addScaledVector(new THREE.Vector3(rx, 0, rz), -0.82);
-      const rightWheel = rearCenter.clone().addScaledVector(new THREE.Vector3(rx, 0, rz), 0.82);
-      this.effects.emitDust(leftWheel, this.car.velocity, 2);
-      this.effects.emitDust(rightWheel, this.car.velocity, 2);
+    if (this.car.offRoad && absSpeed > 3.5 && this.car.grounded) {
+      const leftWheel = this._tmpVecB.copy(rearCenter).addScaledVector(new THREE.Vector3(rx, 0, rz), -0.82);
+      this.effects.emitDust(leftWheel, this.car.velocity, 2, biomeSample.dustColor);
+      const rightWheel = this._tmpVecB.copy(rearCenter).addScaledVector(new THREE.Vector3(rx, 0, rz), 0.82);
+      this.effects.emitDust(rightWheel, this.car.velocity, 2, biomeSample.dustColor);
     }
 
     if ((input.handbrake && absSpeed > 3) || Math.abs(vLateral) > 3.5) {
-      const leftWheel = rearCenter.clone().addScaledVector(new THREE.Vector3(rx, 0, rz), -0.82);
-      const rightWheel = rearCenter.clone().addScaledVector(new THREE.Vector3(rx, 0, rz), 0.82);
+      const leftWheel = this._tmpVecB.copy(rearCenter).addScaledVector(new THREE.Vector3(rx, 0, rz), -0.82);
       this.effects.emitTireSmoke(leftWheel, this.car.velocity, 2);
+      const rightWheel = this._tmpVecB.copy(rearCenter).addScaledVector(new THREE.Vector3(rx, 0, rz), 0.82);
       this.effects.emitTireSmoke(rightWheel, this.car.velocity, 2);
     }
 
     if (this.car.boosting) {
-      const exhaustPos = new THREE.Vector3(
-        this.car.position.x - fx * 2.15,
-        this.car.position.y + 0.36,
-        this.car.position.z - fz * 2.15
+      const exhaustPos = this._tmpVecB.set(
+        this.car.renderPosition.x - fx * 2.15,
+        this.car.renderPosition.y + 0.36,
+        this.car.renderPosition.z - fz * 2.15
       );
       this.effects.emitBoost(exhaustPos, new THREE.Vector3(fx, 0, fz));
     }
@@ -786,22 +857,21 @@ class SlowRoadsApp {
   _updateCamera(dt, elapsedSec) {
     const mode = CAMERA_MODES[this.camModeIdx];
     const reducedMotion = !!(this._reducedMotionMedia && this._reducedMotionMedia.matches);
+    const rPos = this.car.renderPosition;
+    const rHeading = this.car.renderHeading;
+    const rPitch = this.car.renderGroundPitch;
 
     if (this.paused) {
-      // Scenic slow orbit camera behind translucent lobby overlay
       const orbitAngle = reducedMotion ? 0.45 : elapsedSec * 0.16;
       const orbitDist = 10.5;
-      const desiredX = this.car.position.x + Math.sin(orbitAngle) * orbitDist;
-      const desiredZ = this.car.position.z + Math.cos(orbitAngle) * orbitDist;
+      const desiredX = rPos.x + Math.sin(orbitAngle) * orbitDist;
+      const desiredZ = rPos.z + Math.cos(orbitAngle) * orbitDist;
       const groundAtCam = this.road.getTerrainHeight(desiredX, desiredZ);
-      const desiredY = Math.max(groundAtCam + 1.8, this.car.position.y + 3.4);
+      const desiredY = Math.max(groundAtCam + 1.8, rPos.y + 3.4);
 
       const alpha = 1 - Math.exp(-4.5 * dt);
-      this.camPos.lerp(new THREE.Vector3(desiredX, desiredY, desiredZ), alpha);
-      this.camLook.lerp(
-        new THREE.Vector3(this.car.position.x, this.car.position.y + 0.9, this.car.position.z),
-        alpha
-      );
+      this.camPos.lerp(this._tmpVecA.set(desiredX, desiredY, desiredZ), alpha);
+      this.camLook.lerp(this._tmpVecB.set(rPos.x, rPos.y + 0.9, rPos.z), alpha);
 
       if (Math.abs(this.camera.fov - 56) > 0.05) {
         this.camera.fov += (56 - this.camera.fov) * Math.min(1, 5 * dt);
@@ -813,48 +883,66 @@ class SlowRoadsApp {
       return;
     }
 
-    const fx = -Math.sin(this.car.heading);
-    const fz = -Math.cos(this.car.heading);
-    const rx = Math.cos(this.car.heading);
-    const rz = -Math.sin(this.car.heading);
-
     if (mode.id === 'hood') {
-      const targetPos = new THREE.Vector3(
-        this.car.position.x + fx * 0.4,
-        this.car.position.y + mode.height,
-        this.car.position.z + fz * 0.4
+      const fx = -Math.sin(rHeading);
+      const fz = -Math.cos(rHeading);
+      const targetPos = this._tmpVecA.set(
+        rPos.x + fx * 0.4,
+        rPos.y + mode.height,
+        rPos.z + fz * 0.4
       );
-      const targetLook = new THREE.Vector3(
-        this.car.position.x + fx * mode.lookAhead,
-        this.car.position.y + 1.2 + Math.sin(this.car.groundPitch) * 3.0,
-        this.car.position.z + fz * mode.lookAhead
+      const targetLook = this._tmpVecB.set(
+        rPos.x + fx * mode.lookAhead,
+        rPos.y + 1.25 + Math.sin(rPitch) * 4.5,
+        rPos.z + fz * mode.lookAhead
       );
-      this.camPos.lerp(targetPos, 1 - Math.exp(-26 * dt));
-      this.camLook.lerp(targetLook, 1 - Math.exp(-26 * dt));
+      const hoodAlpha = 1 - Math.exp(-32 * dt);
+      this.camPos.lerp(targetPos, hoodAlpha);
+      this.camLook.lerp(targetLook, hoodAlpha);
+      this.camHeading = rHeading;
     } else {
-      // Subtle cornering lag
-      const lagOffset = -this.car.steerAngle * Math.min(1, Math.abs(this.car.speed) / 28) * 1.4;
-      const desiredX = this.car.position.x - fx * mode.dist + rx * lagOffset;
-      const desiredZ = this.car.position.z - fz * mode.dist + rz * lagOffset;
-      const groundAtCam = this.road.getTerrainHeight(desiredX, desiredZ);
-      const desiredY = Math.max(groundAtCam + 1.6, this.car.position.y + mode.height);
+      // Velocity-blended orbit heading: filters out keyboard steering micro-taps so horizon stays serene
+      let targetCamHeading = rHeading;
+      const horizSpeed = Math.hypot(this.car.velocity.x, this.car.velocity.z);
+      if (this.car.speed > 3.5 && horizSpeed > 3.5) {
+        const velHeading = Math.atan2(-this.car.velocity.x, -this.car.velocity.z);
+        targetCamHeading = lerpAngleRad(rHeading, velHeading, 0.38);
+      }
 
-      const posAlpha = 1 - Math.exp(-8.5 * dt);
-      const lookAlpha = 1 - Math.exp(-12.0 * dt);
-      this.camPos.lerp(new THREE.Vector3(desiredX, desiredY, desiredZ), posAlpha);
-      const targetLook = new THREE.Vector3(
-        this.car.position.x + fx * mode.lookAhead,
-        this.car.position.y + 1.35,
-        this.car.position.z + fz * mode.lookAhead
+      const headingAlpha = 1 - Math.exp(-7.2 * dt);
+      this.camHeading = lerpAngleRad(this.camHeading, targetCamHeading, headingAlpha);
+
+      const cfx = -Math.sin(this.camHeading);
+      const cfz = -Math.cos(this.camHeading);
+      const fx = -Math.sin(rHeading);
+      const fz = -Math.cos(rHeading);
+
+      const desiredX = rPos.x - cfx * mode.dist;
+      const desiredZ = rPos.z - cfz * mode.dist;
+      const groundAtCam = this.road.getTerrainHeight(desiredX, desiredZ);
+      const slopeLift = Math.max(-0.6, -Math.sin(rPitch) * 1.6);
+      const desiredY = Math.max(groundAtCam + 1.6, rPos.y + mode.height + slopeLift);
+
+      const posAlpha = 1 - Math.exp(-10.5 * dt);
+      const lookAlpha = 1 - Math.exp(-14.0 * dt);
+      this.camPos.lerp(this._tmpVecA.set(desiredX, desiredY, desiredZ), posAlpha);
+
+      // Look slightly up climbs and over crests so the road ahead stays cleanly framed
+      const lookfx = 0.55 * cfx + 0.45 * fx;
+      const lookfz = 0.55 * cfz + 0.45 * fz;
+      const targetLook = this._tmpVecB.set(
+        rPos.x + lookfx * mode.lookAhead,
+        rPos.y + 1.38 + Math.sin(rPitch) * 3.2,
+        rPos.z + lookfz * mode.lookAhead
       );
       this.camLook.lerp(targetLook, lookAlpha);
     }
 
     // Speed-linked dynamic FOV
     const speedRatio = Math.min(1, Math.abs(this.car.speed) / 54);
-    const targetFov = reducedMotion ? mode.fov : mode.fov + Math.min(9, speedRatio * 9);
+    const targetFov = reducedMotion ? mode.fov : mode.fov + Math.min(8.5, speedRatio * 8.5);
     if (Math.abs(this.camera.fov - targetFov) > 0.03) {
-      this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, 7 * dt);
+      this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-6.5 * dt));
       this.camera.updateProjectionMatrix();
     }
 
@@ -867,11 +955,11 @@ class SlowRoadsApp {
 
     const snap = this.mission.getSnapshot();
     const target = this.mission.getActiveTarget(snap) || (snap.phase === 'completed' ? snap.dropoff : null);
-    const viewerAzimuthDeg = computeCameraAzimuthDeg(this.camPos, this.camLook, this.car.heading);
+    const viewerAzimuthDeg = computeCameraAzimuthDeg(this.camPos, this.camLook, this.car.renderHeading);
 
     const compassState = computeCompassStripState({
-      viewerX: this.car.position.x,
-      viewerZ: this.car.position.z,
+      viewerX: this.car.renderPosition.x,
+      viewerZ: this.car.renderPosition.z,
       viewerAzimuthDeg,
       targetX: target ? target.x : undefined,
       targetZ: target ? target.z : undefined,
@@ -883,7 +971,7 @@ class SlowRoadsApp {
       if (!rc.hasState) continue;
       if (teammatePips.length >= 3) break;
       const pInfo = this.net?.players.get(id);
-      const bearing = computeBearingDeg(this.car.position.x, this.car.position.z, rc.pos.x, rc.pos.z);
+      const bearing = computeBearingDeg(this.car.renderPosition.x, this.car.renderPosition.z, rc.pos.x, rc.pos.z);
       const relDeg = computeRelativeAngleDeg(viewerAzimuthDeg, bearing);
       teammatePips.push({
         relDeg,
@@ -893,12 +981,16 @@ class SlowRoadsApp {
     }
 
     this.hud.renderCompass(compassState, snap.phase, teammatePips);
-    this.hud.renderMission(snap, this.car.position);
+    this.hud.renderMission(snap, this.car.renderPosition);
     this.hud.updateTelemetry({
       speedKmh: Math.abs(this.car.speed) * 3.6,
       roadKm: this.car.roadS / 1000,
       offRoad: this.car.offRoad,
-      boostFuel: this.car.boostFuel ?? 1
+      boostFuel: this.car.boostFuel ?? 1,
+      biome: this._currentBiomeSample?.dominant || null,
+      cruiseActive: this.car.cruiseActive,
+      cruiseSpeedKmh: this.car.cruiseSpeedKmh,
+      resetCooldown: this.car.resetCooldown
     });
   }
 
@@ -915,12 +1007,16 @@ class SlowRoadsApp {
       if (!this.paused) {
         this.accumulator += rawDt;
         let steps = 0;
-        while (this.accumulator >= this.fixedDt && steps < 4) {
+        while (this.accumulator >= this.fixedDt && steps < 5) {
           this.car.step(this.fixedDt, input, this.terrain, this.remoteCars);
           this.accumulator -= this.fixedDt;
           steps++;
         }
-        if (steps === 4) this.accumulator = 0;
+        if (steps === 5) this.accumulator = 0;
+        const interpAlpha = Math.max(0, Math.min(1, this.accumulator / this.fixedDt));
+        this.car.syncMesh(interpAlpha);
+      } else {
+        this.car.syncMesh(1);
       }
 
       // Separate road spline generation from local mesh chunk streaming
@@ -934,10 +1030,10 @@ class SlowRoadsApp {
       this.road.updateChunks(this.car.roadS, 950);
       this.terrain.update(this.car.position);
 
-      this.sky.update(this.car.position, rawDt);
+      this.sky.update(this.car.renderPosition, rawDt);
       this.renderer.toneMappingExposure = this.sky.getCurrentExposure();
 
-      this._updateEffects(rawDt, input);
+      this._updateBiomeAndEffects(rawDt, input);
       this.effects?.update(rawDt);
 
       // Cooperative mission lifecycle tick
@@ -953,7 +1049,12 @@ class SlowRoadsApp {
       }
 
       this._updateCamera(rawDt, elapsedSec);
-      this.sound.update(this.paused ? 0 : this.car.speed, this.car.offRoad, !this.paused && !!this.car.boosting);
+      this.sound.update(
+        this.paused ? 0 : this.car.speed,
+        this.car.offRoad,
+        !this.paused && !!this.car.boosting,
+        this.paused ? 0 : this.car.lateralSpeed
+      );
       this._updateCompassAndHud();
 
       // Broadcast multiplayer state at ~15 Hz

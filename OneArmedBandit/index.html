@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
+  <title>One-Armed Bandit – GreenThumbGames</title>
+  <link rel="icon" type="image/svg+xml" href="../shared/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&family=Outfit:wght@700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <link rel="stylesheet" href="../shared/menu.css?v=20261215" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Full-Viewport Ambient & Celebration VFX Canvases -->
+  <canvas id="vfx-bg-canvas" aria-hidden="true"></canvas>
+  <canvas id="vfx-fg-canvas" aria-hidden="true"></canvas>
+
+  <!-- Canonical GreenThumbGames Topbar -->
+  <header class="gt-topbar">
+    <a class="gt-back" href="../index.html">&larr; Spieleübersicht</a>
+    <div class="gt-topbar-right">
+      <button id="btn-turbo" class="oab-top-pill" type="button" aria-pressed="false" title="Turbo-Tempo umschalten">
+        <i class="fa-solid fa-bolt" aria-hidden="true"></i>
+        <span>Turbo</span>
+      </button>
+      <button id="btn-showtime-menu" class="oab-top-pill" type="button" aria-expanded="false" aria-controls="showtime-drawer" title="Showtime-Testmenü ein-/ausblenden">
+        <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+        <span>Showtime</span>
+      </button>
+      <button id="btn-mute" class="oab-top-pill oab-icon-pill" type="button" aria-label="Ton umschalten" title="Ton an/aus">
+        <i id="icon-mute" class="fa-solid fa-volume-high" aria-hidden="true"></i>
+      </button>
+      <span class="gt-brand">GreenThumb<span>Games</span></span>
+    </div>
+  </header>
+
+  <!-- Collapsible Showtime Animation Tier Test Bar -->
+  <aside id="showtime-drawer" class="showtime-drawer hidden" aria-label="Showtime Animationstester">
+    <div class="showtime-drawer-head">
+      <span class="showtime-drawer-title">
+        <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+        <span>Showtime Regie</span>
+      </span>
+    </div>
+    <div class="showtime-drawer-grid">
+      <button class="showtime-btn t1" type="button" data-force-tier="1">
+        <i class="fa-solid fa-sparkles" aria-hidden="true"></i>
+        <span>Tier 1: Spark</span>
+      </button>
+      <button class="showtime-btn t2" type="button" data-force-tier="2">
+        <i class="fa-solid fa-burst" aria-hidden="true"></i>
+        <span>Tier 2: Combo</span>
+      </button>
+      <button class="showtime-btn t3" type="button" data-force-tier="3">
+        <i class="fa-solid fa-bolt-lightning" aria-hidden="true"></i>
+        <span>Tier 3: Super</span>
+      </button>
+      <button class="showtime-btn t4" type="button" data-force-tier="4">
+        <i class="fa-solid fa-gem" aria-hidden="true"></i>
+        <span>Tier 4: Mega</span>
+      </button>
+      <button class="showtime-btn t5" type="button" data-force-tier="5">
+        <i class="fa-solid fa-crown" aria-hidden="true"></i>
+        <span>Tier 5: 777 JACKPOT!</span>
+      </button>
+      <button class="showtime-btn nearmiss" type="button" data-force-nearmiss="1">
+        <i class="fa-solid fa-crosshairs" aria-hidden="true"></i>
+        <span>Near-Miss</span>
+      </button>
+      <button id="btn-trigger-fever" class="showtime-btn fever" type="button">
+        <i class="fa-solid fa-fire-flame-curved" aria-hidden="true"></i>
+        <span>Fever Overdrive!</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Vegas / Arcade Slot Stage -->
+  <main id="bandit-stage">
+    <div class="cabinet-rig">
+      <!-- Main Slot Machine Cabinet -->
+      <section id="bandit-cabinet" aria-label="One-Armed Bandit Arcade Automat">
+        <!-- 32 Perimeter Chasing LED Bulbs (Clockwise around Bezel) -->
+        <div id="marquee-bulbs" aria-hidden="true">
+          <span class="marquee-bulb" data-index="0"></span>
+          <span class="marquee-bulb" data-index="1"></span>
+          <span class="marquee-bulb" data-index="2"></span>
+          <span class="marquee-bulb" data-index="3"></span>
+          <span class="marquee-bulb" data-index="4"></span>
+          <span class="marquee-bulb" data-index="5"></span>
+          <span class="marquee-bulb" data-index="6"></span>
+          <span class="marquee-bulb" data-index="7"></span>
+          <span class="marquee-bulb" data-index="8"></span>
+          <span class="marquee-bulb" data-index="9"></span>
+          <span class="marquee-bulb" data-index="10"></span>
+          <span class="marquee-bulb" data-index="11"></span>
+          <span class="marquee-bulb" data-index="12"></span>
+          <span class="marquee-bulb" data-index="13"></span>
+          <span class="marquee-bulb" data-index="14"></span>
+          <span class="marquee-bulb" data-index="15"></span>
+          <span class="marquee-bulb" data-index="16"></span>
+          <span class="marquee-bulb" data-index="17"></span>
+          <span class="marquee-bulb" data-index="18"></span>
+          <span class="marquee-bulb" data-index="19"></span>
+          <span class="marquee-bulb" data-index="20"></span>
+          <span class="marquee-bulb" data-index="21"></span>
+          <span class="marquee-bulb" data-index="22"></span>
+          <span class="marquee-bulb" data-index="23"></span>
+          <span class="marquee-bulb" data-index="24"></span>
+          <span class="marquee-bulb" data-index="25"></span>
+          <span class="marquee-bulb" data-index="26"></span>
+          <span class="marquee-bulb" data-index="27"></span>
+          <span class="marquee-bulb" data-index="28"></span>
+          <span class="marquee-bulb" data-index="29"></span>
+          <span class="marquee-bulb" data-index="30"></span>
+          <span class="marquee-bulb" data-index="31"></span>
+        </div>
+
+        <!-- Illuminated Vegas Crown Sign -->
+        <header id="marquee-header">
+          <div class="marquee-crown-arch" aria-hidden="true">
+            <span class="crown-jewel cyan"></span>
+            <span class="crown-jewel gold"></span>
+            <span class="crown-jewel ruby"></span>
+            <span class="crown-jewel gold"></span>
+            <span class="crown-jewel cyan"></span>
+          </div>
+          <h1 id="marquee-banner-text">SUPER 777 SHOWTIME</h1>
+          <p id="marquee-sub-text">Zieh am Hebel oder drück SPIN für pures Licht- &amp; Sound-Spektakel!</p>
+        </header>
+
+        <!-- 3-Reel Bay Frame + 5-Line Color Pips -->
+        <div class="reel-bay-shell">
+          <!-- Left Payline Entry Pips -->
+          <div class="payline-rail left" aria-hidden="true">
+            <span class="payline-pip pip-diag-down" data-payline="diagDown" title="Diagonale abwärts">4</span>
+            <span class="payline-pip pip-top" data-payline="top" title="Linie Oben">2</span>
+            <span class="payline-pip pip-center" data-payline="center" title="Linie Mitte">1</span>
+            <span class="payline-pip pip-bottom" data-payline="bottom" title="Linie Unten">3</span>
+            <span class="payline-pip pip-diag-up" data-payline="diagUp" title="Diagonale aufwärts">5</span>
+          </div>
+
+          <!-- Inner Reel Viewport Window (reels-stage and payline-overlay share exact inset:0 box) -->
+          <div id="reel-window">
+            <div id="reels-stage"></div>
+            <div class="reel-glass-overlay" aria-hidden="true">
+              <span class="reel-center-hairline left"></span>
+              <span class="reel-center-hairline right"></span>
+            </div>
+            <svg id="payline-overlay" viewBox="0 0 600 360" preserveAspectRatio="none" aria-hidden="true"></svg>
+          </div>
+
+          <!-- Right Payline Exit Pips -->
+          <div class="payline-rail right" aria-hidden="true">
+            <span class="payline-pip pip-diag-up" data-payline="diagUp" title="Diagonale aufwärts">5</span>
+            <span class="payline-pip pip-top" data-payline="top" title="Linie Oben">2</span>
+            <span class="payline-pip pip-center" data-payline="center" title="Linie Mitte">1</span>
+            <span class="payline-pip pip-bottom" data-payline="bottom" title="Linie Unten">3</span>
+            <span class="payline-pip pip-diag-down" data-payline="diagDown" title="Diagonale abwärts">4</span>
+          </div>
+        </div>
+
+        <!-- Arcade Control Deck (Fever Gauge + Giant 3D Spin Button + Hype Telemetry) -->
+        <div class="control-deck">
+          <!-- Fever Overdrive Gauge -->
+          <div id="fever-panel">
+            <div class="fever-head">
+              <i class="fa-solid fa-fire-flame-curved fever-icon" aria-hidden="true"></i>
+              <span id="fever-status-text">FEVER CHARGE 0%</span>
+            </div>
+            <div id="fever-meter-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Fever Overdrive Ladung">
+              <div id="fever-meter-fill" style="width: 0%"></div>
+              <div class="fever-meter-ticks" aria-hidden="true"></div>
+            </div>
+          </div>
+
+          <!-- Giant Tactile 3D Illuminated Arcade Push-Button -->
+          <div class="spin-pedestal">
+            <button id="btn-spin" type="button">
+              <span class="spin-cap">
+                <span class="spin-label">SPIN!</span>
+                <span class="spin-hint">SPACE &middot; HEBEL</span>
+              </span>
+            </button>
+          </div>
+
+          <!-- Zero-Currency Hype Telemetry -->
+          <div class="telemetry-cluster" aria-label="Showtime Statistik">
+            <div class="telemetry-cell">
+              <span class="telemetry-label">SPINS</span>
+              <strong id="stat-spins">0</strong>
+            </div>
+            <div class="telemetry-cell streak">
+              <span class="telemetry-label">STREAK</span>
+              <strong id="stat-streak">0</strong>
+            </div>
+            <div class="telemetry-cell best">
+              <span class="telemetry-label">BEST TIER</span>
+              <strong id="stat-best-tier">&mdash;</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Collectible Symbol Combo Showcase (8 Neon Slots populated by app.js) -->
+        <section id="trophy-panel" aria-label="Symbol-Trophäen">
+          <div class="trophy-panel-head">
+            <span class="trophy-panel-title">
+              <i class="fa-solid fa-trophy" aria-hidden="true"></i>
+              <span>SYMBOL-TROPHÄEN</span>
+            </span>
+            <span class="trophy-panel-sub">5 Linien aktiv &middot; Sammle alle 8 Showtime-Symbole</span>
+          </div>
+          <div id="trophy-grid"></div>
+        </section>
+
+        <!-- 3D Mechanical Side Lever mounted on the right side of the cabinet -->
+        <div id="lever-assembly" role="button" tabindex="0" aria-label="Hebel ziehen" title="Ziehen oder klicken zum Drehen">
+          <div id="lever-base" aria-hidden="true">
+            <span class="lever-bolt top"></span>
+            <span class="lever-slot-groove"></span>
+            <span class="lever-pivot-drum"></span>
+            <span class="lever-bolt bottom"></span>
+          </div>
+          <div id="lever-arm" aria-hidden="true"></div>
+          <div id="lever-knob" aria-hidden="true">
+            <span class="lever-knob-collar"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Theatrical Win Celebration Banner Overlay (z-index: 55, hidden unless .is-active) -->
+    <div id="win-banner-overlay" data-tier="1" role="status" aria-live="polite">
+      <div class="win-sunburst" aria-hidden="true"></div>
+      <div class="win-plaque">
+        <span id="win-tier-badge">TIER 1 &middot; SHOWTIME</span>
+        <h2 id="win-title">SWEET SPARK!</h2>
+        <ul id="win-combos-list"></ul>
+      </div>
+    </div>
+  </main>
+
+  <script src="js/symbols.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/vfx.js"></script>
+  <script src="js/reels.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

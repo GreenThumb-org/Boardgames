@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createAlea } from './alea.js';
 import { SimplexNoise } from './noise.js';
+import { sampleBiome } from './biomes.js';
 
 export const ROAD_WIDTH = 9.0;         // Asphalt width (2 lanes)
 export const SHOULDER_WIDTH = 3.5;     // Smooth gravel/grass shoulder
@@ -17,9 +18,10 @@ export class WorldNoise {
   }
 
   getBaseHeight(x, z) {
-    // Large rolling hills + dramatic ridges + natural ramp swells
+    // Large rolling hills + dramatic ridges + natural ramp swells + biome landform character
     const macro = this.elevNoise.fbm2D(x * 0.0013, z * 0.0013, 4, 2.08, 0.52) * 52.0;
-    const ridge = (this.elevNoise.ridged2D(x * 0.00062 + 17.3, z * 0.00062 - 9.1, 3, 2.05, 0.54) - 0.32) * 78.0;
+    const ridgeRaw = this.elevNoise.ridged2D(x * 0.00062 + 17.3, z * 0.00062 - 9.1, 3, 2.05, 0.54) - 0.32;
+    const ridge = ridgeRaw * 78.0;
     const mediumHills = this.detailNoise.fbm2D(x * 0.0042, z * 0.0042, 3, 2.1, 0.5) * 9.5;
     const detail = this.detailNoise.fbm2D(x * 0.014, z * 0.014, 2, 2.0, 0.5) * 2.4;
 
@@ -28,11 +30,26 @@ export class WorldNoise {
     const rampBoost = Math.pow(Math.max(0, swellWave), 2.0) * 6.5;
 
     const mountainMask = Math.max(0, Math.min(1, (this.elevNoise.noise2D(x * 0.0004 - 5.2, z * 0.0004 + 3.7) + 0.4) * 1.15));
-    return macro + ridge * mountainMask + mediumHills + rampBoost + detail;
+    let h = macro + ridge * mountainMask + mediumHills + rampBoost + detail;
+
+    // Subtle canyon mesa terracing in arid zones so red-rock cliffs form iconic flat-topped plateaus
+    const biome = sampleBiome(this, x, z);
+    const canyonW = biome.weights.canyon || 0;
+    if (canyonW > 0.08 && h > 8) {
+      const stepSize = 11.5;
+      const terraced = Math.floor(h / stepSize) * stepSize + smoothstep(0.18, 0.82, (h % stepSize) / stepSize) * stepSize;
+      h = h * (1 - canyonW * 0.65) + terraced * (canyonW * 0.65);
+    }
+
+    return h;
   }
 
   getMoisture(x, z) {
     return this.moistureNoise.fbm2D(x * 0.0015 + 41.2, z * 0.0015 - 23.8, 3, 2.0, 0.5) * 0.5 + 0.5;
+  }
+
+  getBiome(x, z) {
+    return sampleBiome(this, x, z);
   }
 }
 
@@ -51,6 +68,17 @@ function catmullRom(p0, p1, p2, p3, t) {
     (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
     (-p0 + 3 * p1 - 3 * p2 + p3) * t3
   );
+}
+
+// Smooth cubic Hermite height interpolation between adjacent road samples
+function hermiteHeight(y0, m0, y1, m1, t, segLen) {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  const h00 = 2 * t3 - 3 * t2 + 1;
+  const h10 = t3 - 2 * t2 + t;
+  const h01 = -2 * t3 + 3 * t2;
+  const h11 = t3 - t2;
+  return h00 * y0 + h10 * (m0 * segLen) + h01 * y1 + h11 * (m1 * segLen);
 }
 
 function createAsphaltTexture() {
@@ -132,7 +160,7 @@ export class RoadSystem {
       polygonOffsetUnits: -2
     });
 
-    // Shared roadside reflector post assets
+    // Shared roadside reflector post & curve guardrail assets
     this.reflectorPostGeo = new THREE.BoxGeometry(0.11, 0.92, 0.07);
     this.reflectorPostGeo.translate(0, 0.46, 0);
     this.reflectorPostMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
@@ -140,6 +168,14 @@ export class RoadSystem {
     this.reflectorCapGeo = new THREE.BoxGeometry(0.125, 0.18, 0.085);
     this.reflectorCapGeo.translate(0, 0.78, 0);
     this.reflectorCapMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+
+    this.guardRailBeamGeo = new THREE.BoxGeometry(0.12, 0.24, 6.8);
+    this.guardRailBeamGeo.translate(0, 0.62, 0);
+    this.guardRailMat = new THREE.MeshStandardMaterial({
+      color: 0xcbd5e1,
+      roughness: 0.48,
+      metalness: 0.55
+    });
 
     this._dummy = new THREE.Object3D();
 
@@ -181,8 +217,8 @@ export class RoadSystem {
     const targetHeading = baseHeading + turnNoise * 1.15 + sharpTurn * 0.55;
     // Smoothly steer heading toward target
     const diff = targetHeading - this._heading;
-    const maxTurn = 0.24; // radians per 65m
-    const deltaHeading = Math.max(-maxTurn, Math.min(maxTurn, diff * 0.55));
+    const maxTurn = 0.23; // radians per 65m
+    const deltaHeading = Math.max(-maxTurn, Math.min(maxTurn, diff * 0.52));
     this._heading += deltaHeading;
 
     const nx = this._curX + Math.cos(this._heading) * this.cpSpacing;
@@ -191,13 +227,13 @@ export class RoadSystem {
     // Sample terrain height and add natural road crests/dips
     const rawY = this.worldNoise.getBaseHeight(nx, nz);
     const crestMask = Math.max(0, this.worldNoise.roadCurveNoise.noise2D(idx * 0.14, 71.3));
-    const crestWave = Math.sin(idx * 0.65) * crestMask * 4.5;
-    const maxClimb = this.cpSpacing * 0.17; // up to ~17% grade for fun crests & dips
+    const crestWave = Math.sin(idx * 0.65) * crestMask * 4.0;
+    const maxClimb = this.cpSpacing * 0.155; // smooth scenic grade
     const dy = Math.max(-maxClimb, Math.min(maxClimb, (rawY + crestWave) - this._curY));
-    const ny = this._curY + dy * 0.88;
+    const ny = this._curY + dy * 0.85;
 
     // Gentle banking into curves
-    const bank = Math.max(-0.09, Math.min(0.09, -deltaHeading * 0.32));
+    const bank = Math.max(-0.085, Math.min(0.085, -deltaHeading * 0.32));
 
     this._curX = nx;
     this._curZ = nz;
@@ -224,7 +260,7 @@ export class RoadSystem {
       const x = catmullRom(p0.x, p1.x, p2.x, p3.x, t);
       const y = catmullRom(p0.y, p1.y, p2.y, p3.y, t);
       const z = catmullRom(p0.z, p1.z, p2.z, p3.z, t);
-      const bank = p1.bank + (p2.bank - p1.bank) * t;
+      const bank = catmullRom(p0.bank, p1.bank, p2.bank, p3.bank, t);
 
       let s = this.totalDistance;
       if (this.samples.length > 0) {
@@ -236,12 +272,21 @@ export class RoadSystem {
         s += segLen;
         this.totalDistance = s;
 
-        // Compute tangent & right vector on XZ plane for previous sample
+        // Compute tangent, right vector, and vertical slope for previous sample
         const lenXZ = Math.hypot(dx, dz) || 1;
         prev.tx = dx / lenXZ;
         prev.tz = dz / lenXZ;
         prev.rx = -prev.tz; // right = cross(forward, up)
         prev.rz = prev.tx;
+        prev.slope = dy / Math.max(0.001, segLen);
+
+        // Smooth central-difference vertical tangent on the sample before prev
+        if (this.samples.length >= 2) {
+          const prev2 = this.samples[this.samples.length - 2];
+          prev.ty = 0.5 * (prev2.slope + prev.slope);
+        } else {
+          prev.ty = prev.slope;
+        }
       }
 
       const sample = {
@@ -253,6 +298,8 @@ export class RoadSystem {
         bank,
         tx: 0,
         tz: -1,
+        ty: 0,
+        slope: 0,
         rx: 1,
         rz: 0
       };
@@ -281,7 +328,6 @@ export class RoadSystem {
 
   updateChunks(carS, viewDistance = 950) {
     const focusS = Math.max(0, carS);
-    // Ensure road spline is generated far ahead of the focus position
     this.ensureGeneratedAhead(focusS + viewDistance + 400);
 
     const minSample = this.getSampleAtDistance(Math.max(0, focusS - 450));
@@ -289,7 +335,6 @@ export class RoadSystem {
     const minChunk = Math.max(0, Math.floor(minSample.index / this.segmentsPerChunk));
     const maxChunk = Math.max(minChunk, Math.floor(maxSample.index / this.segmentsPerChunk));
 
-    // Build any missing chunks in [minChunk, maxChunk] (handles both forward & backward travel / teleports)
     for (let idx = minChunk; idx <= maxChunk; idx++) {
       if (this.builtChunks.has(idx)) continue;
       const startSample = idx * this.segmentsPerChunk;
@@ -298,7 +343,6 @@ export class RoadSystem {
       this._buildRoadChunk(idx, startSample, endSample);
     }
 
-    // Dispose chunks outside [minChunk - 1, maxChunk + 1]
     const keepFrom = minChunk - 1;
     const keepTo = maxChunk + 1;
     for (const [chunkIdx, group] of this.builtChunks.entries()) {
@@ -312,7 +356,12 @@ export class RoadSystem {
   _disposeChunkGroup(group) {
     this.scene.remove(group);
     group.traverse((obj) => {
-      if (obj.geometry && obj.geometry !== this.reflectorPostGeo && obj.geometry !== this.reflectorCapGeo) {
+      if (
+        obj.geometry &&
+        obj.geometry !== this.reflectorPostGeo &&
+        obj.geometry !== this.reflectorCapGeo &&
+        obj.geometry !== this.guardRailBeamGeo
+      ) {
         obj.geometry.dispose();
       }
       if (obj.isInstancedMesh && typeof obj.dispose === 'function') {
@@ -339,6 +388,7 @@ export class RoadSystem {
     const edgePositions = [];
     const edgeIndices = [];
     const reflectorTransforms = [];
+    const guardRailTransforms = [];
 
     let dashVertOffset = 0;
     let edgeVertOffset = 0;
@@ -349,11 +399,12 @@ export class RoadSystem {
       const rz = samp.rz;
       const bankY = Math.sin(samp.bank) * halfW;
 
-      // Subtle asphalt color variation
+      // Biome-tinted road shoulder color + subtle asphalt variation
+      const biome = this.worldNoise.getBiome(samp.x, samp.z);
       const shade = 0.22 + (Math.sin(samp.s * 0.07) * 0.012);
-      const shoulderShadeR = 0.36;
-      const shoulderShadeG = 0.33;
-      const shoulderShadeB = 0.27;
+      const shoulderShadeR = biome.shoulderColor[0] * 0.88;
+      const shoulderShadeG = biome.shoulderColor[1] * 0.88;
+      const shoulderShadeB = biome.shoulderColor[2] * 0.88;
 
       const pts = [
         { d: -shoulderW, dy: -0.26 - bankY, r: shoulderShadeR, g: shoulderShadeG, b: shoulderShadeB, u: -0.5 },
@@ -434,6 +485,29 @@ export class RoadSystem {
           dashVertOffset += 4;
         }
 
+        // Scenic outer-curve safety guardrails on sweeping bends
+        if (Math.abs(samp.bank) > 0.036) {
+          // Positive bank tilts right edge up (left turn -> outer curve is right side +1)
+          const outerSide = samp.bank > 0 ? 1 : -1;
+          const railDist = halfW + 1.05;
+          const midX = 0.5 * (samp.x + nextSamp.x) + rx * (outerSide * railDist);
+          const midZ = 0.5 * (samp.z + nextSamp.z) + rz * (outerSide * railDist);
+          const midY = 0.5 * (samp.y + nextSamp.y) - 0.06 + outerSide * bankY * 0.95;
+          const segDx = nextSamp.x - samp.x;
+          const segDz = nextSamp.z - samp.z;
+          const segLenXZ = Math.hypot(segDx, segDz) || 6.5;
+          const yaw = Math.atan2(-segDx, -segDz);
+          const pitch = Math.atan2(nextSamp.y - samp.y, segLenXZ);
+          guardRailTransforms.push({
+            x: midX,
+            y: midY,
+            z: midZ,
+            yaw,
+            pitch,
+            lenScale: segLenXZ / 6.5
+          });
+        }
+
         // Roadside reflector posts every ~39 m (6 segments)
         if ((startIdx + i) % 6 === 0) {
           const postYaw = Math.atan2(-samp.tx, -samp.tz);
@@ -495,6 +569,23 @@ export class RoadSystem {
       group.add(postInst, capInst);
     }
 
+    if (guardRailTransforms.length > 0) {
+      const railInst = new THREE.InstancedMesh(this.guardRailBeamGeo, this.guardRailMat, guardRailTransforms.length);
+      railInst.castShadow = true;
+      railInst.receiveShadow = true;
+      for (let i = 0; i < guardRailTransforms.length; i++) {
+        const g = guardRailTransforms[i];
+        this._dummy.position.set(g.x, g.y, g.z);
+        this._dummy.rotation.order = 'YXZ';
+        this._dummy.rotation.set(g.pitch, g.yaw, 0);
+        this._dummy.scale.set(1, 1, g.lenScale);
+        this._dummy.updateMatrix();
+        railInst.setMatrixAt(i, this._dummy.matrix);
+      }
+      railInst.instanceMatrix.needsUpdate = true;
+      group.add(railInst);
+    }
+
     group.userData.endS = this.samples[endIdx].s;
     this.scene.add(group);
     this.builtChunks.set(chunkIdx, group);
@@ -525,15 +616,14 @@ export class RoadSystem {
     }
 
     if (!bestSample) {
-      return { dist: 999, sample: null, roadY: 0, s: 0, lateral: 0 };
+      return { dist: 999, sample: null, roadY: 0, s: 0, lateral: 0, tx: 0, tz: -1 };
     }
 
-    // Refine along the segment [bestSample, nextSample] for exact continuous projection
+    // Refine along the segment [a, b] for exact continuous projection
     const idx = bestSample.index;
     const next = this.samples[Math.min(this.samples.length - 1, idx + 1)];
     const prev = this.samples[Math.max(0, idx - 1)];
 
-    // Choose segment that best brackets (x, z)
     let a = bestSample;
     let b = next;
     const dotNext = (x - bestSample.x) * bestSample.tx + (z - bestSample.z) * bestSample.tz;
@@ -549,20 +639,34 @@ export class RoadSystem {
 
     const px = a.x + abx * t;
     const pz = a.z + abz * t;
-    const py = a.y + (b.y - a.y) * t;
+    const segLen = Math.max(0.01, b.s - a.s);
+    const py = a === b ? a.y : hermiteHeight(a.y, a.ty || 0, b.y, b.ty || 0, t, segLen);
     const ps = a.s + (b.s - a.s) * t;
-    const pBank = a.bank + (b.bank - a.bank) * t;
+    const st = smoothstep(0, 1, t);
+    const pBank = a.bank + (b.bank - a.bank) * st;
+
+    // Smoothly interpolated road tangent & right normal
+    let itx = a.tx + (b.tx - a.tx) * t;
+    let itz = a.tz + (b.tz - a.tz) * t;
+    const tLen = Math.hypot(itx, itz) || 1;
+    itx /= tLen;
+    itz /= tLen;
+    const irx = -itz;
+    const irz = itx;
 
     const dx = x - px;
     const dz = z - pz;
     const dist = Math.sqrt(dx * dx + dz * dz);
-    const lateral = dx * a.rx + dz * a.rz;
+    const lateral = dx * irx + dz * irz;
 
     return {
       dist,
       lateral,
       roadY: py + Math.sin(pBank) * Math.max(-ROAD_WIDTH * 0.5, Math.min(ROAD_WIDTH * 0.5, lateral)),
       s: ps,
+      tx: itx,
+      tz: itz,
+      bank: pBank,
       sample: a
     };
   }
@@ -576,25 +680,58 @@ export class RoadSystem {
 
     const halfRoad = ROAD_WIDTH * 0.5;
     if (info.dist <= halfRoad) {
-      // Slightly below asphalt to avoid any z-fighting
       return info.roadY - 0.06;
     }
 
-    // Smooth cubic blend from road shoulder to natural terrain
     const blend = smoothstep(halfRoad, BLEND_RADIUS, info.dist);
     return info.roadY * (1 - blend) + base * blend - (1 - blend) * 0.08;
   }
 
+  /**
+   * Returns a smoothly interpolated sample at exact arc-length distance targetS.
+   * Never ceilings ahead to the next 6.5m discrete sample (eliminating reset-spam forward teleporting).
+   */
   getSampleAtDistance(targetS) {
-    // Binary search on monotonic samples.s
+    if (this.samples.length === 0) {
+      return { index: 0, s: 0, x: 0, y: 0, z: 0, bank: 0, tx: 0, tz: -1, rx: 1, rz: 0 };
+    }
+
+    const clampedS = Math.max(0, Math.min(this.totalDistance, Number(targetS) || 0));
     let lo = 0;
     let hi = this.samples.length - 1;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
-      if (this.samples[mid].s < targetS) lo = mid + 1;
+      if (this.samples[mid].s < clampedS) lo = mid + 1;
       else hi = mid;
     }
-    return this.samples[lo] || this.samples[0];
+
+    const b = this.samples[lo] || this.samples[0];
+    if (lo === 0 || b.s <= clampedS + 1e-6) {
+      return b;
+    }
+
+    const a = this.samples[lo - 1];
+    const span = Math.max(1e-6, b.s - a.s);
+    const t = Math.max(0, Math.min(1, (clampedS - a.s) / span));
+
+    let tx = a.tx + (b.tx - a.tx) * t;
+    let tz = a.tz + (b.tz - a.tz) * t;
+    const tLen = Math.hypot(tx, tz) || 1;
+    tx /= tLen;
+    tz /= tLen;
+
+    return {
+      index: a.index,
+      s: clampedS,
+      x: a.x + (b.x - a.x) * t,
+      y: hermiteHeight(a.y, a.ty || 0, b.y, b.ty || 0, t, span),
+      z: a.z + (b.z - a.z) * t,
+      bank: a.bank + (b.bank - a.bank) * t,
+      tx,
+      tz,
+      rx: -tz,
+      rz: tx
+    };
   }
 
   dispose() {
@@ -610,5 +747,7 @@ export class RoadSystem {
     this.reflectorPostMat?.dispose();
     this.reflectorCapGeo?.dispose();
     this.reflectorCapMat?.dispose();
+    this.guardRailBeamGeo?.dispose();
+    this.guardRailMat?.dispose();
   }
 }

@@ -1,5 +1,14 @@
 import * as THREE from 'three';
 import { ROAD_WIDTH } from './road.js';
+import {
+  RESET_COOLDOWN_S,
+  POST_RESET_GRACE_S,
+  MIN_CRUISE_SPEED_MS,
+  DEFAULT_CRUISE_SPEED_MS,
+  lerpAngleRad,
+  stepKeyboardSteer,
+  stepPedalsAndCruise
+} from './drivingMath.js';
 
 export const CAR_COLORS = [
   { name: 'Terrakotta', hex: '#d9534f' },
@@ -337,22 +346,54 @@ export class CarController {
     this.mesh = createCarMesh(colorHex, true);
     this.scene.add(this.mesh.root);
 
-    // State
+    // Physics state
     this.position = new THREE.Vector3(0, 0, 0);
     this.velocity = new THREE.Vector3(0, 0, 0);
     this.heading = 0; // 0 = facing -Z
+    this.yawRate = 0;
     this.speed = 0;   // signed forward speed (m/s)
     this.lateralSpeed = 0;
     this.steerAngle = 0;
     this.wheelSpin = 0;
     this.verticalVel = 0;
     this.grounded = true;
+    this.justLandedImpact = 0;
+
+    // Keyboard-fit progressive steering & pedal state
+    this.steerState = {
+      steerAxis: 0,
+      steerAngle: 0,
+      holdTime: 0
+    };
+    this.pedalState = {
+      throttlePedal: 0,
+      brakePedal: 0,
+      cruiseActive: false,
+      cruiseSpeed: DEFAULT_CRUISE_SPEED_MS,
+      postResetGrace: 0
+    };
+    this.resetCooldown = 0;
 
     // Suspension visual smoothing
     this.pitch = 0;
     this.roll = 0;
     this.groundPitch = 0;
     this.groundRoll = 0;
+
+    // Sub-step render interpolation state (eliminates 60/144Hz fixed-timestep judder)
+    this._prevPos = new THREE.Vector3();
+    this._prevHeading = 0;
+    this._prevGroundPitch = 0;
+    this._prevGroundRoll = 0;
+    this._prevPitch = 0;
+    this._prevRoll = 0;
+    this._prevWheelSpin = 0;
+    this._prevSteerAngle = 0;
+
+    this.renderPosition = new THREE.Vector3();
+    this.renderHeading = 0;
+    this.renderGroundPitch = 0;
+    this.renderGroundRoll = 0;
 
     // Road & mission state
     this.roadS = 0;
@@ -365,16 +406,15 @@ export class CarController {
     this.boostFuel = 1;
     this.boosting = false;
 
-    // Tuning constants (smooth grand tourer feel)
+    // Tuning constants (silky grand tourer feel)
     this.maxSpeed = 46;       // ~165 km/h
     this.boostMaxSpeed = 54;  // ~194 km/h
     this.reverseMax = 14;     // ~50 km/h
-    this.accelForce = 18.5;
-    this.brakeForce = 32.0;
-    this.dragCoeff = 0.008;
-    this.rollingResist = 1.6;
+    this.accelForce = 18.8;
+    this.brakeForce = 31.0;
+    this.dragCoeff = 0.0078;
+    this.rollingResist = 1.55;
 
-    this._tmpQuat = new THREE.Quaternion();
     this._euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
     this.resetToRoad(0);
@@ -401,23 +441,102 @@ export class CarController {
     }
   }
 
+  toggleCruiseControl() {
+    if (this.pedalState.cruiseActive) {
+      this.pedalState.cruiseActive = false;
+      return { active: false, speedKmh: 0 };
+    }
+    const targetMs = this.speed >= MIN_CRUISE_SPEED_MS
+      ? Math.min(this.maxSpeed, this.speed)
+      : DEFAULT_CRUISE_SPEED_MS;
+    this.pedalState.cruiseSpeed = targetMs;
+    this.pedalState.cruiseActive = true;
+    return { active: true, speedKmh: Math.round(targetMs * 3.6) };
+  }
+
+  get cruiseActive() {
+    return this.pedalState.cruiseActive;
+  }
+
+  get cruiseSpeedKmh() {
+    return Math.round(this.pedalState.cruiseSpeed * 3.6);
+  }
+
+  _snapInterpolationState() {
+    this._prevPos.copy(this.position);
+    this._prevHeading = this.heading;
+    this._prevGroundPitch = this.groundPitch;
+    this._prevGroundRoll = this.groundRoll;
+    this._prevPitch = this.pitch;
+    this._prevRoll = this.roll;
+    this._prevWheelSpin = this.wheelSpin;
+    this._prevSteerAngle = this.steerAngle;
+
+    this.renderPosition.copy(this.position);
+    this.renderHeading = this.heading;
+    this.renderGroundPitch = this.groundPitch;
+    this.renderGroundRoll = this.groundRoll;
+  }
+
+  /**
+   * Places car cleanly back onto the road centerline at zero velocity.
+   * When targetS === null (manual player reset), enforces cooldown and projects
+   * perpendicular to current position without advancing s forward (preventing reset-spam speed exploit).
+   */
   resetToRoad(targetS = null) {
-    const s = targetS !== null ? targetS : Math.max(0, this.roadS);
+    const isManualReset = targetS === null;
+    if (isManualReset && this.resetCooldown > 0) {
+      return false;
+    }
+
+    let s;
+    if (!isManualReset) {
+      s = Math.max(0, Number(targetS) || 0);
+    } else {
+      const near = this.road.getNearestRoadInfo(this.position.x, this.position.z);
+      s = near && near.sample ? Math.max(0, near.s) : Math.max(0, this.roadS);
+    }
+
     this.road.ensureGeneratedAhead(s + 400);
     const samp = this.road.getSampleAtDistance(s);
     const y = this.road.getTerrainHeight(samp.x, samp.z) + 0.08;
+
     this.position.set(samp.x, y, samp.z);
     this.velocity.set(0, 0, 0);
     this.speed = 0;
     this.lateralSpeed = 0;
     this.verticalVel = 0;
+    this.yawRate = 0;
     this.grounded = true;
     this.boosting = false;
-    // Heading: forward is (-sin(heading), 0, -cos(heading)) -> match (samp.tx, samp.tz)
-    this.heading = Math.atan2(-samp.tx, -samp.tz);
+    this.braking = false;
+    this.offRoad = false;
+
     this.steerAngle = 0;
+    this.steerState.steerAxis = 0;
+    this.steerState.steerAngle = 0;
+    this.steerState.holdTime = 0;
+
+    this.pedalState.throttlePedal = 0;
+    this.pedalState.brakePedal = 0;
+    this.pedalState.cruiseActive = false;
+
+    if (isManualReset) {
+      this.resetCooldown = RESET_COOLDOWN_S;
+      this.pedalState.postResetGrace = POST_RESET_GRACE_S;
+    } else {
+      this.resetCooldown = 0;
+      this.pedalState.postResetGrace = 0;
+    }
+
+    this.pitch = 0;
+    this.roll = 0;
+    this.heading = Math.atan2(-samp.tx, -samp.tz);
     this.roadS = samp.s;
-    this.syncMesh();
+
+    this._snapInterpolationState();
+    this.syncMesh(1);
+    return true;
   }
 
   teleportTo(x, z, heading) {
@@ -427,14 +546,36 @@ export class CarController {
     this.speed = 0;
     this.lateralSpeed = 0;
     this.verticalVel = 0;
+    this.yawRate = 0;
     this.boosting = false;
+    this.pedalState.throttlePedal = 0;
+    this.pedalState.brakePedal = 0;
+    this.pedalState.cruiseActive = false;
+    this.steerState.steerAxis = 0;
+    this.steerState.steerAngle = 0;
+    this.steerAngle = 0;
     this.heading = heading;
-    this.syncMesh();
+    this._snapInterpolationState();
+    this.syncMesh(1);
   }
 
   step(dt, input, terrain = null, remoteCars = null) {
-    const throttle = input.throttle; // -1..1
-    const steerInput = input.steer;  // -1..1 (positive = left)
+    // Capture previous physics frame for sub-step render interpolation
+    this._prevPos.copy(this.position);
+    this._prevHeading = this.heading;
+    this._prevGroundPitch = this.groundPitch;
+    this._prevGroundRoll = this.groundRoll;
+    this._prevPitch = this.pitch;
+    this._prevRoll = this.roll;
+    this._prevWheelSpin = this.wheelSpin;
+    this._prevSteerAngle = this.steerAngle;
+
+    if (this.resetCooldown > 0) {
+      this.resetCooldown = Math.max(0, this.resetCooldown - dt);
+    }
+
+    const rawThrottle = input.throttle; // -1..1
+    const steerInput = input.steer;     // -1..1 (positive = left)
     const handbrake = !!input.handbrake;
     const wantBoost = !!input.boost;
 
@@ -452,74 +593,106 @@ export class CarController {
     const roadInfo = this.road.getNearestRoadInfo(this.position.x, this.position.z);
     if (roadInfo.sample) {
       this.roadS = roadInfo.s;
-      this.offRoad = roadInfo.dist > ROAD_WIDTH * 0.5 + 0.8;
+      this.offRoad = roadInfo.dist > ROAD_WIDTH * 0.5 + 0.85;
     }
+
+    // Smooth pedals & optional Cruise Control
+    const pedals = stepPedalsAndCruise(
+      this.pedalState,
+      rawThrottle,
+      handbrake,
+      vForward,
+      this.maxSpeed,
+      dt
+    );
 
     // Boost fuel & state management
     const canStartBoost = this.boosting ? this.boostFuel > 0.001 : this.boostFuel >= 0.04;
-    if (wantBoost && throttle > 0.01 && !handbrake && canStartBoost) {
+    if (wantBoost && pedals.throttlePedal > 0.05 && !handbrake && canStartBoost) {
       this.boosting = true;
-      this.boostFuel = Math.max(0, this.boostFuel - 0.32 * dt);
+      this.boostFuel = Math.max(0, this.boostFuel - 0.30 * dt);
       if (this.boostFuel <= 0) {
         this.boosting = false;
       }
     } else {
       this.boosting = false;
-      this.boostFuel = Math.min(1, this.boostFuel + 0.14 * dt);
+      this.boostFuel = Math.min(1, this.boostFuel + 0.15 * dt);
     }
 
     const effectiveMaxSpeed = this.boosting ? this.boostMaxSpeed : this.maxSpeed;
     const effectiveAccel = this.boosting ? this.accelForce * 1.38 : this.accelForce;
 
-    // Smooth steering target (speed-sensitive)
-    const absSpeed = Math.abs(vForward);
-    const speedFactor = 1.0 - Math.min(0.68, absSpeed / 52.0);
-    const targetSteer = steerInput * 0.58 * speedFactor;
-    const steerRate = steerInput !== 0 ? 7.5 : 10.0;
-    this.steerAngle += (targetSteer - this.steerAngle) * Math.min(1, steerRate * dt);
+    // Keyboard-fit progressive steering
+    this.steerAngle = stepKeyboardSteer(
+      this.steerState,
+      steerInput,
+      vForward,
+      { handbrake, offRoad: this.offRoad },
+      dt
+    );
 
-    // Longitudinal acceleration / braking
+    // Longitudinal acceleration / braking from smooth pedals
     this.braking = false;
     let accel = 0;
-    if (throttle > 0.01) {
-      if (vForward < -1.0) {
-        accel = this.brakeForce;
+    if (pedals.throttlePedal > 0.005) {
+      if (vForward < -0.9) {
+        accel = this.brakeForce * pedals.throttlePedal;
         this.braking = true;
       } else if (vForward < effectiveMaxSpeed) {
-        accel = throttle * effectiveAccel * (1 - Math.pow(Math.max(0, vForward) / effectiveMaxSpeed, 2.2));
+        const topEndCurve = 1 - Math.pow(Math.max(0, vForward) / effectiveMaxSpeed, 2.25);
+        accel = pedals.throttlePedal * effectiveAccel * topEndCurve;
       }
-    } else if (throttle < -0.01) {
-      if (vForward > 1.0) {
-        accel = -this.brakeForce;
+    } else if (pedals.brakePedal > 0.005) {
+      if (vForward > 0.8) {
+        accel = -this.brakeForce * pedals.brakePedal;
         this.braking = true;
-      } else if (vForward > -this.reverseMax) {
-        accel = throttle * this.accelForce * 0.65;
+      } else if (rawThrottle < -0.01 && vForward > -this.reverseMax) {
+        accel = -pedals.brakePedal * this.accelForce * 0.62;
       }
     }
 
     if (handbrake) {
       this.braking = true;
-      accel -= Math.sign(vForward) * 26.0;
+      accel -= Math.sign(vForward) * 25.0;
     }
 
+    // Subtle realistic gravity slope effect with uphill torque assist so climbs stay smooth
+    const slopeGravity = -Math.sin(this.groundPitch) * 5.2;
+    const uphillAssist = pedals.throttlePedal > 0.1 && this.groundPitch > 0.01
+      ? Math.sin(this.groundPitch) * 4.2 * pedals.throttlePedal
+      : 0;
+
     // Rolling resistance + aerodynamic drag + offroad resistance
-    const resistMult = this.offRoad ? 2.4 : 1.0;
+    const resistMult = this.offRoad ? 2.15 : 1.0;
     const drag = -vForward * Math.abs(vForward) * this.dragCoeff * resistMult;
     const rollRes = Math.abs(vForward) > 0.05 ? -Math.sign(vForward) * this.rollingResist * resistMult : 0;
 
-    vForward += (accel + drag + rollRes) * dt;
-    if (Math.abs(throttle) < 0.01 && Math.abs(vForward) < 0.12 && !handbrake) {
+    vForward += (accel + slopeGravity + uphillAssist + drag + rollRes) * dt;
+    if (pedals.throttlePedal < 0.01 && pedals.brakePedal < 0.01 && Math.abs(vForward) < 0.12 && !handbrake) {
       vForward = 0;
     }
 
-    // Yaw rate from bicycle model
-    const wheelbase = 2.64;
-    if (absSpeed > 0.25) {
+    // Smooth rotational inertia & bicycle-model yaw with subtle caster self-alignment
+    const wheelbase = 2.66;
+    const absSpeed = Math.abs(vForward);
+    let desiredYawRate = 0;
+    if (absSpeed > 0.2) {
       const turnRadiusFactor = Math.tan(this.steerAngle) / wheelbase;
-      const dirSign = vForward >= 0 ? 1 : -1;
-      const yawRate = vForward * turnRadiusFactor * (handbrake ? 1.35 : 1.0);
-      this.heading += yawRate * dt * (dirSign === 1 ? 1 : 0.85);
+      const dirScale = vForward >= 0 ? 1.0 : 0.84;
+      desiredYawRate = vForward * turnRadiusFactor * (handbrake ? 1.32 : 1.0) * dirScale;
+
+      // Natural caster self-aligning effect damps fish-tail oscillations on keyboard
+      if (!handbrake && absSpeed > 3.0) {
+        desiredYawRate -= vLateral * 0.024;
+      }
     }
+
+    const yawSmooth = 1 - Math.exp(-16.0 * dt);
+    this.yawRate += (desiredYawRate - this.yawRate) * yawSmooth;
+    if (absSpeed <= 0.2 && Math.abs(this.yawRate) < 1e-4) {
+      this.yawRate = 0;
+    }
+    this.heading += this.yawRate * dt;
 
     // Recompute basis after heading update
     const nfx = -Math.sin(this.heading);
@@ -527,8 +700,8 @@ export class CarController {
     const nrx = Math.cos(this.heading);
     const nrz = -Math.sin(this.heading);
 
-    // Lateral grip (damps sideways slip; lower grip on handbrake or offroad)
-    const grip = handbrake ? 2.2 : (this.offRoad ? 5.5 : 11.5);
+    // Lateral grip (planted on asphalt, playful drift on handbrake or offroad)
+    const grip = handbrake ? 2.3 : (this.offRoad ? 6.2 : 13.0);
     vLateral *= Math.exp(-grip * dt);
 
     this.velocity.x = nfx * vForward + nrx * vLateral;
@@ -540,44 +713,53 @@ export class CarController {
     this.position.x += this.velocity.x * dt;
     this.position.z += this.velocity.z * dt;
 
-    // Terrain height & normal sampling (4 corners)
+    // Terrain height & normal sampling (center + 4 suspension points)
     const hCenter = this.road.getTerrainHeight(this.position.x, this.position.z);
-    const hFront = this.road.getTerrainHeight(this.position.x + nfx * 1.4, this.position.z + nfz * 1.4);
-    const hRear = this.road.getTerrainHeight(this.position.x - nfx * 1.4, this.position.z - nfz * 1.4);
-    const hLeft = this.road.getTerrainHeight(this.position.x - nrx * 0.9, this.position.z - nrz * 0.9);
-    const hRight = this.road.getTerrainHeight(this.position.x + nrx * 0.9, this.position.z + nrz * 0.9);
+    const hFront = this.road.getTerrainHeight(this.position.x + nfx * 1.45, this.position.z + nfz * 1.45);
+    const hRear = this.road.getTerrainHeight(this.position.x - nfx * 1.45, this.position.z - nfz * 1.45);
+    const hLeft = this.road.getTerrainHeight(this.position.x - nrx * 0.92, this.position.z - nrz * 0.92);
+    const hRight = this.road.getTerrainHeight(this.position.x + nrx * 0.92, this.position.z + nrz * 0.92);
 
-    const targetY = (hCenter + hFront + hRear) / 3 + 0.06;
+    const targetY = (hCenter * 2 + hFront + hRear) * 0.25 + 0.06;
 
-    // Gravity & natural ramp launch / ground contact
+    // Gravity & natural ramp launch / cushioned suspension landing
+    const wasGrounded = this.grounded;
     const prevY = this.position.y;
     if (this.position.y > targetY + 0.14) {
       this.verticalVel -= 22.0 * dt;
       this.position.y += this.verticalVel * dt;
       this.grounded = false;
       if (this.position.y <= targetY) {
+        const impactSpeed = Math.abs(this.verticalVel);
         this.position.y = targetY;
         this.verticalVel = 0;
         this.grounded = true;
+        if (!wasGrounded && impactSpeed > 2.8) {
+          this.justLandedImpact = Math.max(this.justLandedImpact, Math.min(1, impactSpeed / 14));
+          this.pitch -= Math.min(0.06, impactSpeed * 0.004);
+        }
       }
     } else {
-      const nextY = this.position.y + (targetY - this.position.y) * Math.min(1, 22 * dt);
+      const suspAlpha = 1 - Math.exp(-26 * dt);
+      const nextY = this.position.y + (targetY - this.position.y) * suspAlpha;
       this.verticalVel = (nextY - prevY) / Math.max(dt, 0.0001);
       this.position.y = nextY;
       this.grounded = true;
     }
 
     // Smooth terrain pitch & roll
-    const targetGroundPitch = Math.atan2(hFront - hRear, 2.8);
-    const targetGroundRoll = Math.atan2(hLeft - hRight, 1.8);
-    this.groundPitch += (targetGroundPitch - this.groundPitch) * Math.min(1, 14 * dt);
-    this.groundRoll += (targetGroundRoll - this.groundRoll) * Math.min(1, 14 * dt);
+    const targetGroundPitch = Math.atan2(hFront - hRear, 2.9);
+    const targetGroundRoll = Math.atan2(hLeft - hRight, 1.84);
+    const groundFilter = 1 - Math.exp(-15 * dt);
+    this.groundPitch += (targetGroundPitch - this.groundPitch) * groundFilter;
+    this.groundRoll += (targetGroundRoll - this.groundRoll) * groundFilter;
 
-    // Suspension body pitch & roll from accel/cornering
-    const targetBodyPitch = -accel * 0.0022;
-    const targetBodyRoll = -this.steerAngle * Math.min(1, absSpeed / 22) * 0.14;
-    this.pitch += (targetBodyPitch - this.pitch) * Math.min(1, 10 * dt);
-    this.roll += (targetBodyRoll - this.roll) * Math.min(1, 10 * dt);
+    // Smooth suspension body pitch & roll from accel/cornering
+    const targetBodyPitch = -accel * 0.0019;
+    const targetBodyRoll = -this.steerAngle * Math.min(1, absSpeed / 24) * 0.13;
+    const bodyFilter = 1 - Math.exp(-11 * dt);
+    this.pitch += (targetBodyPitch - this.pitch) * bodyFilter;
+    this.roll += (targetBodyRoll - this.roll) * bodyFilter;
 
     // Environment & car-to-car collisions
     this._resolveCollisions(terrain, remoteCars);
@@ -585,7 +767,16 @@ export class CarController {
     // Spin wheels
     this.wheelSpin -= (vForward / 0.36) * dt;
 
-    this.syncMesh();
+    this.renderPosition.copy(this.position);
+    this.renderHeading = this.heading;
+    this.renderGroundPitch = this.groundPitch;
+    this.renderGroundRoll = this.groundRoll;
+  }
+
+  consumeLandingImpact() {
+    const val = this.justLandedImpact;
+    this.justLandedImpact = 0;
+    return val;
   }
 
   _resolveCollisions(terrain, remoteCars) {
@@ -594,12 +785,12 @@ export class CarController {
     const sphereOffsets = [1.1, -1.1];
     const carRadius = 1.05;
 
-    // 1. Environment props (trees & rocks)
+    // 1. Environment props (trees, rocks, landmarks)
     if (terrain) {
       const colliders = terrain.getNearbyColliders(this.position.x, this.position.z);
       for (let c = 0; c < colliders.length; c++) {
         const col = colliders[c];
-        if (this.position.y > col.y + 4.5) continue; // flying over
+        if (this.position.y > col.y + 4.5) continue;
         const minDist = carRadius + col.r;
         const minDistSq = minDist * minDist;
 
@@ -621,12 +812,11 @@ export class CarController {
 
             const vn = this.velocity.x * nx + this.velocity.z * nz;
             if (vn < 0) {
-              const restitution = 0.35;
+              const restitution = 0.32;
               this.velocity.x -= (1 + restitution) * vn * nx;
               this.velocity.z -= (1 + restitution) * vn * nz;
-              // Slight impact damping & suspension jolt
-              this.velocity.multiplyScalar(0.82);
-              this.pitch += Math.min(0.08, Math.abs(vn) * 0.004);
+              this.velocity.multiplyScalar(0.84);
+              this.pitch += Math.min(0.07, Math.abs(vn) * 0.0035);
             }
           }
         }
@@ -683,21 +873,36 @@ export class CarController {
     }
   }
 
-  syncMesh() {
-    this.mesh.root.position.copy(this.position);
-    this._euler.set(this.groundPitch, this.heading, this.groundRoll, 'YXZ');
+  /**
+   * Synchronizes Three.js car mesh using sub-step interpolation factor alpha in [0..1].
+   */
+  syncMesh(alpha = 1) {
+    const t = Math.max(0, Math.min(1, Number(alpha) ?? 1));
+
+    this.renderPosition.lerpVectors(this._prevPos, this.position, t);
+    this.renderHeading = lerpAngleRad(this._prevHeading, this.heading, t);
+    this.renderGroundPitch = this._prevGroundPitch + (this.groundPitch - this._prevGroundPitch) * t;
+    this.renderGroundRoll = this._prevGroundRoll + (this.groundRoll - this._prevGroundRoll) * t;
+
+    const rPitch = this._prevPitch + (this.pitch - this._prevPitch) * t;
+    const rRoll = this._prevRoll + (this.roll - this._prevRoll) * t;
+    const rSpin = this._prevWheelSpin + (this.wheelSpin - this._prevWheelSpin) * t;
+    const rSteer = this._prevSteerAngle + (this.steerAngle - this._prevSteerAngle) * t;
+
+    this.mesh.root.position.copy(this.renderPosition);
+    this._euler.set(this.renderGroundPitch, this.renderHeading, this.renderGroundRoll, 'YXZ');
     this.mesh.root.quaternion.setFromEuler(this._euler);
 
     // Body suspension tilt
-    this.mesh.bodyGroup.rotation.x = this.pitch;
-    this.mesh.bodyGroup.rotation.z = this.roll;
+    this.mesh.bodyGroup.rotation.x = rPitch;
+    this.mesh.bodyGroup.rotation.z = rRoll;
 
     // Wheels
     for (const w of this.mesh.wheels) {
-      w.rotation.x = this.wheelSpin;
+      w.rotation.x = rSpin;
     }
     for (const p of this.mesh.steerPivots) {
-      p.rotation.y = this.steerAngle;
+      p.rotation.y = rSteer;
     }
 
     // Brake lights
@@ -808,26 +1013,19 @@ export class RemoteCar {
 
     const packetAgeSec = (performance.now() - this.lastSeen) / 1000;
 
-    // Capped dead-reckoning prediction: never extrapolate indefinitely on stale packets
     if (packetAgeSec <= MAX_EXTRAPOLATION_AGE_S) {
       const fx = -Math.sin(this.targetHeading);
       const fz = -Math.cos(this.targetHeading);
       this.targetPos.x += fx * this.speed * dt * 0.5;
       this.targetPos.z += fz * this.speed * dt * 0.5;
     } else {
-      // Smoothly decelerate visual speed when stalled/disconnected
       this.speed *= Math.exp(-6.0 * dt);
       if (Math.abs(this.speed) < 0.05) this.speed = 0;
     }
 
     const alpha = 1 - Math.exp(-12 * dt);
     this.pos.lerp(this.targetPos, alpha);
-
-    // Shortest angle interpolation
-    let dH = this.targetHeading - this.heading;
-    while (dH > Math.PI) dH -= Math.PI * 2;
-    while (dH < -Math.PI) dH += Math.PI * 2;
-    this.heading += dH * alpha;
+    this.heading = lerpAngleRad(this.heading, this.targetHeading, alpha);
 
     this.mesh.root.position.copy(this.pos);
     this._euler.set(this.groundPitch, this.heading, this.groundRoll, 'YXZ');

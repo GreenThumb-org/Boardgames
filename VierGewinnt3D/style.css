@@ -1,0 +1,508 @@
+/* 3D Vier Gewinnt – Fullscreen WebGL Board, Botanical Floating HUD & Lobby */
+
+:root {
+  --vg-surface: #172e23;
+  --vg-surface-raised: #1f3c2d;
+  --vg-surface-inset: #102119;
+  --vg-text: #eaf3ec;
+  --vg-muted: #9eb9a8;
+  --vg-gold: #cde291;
+  --vg-line: rgba(173, 214, 189, 0.2);
+  --vg-line-strong: rgba(173, 214, 189, 0.34);
+  --vg-shadow: 0 14px 32px rgba(4, 11, 7, 0.42);
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: #102119;
+  color: var(--vg-text);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* ---------- Fullscreen 3D Canvas ---------- */
+#game-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 1;
+  outline: none;
+  touch-action: none;
+  cursor: grab;
+}
+
+#game-canvas:active {
+  cursor: grabbing;
+}
+
+#game-canvas.is-hovering-peg {
+  cursor: pointer;
+}
+
+/* ---------- Wood Bead Indicator Dots ---------- */
+.bead-dot {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  flex: none;
+  box-shadow:
+    inset -2px -3px 5px rgba(0, 0, 0, 0.32),
+    inset 2px 2px 4px rgba(255, 255, 255, 0.3),
+    0 2px 5px rgba(0, 0, 0, 0.38);
+}
+
+.bead-dot.light {
+  background: radial-gradient(circle at 34% 30%, #f8e5b8 0%, #d8ae6a 52%, #a87b3d 100%);
+  border: 1.5px solid #edd09a;
+}
+
+.bead-dot.dark {
+  background: radial-gradient(circle at 34% 30%, #6b584b 0%, #342923 55%, #171210 100%);
+  border: 1.5px solid #7f6b5d;
+}
+
+.bead-dot.split {
+  background: linear-gradient(135deg, #e7c280 0%, #c89a56 49%, #3a2d26 51%, #1b1411 100%);
+  border: 1.5px solid rgba(205, 226, 145, 0.65);
+}
+
+/* ---------- Lobby Overlay over Live 3D Board ---------- */
+#lobby-overlay.gt-canvas-menu {
+  z-index: 40;
+  background-color: rgba(16, 33, 25, 0.54);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.vg-lobby-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  overflow-y: auto;
+}
+
+.screen {
+  display: none;
+}
+
+.screen.active {
+  display: block;
+}
+
+.vg-hero-title {
+  font-family: 'Fraunces', Georgia, serif !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.02em !important;
+  text-shadow: 0 4px 18px rgba(7, 16, 11, 0.6);
+}
+
+.vg-panel {
+  background: rgba(23, 46, 35, 0.94) !important;
+  border-color: var(--vg-line-strong) !important;
+  box-shadow: var(--vg-shadow) !important;
+}
+
+.vg-diff-panel {
+  margin-bottom: 16px;
+  padding: 16px 20px !important;
+}
+
+.vg-join-row {
+  display: flex;
+  gap: 10px;
+}
+
+.vg-code-inline {
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Role Selection Grid ---------- */
+.role-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.role-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px;
+  border-radius: 16px;
+  border: 1px solid var(--vg-line-strong);
+  background: rgba(23, 46, 35, 0.94);
+  color: var(--vg-text);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 10px 24px rgba(4, 11, 7, 0.3);
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.role-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--vg-gold);
+  background: rgba(31, 60, 45, 0.96);
+}
+
+.role-card:focus-visible {
+  outline: 2px solid var(--vg-gold);
+  outline-offset: 2px;
+}
+
+.role-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.role-card strong {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--vg-gold);
+}
+
+.role-card span:not(.bead-dot) {
+  font-size: 13.5px;
+  color: var(--vg-muted);
+  line-height: 1.48;
+}
+
+/* ---------- Floating Minimal In-Game HUD ---------- */
+.vg-hud {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+}
+
+.vg-hud-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.vg-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px;
+  border-radius: 999px;
+  background: rgba(23, 46, 35, 0.9);
+  border: 1px solid var(--vg-line-strong);
+  box-shadow: var(--vg-shadow);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: var(--vg-text);
+}
+
+.vg-turn-chip {
+  padding: 9px 16px 9px 12px;
+}
+
+.vg-turn-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.vg-turn-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--vg-text);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.vg-turn-sub-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--vg-muted);
+  white-space: nowrap;
+}
+
+.vg-dot-sep {
+  opacity: 0.55;
+}
+
+.vg-move-count {
+  color: var(--vg-gold);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.vg-hover-pill {
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--vg-gold);
+  background: rgba(16, 33, 25, 0.88);
+  border-color: rgba(205, 226, 145, 0.34);
+  font-variant-numeric: tabular-nums;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.vg-hover-pill.is-idle {
+  opacity: 0.68;
+  color: var(--vg-muted);
+  border-color: var(--vg-line);
+}
+
+.vg-hud-actions {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px;
+  border-radius: 999px;
+  background: rgba(23, 46, 35, 0.88);
+  border: 1px solid var(--vg-line-strong);
+  box-shadow: var(--vg-shadow);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.vg-hud-bottom {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+}
+
+.vg-tool-strip {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 999px;
+  background: rgba(23, 46, 35, 0.9);
+  border: 1px solid var(--vg-line-strong);
+  box-shadow: var(--vg-shadow);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.vg-strip-sep {
+  width: 1px;
+  height: 20px;
+  background: var(--vg-line);
+  margin: 0 2px;
+}
+
+.vg-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: rgba(16, 33, 25, 0.72);
+  color: var(--vg-text);
+  font: 600 13px/1.15 'Inter', system-ui, sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.1s ease;
+}
+
+.vg-tool-btn:hover:not(:disabled) {
+  background: var(--vg-surface-raised);
+  border-color: rgba(205, 226, 145, 0.45);
+}
+
+.vg-tool-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.vg-tool-btn:focus-visible {
+  outline: 2px solid var(--vg-gold);
+  outline-offset: 2px;
+}
+
+.vg-tool-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.vg-tool-btn.active {
+  background: rgba(205, 226, 145, 0.2);
+  border-color: var(--vg-gold);
+  color: var(--vg-gold);
+}
+
+.vg-tool-btn.ghost {
+  background: transparent;
+  color: var(--vg-muted);
+}
+
+.vg-tool-btn.ghost:hover:not(:disabled) {
+  color: var(--vg-text);
+  background: rgba(205, 226, 145, 0.12);
+}
+
+.vg-icon-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  font-size: 15px;
+}
+
+.vg-btn-icon {
+  font-size: 14px;
+  line-height: 1;
+}
+
+/* ---------- End Modal ---------- */
+.vg-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(8, 18, 13, 0.72);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.vg-modal {
+  width: min(92vw, 450px);
+  padding: 26px 28px;
+  border-radius: 20px;
+  background: var(--vg-surface);
+  border: 1px solid var(--vg-line-strong);
+  box-shadow: 0 22px 48px rgba(3, 9, 6, 0.62);
+  color: var(--vg-text);
+  text-align: center;
+}
+
+.vg-end-badge {
+  display: inline-block;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(205, 226, 145, 0.16);
+  border: 1px solid rgba(205, 226, 145, 0.36);
+  color: var(--vg-gold);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.vg-modal h2 {
+  margin: 12px 0 6px;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.12;
+  color: var(--vg-text);
+}
+
+.vg-end-reason {
+  margin: 0 0 8px;
+  font-size: 14.5px;
+  color: var(--vg-text);
+  line-height: 1.45;
+}
+
+.vg-end-stats {
+  margin: 0;
+  font-size: 13px;
+  color: var(--vg-muted);
+}
+
+/* ---------- Responsive Mobile Layout ---------- */
+@media (max-width: 780px) {
+  .role-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .vg-hud-top {
+    gap: 8px;
+  }
+
+  .vg-hover-pill {
+    order: 3;
+    padding: 6px 12px;
+    font-size: 12px;
+  }
+
+  .vg-turn-chip {
+    padding: 7px 12px 7px 10px;
+  }
+
+  .vg-turn-name {
+    font-size: 13px;
+  }
+
+  .vg-tool-strip {
+    border-radius: 18px;
+    padding: 6px;
+    gap: 5px;
+  }
+
+  .vg-tool-btn {
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+
+  .vg-strip-sep {
+    display: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .vg-join-row {
+    flex-direction: column;
+  }
+
+  .vg-hud-actions {
+    gap: 4px;
+    padding: 4px;
+  }
+
+  .vg-hud-actions .vg-tool-btn:not(.vg-icon-btn) {
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+
+  .vg-turn-sub-row {
+    font-size: 11px;
+  }
+
+  .vg-modal {
+    padding: 22px 20px;
+  }
+
+  .vg-modal h2 {
+    font-size: 25px;
+  }
+}

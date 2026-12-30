@@ -1,0 +1,224 @@
+/* Table Hockey – Fullscreen Arcade Rink & Botanical Lobby Styles */
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.hidden { display: none !important; }
+
+.game-stage {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: #0d1e18;
+}
+
+#hockey-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: none;
+}
+
+/* ---------- Arcade Top HUD ---------- */
+.game-hud {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 12px 18px;
+  pointer-events: none;
+}
+
+.hud-left, .hud-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.hud-right { justify-content: flex-end; }
+
+.hud-pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(173, 214, 189, 0.28);
+  background: rgba(14, 30, 24, 0.78);
+  color: #eaf3ec;
+  font: 600 12.5px/1 Inter, system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.hud-pill:hover { border-color: #cde291; }
+
+.hud-scoreboard {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 18px;
+  border-radius: 999px;
+  background: rgba(11, 24, 34, 0.86);
+  border: 1px solid rgba(148, 197, 232, 0.34);
+}
+
+.sb-name {
+  font-size: 13px;
+  font-weight: 700;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sb-name.left { color: #7dd3fc; }
+.sb-name.right { color: #fda4af; }
+
+.sb-score {
+  font-size: 26px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.sb-score.left { color: #38bdf8; }
+.sb-score.right { color: #fb7185; }
+.sb-sep { color: rgba(255, 255, 255, 0.4); font-weight: 700; font-size: 20px; }
+
+.goal-banner {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 25;
+  padding: 14px 36px;
+  border-radius: 999px;
+  background: rgba(11, 24, 34, 0.9);
+  border: 2px solid #facc15;
+  color: #fef08a;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: clamp(32px, 6vw, 54px);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  pointer-events: none;
+}
+
+/* ---------- Game Over Overlay ---------- */
+.gameover-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(8, 18, 14, 0.72);
+}
+
+.gameover-card {
+  width: min(92vw, 420px);
+  padding: 24px 26px;
+  border-radius: 20px;
+  background: #172e23;
+  border: 1px solid rgba(173, 214, 189, 0.34);
+  color: #eaf3ec;
+  text-align: center;
+}
+
+.go-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(205, 226, 145, 0.16);
+  border: 1px solid rgba(205, 226, 145, 0.38);
+  color: #cde291;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.gameover-card h2 {
+  margin: 10px 0 6px;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 28px;
+}
+
+.go-sub { margin: 0 0 18px; color: #9eb9a8; font-size: 14px; }
+.go-actions { display: flex; justify-content: center; gap: 10px; }
+
+/* ---------- Lobby Helpers ---------- */
+.stack-panel { display: flex; flex-direction: column; gap: 14px; }
+.ai-row { margin-top: 4px; }
+
+.seg-group {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.seg-btn {
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(173, 214, 189, 0.24);
+  background: #102119;
+  color: #9eb9a8;
+  font: 700 12.5px/1.2 Inter, system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.seg-btn.active {
+  background: rgba(205, 226, 145, 0.18);
+  border-color: #cde291;
+  color: #cde291;
+}
+
+.seg-btn:disabled { cursor: default; opacity: 0.72; }
+
+.roster-box {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #102119;
+  border: 1px solid rgba(173, 214, 189, 0.2);
+}
+
+.roster-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #eaf3ec;
+  margin-bottom: 8px;
+}
+
+.muted { color: #9eb9a8; font-weight: 500; font-size: 12px; }
+.roster-list { display: flex; flex-direction: column; gap: 6px; }
+
+.roster-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: #172e23;
+  border: 1px solid rgba(173, 214, 189, 0.18);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }

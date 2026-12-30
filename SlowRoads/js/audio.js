@@ -1,4 +1,5 @@
-// Subtle procedural Web Audio engine + wind, gravel, boost & mission chimes (no external audio files needed)
+// Subtle procedural Web Audio engine + wind, gravel, tire scrub, boost, landing & mission chimes
+// Zero external audio files needed.
 
 export class SoundEngine {
   constructor() {
@@ -15,6 +16,8 @@ export class SoundEngine {
     this.gravelFilter = null;
     this.boostGain = null;
     this.boostFilter = null;
+    this.tireGain = null;
+    this.tireFilter = null;
   }
 
   init() {
@@ -61,7 +64,7 @@ export class SoundEngine {
     this.engineOsc.start();
     this.engineOsc2.start();
 
-    // Shared looping noise buffer for wind, gravel rumble & boost whoosh
+    // Shared looping noise buffer for wind, gravel rumble, tire scrub & boost whoosh
     const bufSize = this.ctx.sampleRate * 2;
     const noiseBuf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
     const data = noiseBuf.getChannelData(0);
@@ -123,6 +126,24 @@ export class SoundEngine {
     this.boostGain.connect(this.master);
     boostSrc.start();
 
+    // Subtle asphalt tire scrub / drift feedback
+    const tireSrc = this.ctx.createBufferSource();
+    tireSrc.buffer = noiseBuf;
+    tireSrc.loop = true;
+
+    this.tireFilter = this.ctx.createBiquadFilter();
+    this.tireFilter.type = 'bandpass';
+    this.tireFilter.frequency.value = 980;
+    this.tireFilter.Q.value = 3.2;
+
+    this.tireGain = this.ctx.createGain();
+    this.tireGain.gain.value = 0;
+
+    tireSrc.connect(this.tireFilter);
+    this.tireFilter.connect(this.tireGain);
+    this.tireGain.connect(this.master);
+    tireSrc.start();
+
     this.initialized = true;
   }
 
@@ -133,7 +154,7 @@ export class SoundEngine {
     }
   }
 
-  update(speedMs, offRoad, boosting = false) {
+  update(speedMs, offRoad, boosting = false, lateralSlip = 0) {
     if (!this.initialized || !this.ctx || this.ctx.state === 'suspended') return;
     const now = this.ctx.currentTime;
     const absSpeed = Math.abs(speedMs);
@@ -158,6 +179,14 @@ export class SoundEngine {
     const boostVol = boosting ? 0.12 + norm * 0.08 : 0;
     this.boostGain.gain.setTargetAtTime(boostVol, now, 0.05);
     this.boostFilter.frequency.setTargetAtTime(boosting ? 520 + norm * 520 : 420, now, 0.06);
+
+    // Subtle asphalt tire scrub on spirited cornering / handbrake drift
+    const absSlip = Math.abs(lateralSlip);
+    const scrubVol = !offRoad && absSpeed > 4 && absSlip > 2.2
+      ? Math.min(0.11, ((absSlip - 2.2) / 7.5) * 0.11)
+      : 0;
+    this.tireGain.gain.setTargetAtTime(scrubVol, now, 0.05);
+    this.tireFilter.frequency.setTargetAtTime(860 + Math.min(420, absSlip * 45), now, 0.06);
   }
 
   _playTone(freq, startOffset, duration, type = 'sine', peakGain = 0.16) {
@@ -176,6 +205,38 @@ export class SoundEngine {
     gain.connect(this.master);
     osc.start(now);
     osc.stop(now + duration + 0.02);
+  }
+
+  playLanding(intensity = 0.5) {
+    if (!this.initialized || !this.ctx || this.ctx.state === 'suspended' || this.muted) return;
+    const gainVal = Math.max(0.04, Math.min(0.22, intensity * 0.22));
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(92, now);
+    osc.frequency.exponentialRampToValueAtTime(38, now + 0.14);
+    gain.gain.setValueAtTime(gainVal, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+    osc.connect(gain);
+    gain.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.18);
+  }
+
+  playCruiseToggle(active) {
+    if (active) {
+      this._playTone(440.0, 0.0, 0.14, 'sine', 0.11);
+      this._playTone(587.33, 0.07, 0.18, 'sine', 0.12);
+    } else {
+      this._playTone(523.25, 0.0, 0.13, 'sine', 0.1);
+      this._playTone(392.0, 0.07, 0.16, 'sine', 0.1);
+    }
+  }
+
+  playReset() {
+    this._playTone(330.0, 0.0, 0.16, 'triangle', 0.11);
+    this._playTone(440.0, 0.08, 0.20, 'sine', 0.11);
   }
 
   // Warm ascending 2-note chime

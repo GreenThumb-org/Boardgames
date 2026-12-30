@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <title>Blackjack – Unit &amp; Open-Tables Tests</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f2119; color: #eaf3ec; padding: 28px; }
+    .pass { color: #6ee7b7; margin-bottom: 8px; }
+    .fail { color: #f8c2b3; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <h1>Blackjack Salon Test Suite</h1>
+  <div id="out">Running…</div>
+  <script type="module">
+    import { runAllTests } from './unit.test.mjs';
+    const out = document.getElementById('out');
+    runAllTests()
+      .then((res) => {
+        out.innerHTML = res.map(r => `<div class="pass">✓ ${r.name}</div>`).join('') +
+          `<p><strong>Alle ${res.length} Test-Suiten erfolgreich bestanden.</strong></p>`;
+      })
+      .catch((err) => {
+        out.innerHTML = `<div class="fail">✗ ${err.message}</div><pre>${err.stack || ''}</pre>`;
+      });
+  </script>
+</body>
+</html>

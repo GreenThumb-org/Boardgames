@@ -9,6 +9,19 @@
 
   const DIR_PREFIX = 'greenthumb-dir-v1-';
   const DIR_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
+
+  // Automatically load shared/free-join.js alongside menu-helpers.js so every game gets Free Join!
+  (function loadFreeJoinModule() {
+    if (typeof document === 'undefined' || global.GTFreeJoin) return;
+    const cur = document.currentScript;
+    const base = cur && cur.src
+      ? cur.src.replace(/menu-helpers\.js(\?.*)?$/i, '')
+      : '../shared/';
+    const s = document.createElement('script');
+    s.src = base + 'free-join.js?v=20261215';
+    s.async = false;
+    (document.head || document.documentElement).appendChild(s);
+  })();
   const MQTT_URLS = [
     'wss://broker.emqx.io:8084/mqtt',
     'wss://broker.hivemq.com:8884/mqtt',
@@ -387,6 +400,10 @@
     announceRoom,
     clearRoomAnnouncement,
     lookupRoom,
-    createNtfyClient
+    createNtfyClient,
+    registerOpenRoom: (opts) => global.GTFreeJoin?.registerOpenRoom(opts),
+    updateOpenRoom: (patch) => global.GTFreeJoin?.updateOpenRoom(patch),
+    setOpenRoomPublic: (flag) => global.GTFreeJoin?.setOpenRoomPublic(flag),
+    clearOpenRoom: () => global.GTFreeJoin?.clearOpenRoom()
   };
 })(window);

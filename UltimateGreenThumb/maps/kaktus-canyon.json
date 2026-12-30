@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "id": "gh_kaktus-canyon",
+  "name": "Kaktus-Canyon",
+  "author": "GreenThumb Community",
+  "description": "Community-Startermap: Springt über die schwebenden Pflanztöpfe und nutzt die Sprungpilze über der Schlucht!",
+  "difficulty": "Mittel",
+  "biome": "greenhouse",
+  "size": "standard",
+  "cols": 36,
+  "rows": 20,
+  "start": { "gx": 4, "gy": 12 },
+  "goal": { "gx": 31, "gy": 7 },
+  "terrain": [
+    { "gx": 2, "gy": 13, "surface": "normal" },
+    { "gx": 3, "gy": 13, "surface": "normal" },
+    { "gx": 4, "gy": 13, "surface": "normal" },
+    { "gx": 5, "gy": 13, "surface": "normal" },
+    { "gx": 6, "gy": 13, "surface": "normal" },
+    { "gx": 12, "gy": 14, "surface": "normal" },
+    { "gx": 13, "gy": 14, "surface": "normal" },
+    { "gx": 14, "gy": 14, "surface": "normal" },
+    { "gx": 20, "gy": 11, "surface": "normal" },
+    { "gx": 21, "gy": 11, "surface": "normal" },
+    { "gx": 22, "gy": 11, "surface": "normal" },
+    { "gx": 28, "gy": 8, "surface": "normal" },
+    { "gx": 29, "gy": 8, "surface": "normal" },
+    { "gx": 30, "gy": 8, "surface": "normal" },
+    { "gx": 31, "gy": 8, "surface": "normal" },
+    { "gx": 32, "gy": 8, "surface": "normal" },
+    { "gx": 33, "gy": 8, "surface": "normal" }
+  ],
+  "parts": [
+    { "id": "kc_1", "type": "spring", "gx": 13, "gy": 13, "rot": 0, "flipX": false, "indestructible": true, "ownerId": null },
+    { "id": "kc_2", "type": "mover_3", "gx": 17, "gy": 12, "rot": 0, "flipX": false, "indestructible": false, "ownerId": null }
+  ],
+  "gimmicks": {
+    "floorHazard": "abyss",
+    "frostWind": false,
+    "waterwheel": { "enabled": false, "gx": 18, "gy": 11, "radiusTiles": 4.5, "speed": 0.75 },
+    "pendulum": { "enabled": false, "gx": 18, "gy": 2, "lengthTiles": 6.5, "speed": 1.45 }
+  }
+}

@@ -944,8 +944,11 @@
 
     const msgs = [];
     for (const ev of state.events || []) {
-      if (ev.type === 'king-sacrifice') {
-        msgs.push((ev.side === WHITE ? 'Weiß' : 'Schwarz') + ' hat seinen König geopfert – Temporärer König (5 eigene Züge) erwacht!');
+      if (ev.type === 'all-sacrificed-win') {
+        msgs.push((ev.side === WHITE ? 'Weiß' : 'Schwarz') + ' hat alle 16 eigenen Figuren geopfert und gewinnt automatisch!');
+      } else if (ev.type === 'king-sacrifice') {
+        const turns = ev.ownTurnsLeft || 5;
+        msgs.push((ev.side === WHITE ? 'Weiß' : 'Schwarz') + ' hat seinen König geopfert – Temporärer König (' + turns + ' eigene Züge) erwacht!');
       } else if (ev.type === 'p-capture') {
         msgs.push('P-Figur verschlingt Figur → +1 Token für ' + (ev.pOwner === WHITE ? 'Weiß' : 'Schwarz') + '!');
       } else if (ev.type === 'pillar-auto-capture') {
@@ -953,7 +956,7 @@
       } else if (ev.type === 'pillar-blocked-destroy') {
         msgs.push('Ein blockierter Pillar auf ' + E.coordName(ev.from[0], ev.from[1]) + ' ist zerfallen.');
       } else if (ev.type === 'tq-expired') {
-        msgs.push('Eine Temporäre Dame ist nach 4 Halbzügen erloschen.');
+        msgs.push('Eine Temporäre Dame ist nach 4 Bewegungen erloschen.');
       }
     }
 
@@ -965,6 +968,36 @@
     }
 
     return msgs.join(' · ');
+  }
+
+  function renderBuffs() {
+    const strip = $('buff-strip');
+    if (!strip || !state || !state.sacrifices) return;
+
+    const sides = [WHITE, BLACK];
+    strip.innerHTML = sides.map(s => {
+      const sac = state.sacrifices[s] || {};
+      const label = s === WHITE ? 'Weiß' : 'Schwarz';
+      const total = sac.total || 0;
+      const tkLifetime = E.tempKingTotalLifetime ? E.tempKingTotalLifetime(state, s) : (5 + (sac.nonKing || 0));
+      const qsImmune = E.hasQueenSideSacrifice && E.hasQueenSideSacrifice(state, s);
+      const allNonPawn = E.hasAllNonPawnsSacrificed && E.hasAllNonPawnsSacrificed(state, s);
+
+      const chips = [
+        `<span class="buff-chip count" title="Ins eigene P geopferte eigene Figuren (16 inkl. König = Auto-Sieg)">Opfer ${total}/16</span>`,
+        `<span class="buff-chip tk active" title="Lebenszeit des Temporären Königs: Basis 5 + 1 pro geopferter eigener Nicht-Königs-Figur">K* ${tkLifetime} Züge</span>`
+      ];
+
+      if (sac.queen) chips.push(`<span class="buff-chip active" title="Geopferte Dame: Bauern ziehen bis zu 3 Felder weit wie eine Dame auf freie Felder (inkl. M-Spiegelung)">♟ Dame</span>`);
+      if (sac.rook) chips.push(`<span class="buff-chip active" title="Geopferter Turm: Bauern schlagen auch das Feld direkt vor &amp; hinter sich">♟ Turm</span>`);
+      if (sac.bishopLight) chips.push(`<span class="buff-chip active" title="Geopferter Läufer (Hell): Bauern schlagen auch 1 Feld schräg rückwärts auf hellen Feldern">♟ Läufer (Hell)</span>`);
+      if (sac.bishopDark) chips.push(`<span class="buff-chip active" title="Geopferter Läufer (Dunkel): Bauern schlagen auch 1 Feld schräg rückwärts auf dunklen Feldern">♟ Läufer (Dunkel)</span>`);
+      if (sac.knight) chips.push(`<span class="buff-chip active" title="Geopferter Ritter: Bauern dürfen beim Ziehen über Figuren (außer P) springen">♟ Ritter</span>`);
+      if (qsImmune) chips.push(`<span class="buff-chip tk active" title="Alle 4 Queen-Side-Figuren geopfert: Temporärer König ist immun gegen gegnerischen König &amp; Temp-König">K* Immun</span>`);
+      if (allNonPawn) chips.push(`<span class="buff-chip tk active" title="Alle 7 Nicht-Bauern geopfert: Temporärer König kann auf jedes freie Feld teleportieren (Schlagen nur im normalen Muster)">K* Teleport</span>`);
+
+      return `<div class="buff-side"><span class="buff-side-label">${label}:</span>${chips.join('')}</div>`;
+    }).join('');
   }
 
   function render() {
@@ -1036,6 +1069,7 @@
     }
 
     $('notice').textContent = buildEventNotice();
+    renderBuffs();
 
     const selMoves = (selected && interactive)
       ? E.movesForSquare(state, selected[0], selected[1])
@@ -1086,6 +1120,7 @@
             });
           } else {
             if (tMove.mirrored) cell.classList.add('mirrored');
+            if (tMove.teleport) cell.classList.add('teleport');
             if (state.board[r][c] || tMove.ep) cell.classList.add('capture');
           }
         }
@@ -1096,11 +1131,11 @@
           wrap.className = 'piece-wrap';
           wrap.innerHTML = pieceSvg(p);
 
-          if (p.type === 'tq' && typeof p.turnsLeft === 'number') {
+          if (p.type === 'tq' && typeof p.movesLeft === 'number') {
             const badge = document.createElement('span');
             badge.className = 'timer-badge tq';
-            badge.textContent = String(p.turnsLeft);
-            badge.title = 'Temporäre Dame: noch ' + p.turnsLeft + ' Halbzüge';
+            badge.textContent = String(p.movesLeft);
+            badge.title = 'Temporäre Dame: noch ' + p.movesLeft + ' Bewegungen';
             wrap.appendChild(badge);
           } else if (p.type === 'tk' && typeof p.ownTurnsLeft === 'number') {
             const badge = document.createElement('span');

@@ -5,7 +5,9 @@
 .ub { display: block; width: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
 .ub:focus { outline: none; }
 .ub .zone { fill: var(--panel); }
-.ub .slot { fill: #12221a; stroke: var(--panel-line); stroke-width: .04; }
+.ub .slot { fill: #12221a; stroke: var(--panel-line); stroke-width: .04; transition: fill-opacity .15s, stroke-opacity .15s; }
+.ub .tray-ghost { pointer-events: none; }
+.ub .tray-ghost rect { stroke-width: .065; stroke-dasharray: .15 .1; }
 .ub .slot-label { fill: var(--muted); font-size: .55px; pointer-events: none; }
 .ub .target { fill: #dfe8e1; opacity: .9; }
 .ub .ghost { fill: #3fbf6f; opacity: .75; pointer-events: none; }
@@ -24,6 +26,13 @@
 .result th { color: var(--muted); font-weight: 600; }
 .result td, .result th { padding: 6px 4px; border-bottom: 1px solid var(--panel-line); text-align: left; }
 .result p { color: var(--muted); margin: 0; }
+.sol-box { margin: 0 0 14px; padding: 10px 12px; border-radius: 12px; background: #102119; border: 1px solid var(--panel-line); }
+.sol-head { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 8px; }
+.sol-counter { font-size: 13px; font-weight: 700; color: var(--accent, #cde291); }
+.sol-nav { width: 28px; height: 28px; border-radius: 999px; border: 1px solid var(--panel-line); background: var(--panel); color: var(--text); font-size: 16px; line-height: 1; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.sol-nav:hover { border-color: var(--accent, #cde291); color: var(--accent, #cde291); }
+.sol-svg-wrap { display: flex; justify-content: center; }
+.sol-svg { width: min(190px, 55vw); height: auto; max-height: 170px; display: block; }
 
 .ub-touch { margin-top: 10px; }
 .ub-help { color: var(--muted); font-size: 13px; text-align: center; line-height: 1.9; }

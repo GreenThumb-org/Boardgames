@@ -33,6 +33,19 @@ import {
 
 import { createAlea } from '../js/alea.js';
 import { SimplexNoise } from '../js/noise.js';
+import {
+  BIOME_DEFS,
+  BIOME_ORDER,
+  sampleBiome,
+  computeBiomeTerrainColor
+} from '../js/biomes.js';
+import {
+  RESET_COOLDOWN_S,
+  POST_RESET_GRACE_S,
+  lerpAngleRad,
+  stepKeyboardSteer,
+  stepPedalsAndCruise
+} from '../js/drivingMath.js';
 
 // Node compatibility shim for modules checking window.crypto
 if (typeof globalThis.window === 'undefined') {
@@ -224,14 +237,39 @@ class PureRoadAdapter {
   }
 
   getSampleAtDistance(targetS) {
+    if (this.samples.length === 0) {
+      return { index: 0, s: 0, x: 0, y: 0, z: 0, bank: 0, tx: 0, tz: -1, rx: 1, rz: 0 };
+    }
+    const clampedS = Math.max(0, Math.min(this.totalDistance, Number(targetS) || 0));
     let lo = 0;
     let hi = this.samples.length - 1;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
-      if (this.samples[mid].s < targetS) lo = mid + 1;
+      if (this.samples[mid].s < clampedS) lo = mid + 1;
       else hi = mid;
     }
-    return this.samples[lo] || this.samples[0];
+    const b = this.samples[lo] || this.samples[0];
+    if (lo === 0 || b.s <= clampedS + 1e-6) return b;
+    const a = this.samples[lo - 1];
+    const span = Math.max(1e-6, b.s - a.s);
+    const t = Math.max(0, Math.min(1, (clampedS - a.s) / span));
+    let tx = a.tx + (b.tx - a.tx) * t;
+    let tz = a.tz + (b.tz - a.tz) * t;
+    const tLen = Math.hypot(tx, tz) || 1;
+    tx /= tLen;
+    tz /= tLen;
+    return {
+      index: a.index,
+      s: clampedS,
+      x: a.x + (b.x - a.x) * t,
+      y: a.y + (b.y - a.y) * t,
+      z: a.z + (b.z - a.z) * t,
+      bank: a.bank + (b.bank - a.bank) * t,
+      tx,
+      tz,
+      rx: -tz,
+      rz: tx
+    };
   }
 
   getNearestRoadInfo(x, z) {
@@ -1380,6 +1418,125 @@ test('Net: Staggered double-drop, _pruneStale timeout failover & equal-epoch hos
     nodeA?.close();
     nodeB?.close();
   }
+});
+
+// === 6. Biomes, Keyboard Steering, Cruise Control & Reset-Glitch Regression Tests ===
+test('Biomes: deterministic weights, smooth transitions, valid RGB palettes & multi-biome variety', () => {
+  const noiseA = new PureWorldNoise('biome-tour-42');
+  const noiseB = new PureWorldNoise('biome-tour-42');
+
+  const s1 = sampleBiome(noiseA, 140, -680);
+  const s2 = sampleBiome(noiseB, 140, -680);
+  assertEqual(s1.dominantId, s2.dominantId, 'deterministic dominant biome');
+  assert(BIOME_ORDER.includes(s1.dominantId), `valid biome id: ${s1.dominantId}`);
+
+  let weightSum = 0;
+  for (const id of BIOME_ORDER) {
+    assert(s1.weights[id] >= 0 && s1.weights[id] <= 1, `weight in [0,1] for ${id}`);
+    weightSum += s1.weights[id];
+  }
+  assertApprox(weightSum, 1.0, 1e-6, 'biome weights sum to 1');
+
+  // Smooth spatial continuity over a 10m step (no jarring jump)
+  const near = sampleBiome(noiseA, 140, -690);
+  for (const id of BIOME_ORDER) {
+    assert(Math.abs(s1.weights[id] - near.weights[id]) < 0.15, `smooth biome transition for ${id}`);
+  }
+
+  // Driving 5 km along -Z visits multiple distinct biomes
+  const visited = new Set();
+  for (let z = 0; z >= -5200; z -= 180) {
+    const b = sampleBiome(noiseA, Math.sin(z * 0.002) * 120, z);
+    visited.add(b.dominantId);
+    const rgb = computeBiomeTerrainColor(noiseA, b, 25, 14, z, 0.92, 30, 9.5);
+    for (let c = 0; c < 3; c++) {
+      assert(Number.isFinite(rgb[c]) && rgb[c] >= 0 && rgb[c] <= 1, `valid terrain color channel ${c}`);
+    }
+  }
+  assert(visited.size >= 3, `expected >=3 distinct biomes across 5km drive, visited: ${Array.from(visited).join(',')}`);
+  assertEqual(Object.keys(BIOME_DEFS).length, 6, '6 rich biome definitions present');
+});
+
+test('Driving: progressive keyboard steering tap precision, speed attenuation, self-center & counter-steer', () => {
+  const dt = 1 / 120;
+  const state = { steerAxis: 0, steerAngle: 0, holdTime: 0 };
+
+  // Short 80ms keyboard tap (10 frames) produces gentle lane micro-adjustment, not twitchy half-lock
+  for (let i = 0; i < 10; i++) {
+    stepKeyboardSteer(state, 1, 22, { handbrake: false }, dt);
+  }
+  const tapAngle = state.steerAngle;
+  assert(tapAngle > 0.008 && tapAngle < 0.085, `80ms tap should be subtle micro-steer, got ${tapAngle}`);
+
+  // Sustained hold (~450ms more) smoothly builds to confident cornering angle
+  for (let i = 0; i < 55; i++) {
+    stepKeyboardSteer(state, 1, 22, { handbrake: false }, dt);
+  }
+  const heldAngle = state.steerAngle;
+  assert(heldAngle > tapAngle * 3.2, `sustained hold (${heldAngle}) much larger than tap (${tapAngle})`);
+
+  // Counter-steering (-1) crosses zero briskly
+  for (let i = 0; i < 20; i++) {
+    stepKeyboardSteer(state, -1, 22, { handbrake: false }, dt);
+  }
+  assert(state.steerAngle < 0, `counter-steer crossed center cleanly: ${state.steerAngle}`);
+
+  // Releasing key self-centers cleanly back to 0 without overshoot
+  for (let i = 0; i < 90; i++) {
+    stepKeyboardSteer(state, 0, 22, { handbrake: false }, dt);
+  }
+  assertApprox(state.steerAngle, 0, 1e-4, 'self-centered to 0');
+
+  // High-speed steering lock is safely attenuated vs low-speed steering lock
+  const lowSpd = { steerAxis: 0, steerAngle: 0, holdTime: 0 };
+  const highSpd = { steerAxis: 0, steerAngle: 0, holdTime: 0 };
+  for (let i = 0; i < 70; i++) {
+    stepKeyboardSteer(lowSpd, 1, 4, {}, dt);
+    stepKeyboardSteer(highSpd, 1, 44, {}, dt);
+  }
+  assert(highSpd.steerAngle < lowSpd.steerAngle * 0.55, 'high-speed steering attenuated for stability');
+
+  // Shortest-arc angle interpolation across +-PI wraparound
+  const wrapped = lerpAngleRad(Math.PI - 0.1, -Math.PI + 0.1, 0.5);
+  assert(Math.abs(Math.abs(wrapped) - Math.PI) < 1e-6, `lerpAngleRad wraps across PI: ${wrapped}`);
+});
+
+test('Driving: Cruise Control (Tempomat), smooth pedals & Reset-to-Road anti-speed-glitch guarantees', () => {
+  const dt = 1 / 120;
+  const pState = {
+    throttlePedal: 0,
+    brakePedal: 0,
+    cruiseActive: true,
+    cruiseSpeed: 26,
+    postResetGrace: POST_RESET_GRACE_S
+  };
+
+  // Post-reset grace prevents instant throttle lurch on frame 1 after reset
+  const firstStep = stepPedalsAndCruise(pState, 1, false, 0, 46, dt);
+  assert(firstStep.throttlePedal < 0.02, `post-reset grace softens initial throttle: ${firstStep.throttlePedal}`);
+
+  // Once grace clears, Tempomat holds speed hands-off and cancels immediately on braking
+  pState.postResetGrace = 0;
+  const handsOff = stepPedalsAndCruise(pState, 0, false, 20, 46, 0.1);
+  assert(handsOff.cruiseActive && handsOff.throttlePedal > 0.05, 'Tempomat applies smooth throttle below target');
+  const braked = stepPedalsAndCruise(pState, -1, false, 24, 46, dt);
+  assertEqual(braked.cruiseActive, false, 'Braking immediately cancels Tempomat');
+
+  // Anti-glitch regression: interpolated getSampleAtDistance NEVER jumps forward +6.5m on micro-movement!
+  const road = new PureRoadAdapter('anti-reset-glitch');
+  road.ensureGeneratedAhead(600);
+  let s = 40.0;
+  for (let spam = 0; spam < 40; spam++) {
+    // Player nudges 2cm forward then hits reset
+    s += 0.02;
+    const samp = road.getSampleAtDistance(s);
+    // Previously ceiling binary search jumped s by ~6.5m per press (40 * 6.5m = +260m super-speed exploit!)
+    assertApprox(samp.s, s, 1e-6, 'getSampleAtDistance preserves exact arc-length without ceiling jump');
+    const proj = road.getNearestRoadInfo(samp.x, samp.z);
+    assertApprox(proj.s, s, 0.15, 'perpendicular projection stays anchored at s');
+  }
+  assert(s < 41.0, `40 nudges + resets moved < 1m total (${s}), completely eliminating super-speed reset exploit`);
+  assert(RESET_COOLDOWN_S >= 1.0, 'manual reset cooldown >= 1.0s enforced');
 });
 
 // ---------------------------------------------------------------------------

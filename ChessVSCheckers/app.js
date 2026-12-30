@@ -464,7 +464,6 @@
     const myTurn = canAct();
     const moves = myTurn ? E.getMoves(state) : [];
     const checkerForced = myTurn && mySide === CHECKERS && moves.some(m => m.cap);
-    const chessForced = myTurn && mySide === CHESS ? E.getChessForcedSquares(state) : [];
     const targets = selected ? moves.filter(m => m.from.x === selected.x && m.from.y === selected.y) : [];
 
     for (let r = 0; r < E.SIZE; r++) {
@@ -486,7 +485,6 @@
                            (state.last.to.x === x && state.last.to.y === y))) cell.classList.add('last');
         if (selected && selected.x === x && selected.y === y) cell.classList.add('selected');
         if (checkerForced && moves.some(m => m.from.x === x && m.from.y === y)) cell.classList.add('must');
-        if (chessForced.some(sq => sq.x === x && sq.y === y)) cell.classList.add('must');
 
         const t = targets.find(m => m.to.x === x && m.to.y === y);
         if (t) {
@@ -532,15 +530,11 @@
       text = 'Du bist am Zug';
       if (state.chain) $('notice').textContent = 'Du musst weiterspringen.';
       else if (checkerForced) $('notice').textContent = 'Schlagzwang: Du musst eine Figur schlagen.';
-      else if (chessForced.length) $('notice').textContent = 'Schlagzwang: Wenn du nicht schlägst, wird die Figur entfernt!';
-      else if (state.last && state.last.huffed) $('notice').textContent = 'Schlagzwang missachtet – Schachfigur entfernt!';
       else $('notice').textContent = '';
     } else {
       text = connected ? 'Dein Freund ist am Zug' : 'Verbindung getrennt';
       if (connected) {
-        $('notice').textContent = (state.last && state.last.huffed)
-          ? 'Schlagzwang missachtet – Schachfigur entfernt!'
-          : '';
+        $('notice').textContent = '';
       }
     }
     turn.textContent = text;

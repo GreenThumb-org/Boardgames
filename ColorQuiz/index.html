@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
+  <title>ColorQuiz – GreenThumbGames</title>
+  <link rel="icon" type="image/svg+xml" href="../shared/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <link rel="stylesheet" href="../shared/menu.css?v=20261215" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="gt-topbar">
+    <a class="gt-back" href="../index.html">&larr; Spieleübersicht</a>
+    <div class="gt-topbar-right">
+      <button id="btn-mute" class="icon-btn" type="button" aria-label="Ton an oder aus" title="Ton an/aus">
+        <i class="fa-solid fa-volume-high" aria-hidden="true"></i>
+      </button>
+      <a class="gt-brand" href="../index.html">GreenThumb<span>Games</span></a>
+    </div>
+  </header>
+
+  <main class="quiz-shell">
+    <!-- START VIEW -->
+    <section id="view-start" class="view-panel">
+      <div class="gt-hero quiz-hero">
+        <div class="gt-hero-head">
+          <h1 class="gt-title">Color<span>Quiz</span></h1>
+          <span class="gt-pill"><i class="fa-solid fa-palette" aria-hidden="true"></i> 60 Farbtöne &middot; 4 Optionen</span>
+        </div>
+        <p class="gt-lead">
+          Erkennst du <strong>Lila</strong> wirklich neben <strong>Violett</strong>, <strong>Purpur</strong> und <strong>Flieder</strong>?
+          Jede Runde stellt dir 4 täuschend ähnliche Nachbarfarben aus derselben Farbfamilie gegenüber.
+        </p>
+      </div>
+
+      <div class="gt-panel start-panel">
+        <div class="start-panel-head">
+          <div>
+            <h2>Schwierigkeit wählen</h2>
+            <p class="gt-sub">Kein Regenbogen-Raten – alle Antwortmöglichkeiten liegen farblich eng beieinander.</p>
+          </div>
+          <div class="best-badge" id="start-best-wrap">
+            <span class="best-label">Rekord</span>
+            <strong id="start-best-score">0</strong>
+          </div>
+        </div>
+
+        <div class="mode-grid" id="mode-grid" role="radiogroup" aria-label="Spielmodus">
+          <button class="mode-card active" type="button" data-mode="hard" role="radio" aria-checked="true">
+            <div class="mode-head">
+              <span class="mode-name">Schwer</span>
+              <span class="mode-tag">12 Runden</span>
+            </div>
+            <p class="mode-desc">Enge Nachbarfarben aus der gleichen Farbfamilie, ohne Zeitdruck.</p>
+          </button>
+
+          <button class="mode-card" type="button" data-mode="extreme" role="radio" aria-checked="false">
+            <div class="mode-head">
+              <span class="mode-name">Extrem</span>
+              <span class="mode-tag warn">8s Timer</span>
+            </div>
+            <p class="mode-desc">Ultra-nahe Nuancen (z.&thinsp;B. Zinnober, Mauve, Preußischblau) gegen die Uhr.</p>
+          </button>
+
+          <button class="mode-card" type="button" data-mode="endless" role="radio" aria-checked="false">
+            <div class="mode-head">
+              <span class="mode-name">Endlos</span>
+              <span class="mode-tag">3 Leben</span>
+            </div>
+            <p class="mode-desc">Wird mit jeder richtigen Antwort kniffliger. Wie lange hält dein Auge durch?</p>
+          </button>
+        </div>
+
+        <div class="example-strip" aria-hidden="true">
+          <span class="example-label">Beispiel-Falle:</span>
+          <div class="example-chips">
+            <span class="ex-chip"><i style="background:#8e44ad"></i>Lila</span>
+            <span class="ex-chip"><i style="background:#5b2c98"></i>Violett</span>
+            <span class="ex-chip"><i style="background:#9b1b5a"></i>Purpur</span>
+            <span class="ex-chip"><i style="background:#b992d8"></i>Flieder</span>
+          </div>
+        </div>
+
+        <div class="start-actions">
+          <button id="btn-start" class="gt-btn primary lg" type="button">
+            <i class="fa-solid fa-play" aria-hidden="true"></i> Quiz starten
+          </button>
+          <span class="kbd-hint">Tipp: Tasten <kbd>1</kbd>–<kbd>4</kbd> &amp; <kbd>Enter</kbd> funktionieren auch.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- GAME VIEW -->
+    <section id="view-game" class="view-panel hidden" aria-live="polite">
+      <div class="hud-bar">
+        <div class="hud-left">
+          <button id="btn-quit" class="hud-chip-btn" type="button" title="Zurück zur Moduswahl">
+            <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Menü
+          </button>
+          <span id="hud-mode" class="hud-pill subtle">Schwer</span>
+        </div>
+
+        <div class="hud-stats">
+          <div class="stat-pill" id="hud-progress-wrap">
+            <span class="stat-label">Frage</span>
+            <strong id="hud-progress">1 / 12</strong>
+          </div>
+          <div class="stat-pill hidden" id="hud-lives-wrap" aria-label="Verbleibende Leben">
+            <span class="stat-label">Leben</span>
+            <strong id="hud-lives" class="lives-hearts"></strong>
+          </div>
+          <div class="stat-pill">
+            <span class="stat-label">Serie</span>
+            <strong id="hud-streak">0</strong>
+          </div>
+          <div class="stat-pill accent">
+            <span class="stat-label">Punkte</span>
+            <strong id="hud-score">0</strong>
+          </div>
+        </div>
+      </div>
+
+      <div id="timer-track" class="timer-track hidden" aria-hidden="true">
+        <div id="timer-fill" class="timer-fill"></div>
+      </div>
+
+      <div class="question-header">
+        <span class="question-kicker">Welche dieser 4 Farben ist …</span>
+        <h2 id="target-name" class="target-name">Lila</h2>
+      </div>
+
+      <!-- Neutral matte frame so surrounding botanical green never skews color perception -->
+      <div class="studio-tray">
+        <div id="swatch-grid" class="swatch-grid" role="group" aria-label="Vier Farboptionen"></div>
+      </div>
+
+      <div id="feedback-bar" class="feedback-bar hidden" role="status">
+        <div class="feedback-text">
+          <strong id="feedback-title">Richtig!</strong>
+          <p id="feedback-detail"></p>
+        </div>
+        <button id="btn-next" class="gt-btn primary" type="button">
+          Nächste Farbe <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+        </button>
+      </div>
+    </section>
+
+    <!-- RESULT VIEW -->
+    <section id="view-result" class="view-panel hidden">
+      <div class="gt-panel result-panel">
+        <div class="result-top">
+          <span id="result-badge" class="result-rank-badge">Farbkenner</span>
+          <span id="result-record-pill" class="record-pill hidden">
+            <i class="fa-solid fa-trophy" aria-hidden="true"></i> Neuer Rekord!
+          </span>
+        </div>
+
+        <h2 id="result-heading" class="result-heading">Quiz beendet!</h2>
+        <p id="result-sub" class="gt-sub"></p>
+
+        <div class="result-metrics">
+          <div class="metric-box">
+            <span class="metric-label">Punkte</span>
+            <strong id="res-score">0</strong>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Trefferquote</span>
+            <strong id="res-accuracy">0%</strong>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Beste Serie</span>
+            <strong id="res-streak">0</strong>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Rekord</span>
+            <strong id="res-best">0</strong>
+          </div>
+        </div>
+
+        <div id="mistakes-section" class="mistakes-section hidden">
+          <h3>Fehler-Rückblick</h3>
+          <div id="mistakes-list" class="mistakes-list"></div>
+        </div>
+
+        <div id="perfect-banner" class="perfect-banner hidden">
+          <i class="fa-solid fa-award" aria-hidden="true"></i>
+          <span>Fehlerfrei! Jede einzelne Farbnuance auf Anhieb erkannt.</span>
+        </div>
+
+        <div class="result-actions">
+          <button id="btn-replay" class="gt-btn primary lg" type="button">
+            <i class="fa-solid fa-rotate-right" aria-hidden="true"></i> Nochmal spielen
+          </button>
+          <button id="btn-change-mode" class="gt-btn ghost" type="button">
+            Modus wechseln
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

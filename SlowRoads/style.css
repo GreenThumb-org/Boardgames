@@ -15,6 +15,11 @@ html, body {
   -webkit-user-select: none;
 }
 
+::selection {
+  background: rgba(52, 211, 153, 0.32);
+  color: #f8fafc;
+}
+
 #game-canvas {
   display: block;
   width: 100vw;
@@ -97,6 +102,25 @@ html, body {
 
 .hud-pill:active {
   transform: scale(0.97);
+}
+
+.hud-pill:focus-visible,
+.touch-btn:focus-visible,
+.tp-btn:focus-visible {
+  outline: 2px solid #34d399;
+  outline-offset: 2px;
+}
+
+.hud-pill.active {
+  background: rgba(16, 185, 129, 0.28);
+  border-color: rgba(52, 211, 153, 0.72);
+  color: #d1fae5;
+}
+
+.hud-pill.cooldown {
+  opacity: 0.62;
+  cursor: not-allowed;
+  font-variant-numeric: tabular-nums;
 }
 
 .hud-select {
@@ -380,6 +404,10 @@ html, body {
   border-color: rgba(52, 211, 153, 0.7);
 }
 
+.mission-toast.variant-biome {
+  border-color: rgba(148, 163, 184, 0.48);
+}
+
 .mission-toast-title {
   font-size: 0.88rem;
   font-weight: 800;
@@ -482,18 +510,22 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  min-width: 118px;
+  min-width: 158px;
 }
 
 .telemetry-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+}
+
+.telemetry-subrow {
   gap: 10px;
 }
 
 .surface-badge {
-  font-size: 0.66rem;
+  font-size: 0.65rem;
   font-weight: 800;
   letter-spacing: 0.06em;
   padding: 3px 8px;
@@ -501,6 +533,7 @@ html, body {
   background: rgba(52, 211, 153, 0.18);
   border: 1px solid rgba(52, 211, 153, 0.42);
   color: #a7f3d0;
+  white-space: nowrap;
 }
 
 .surface-badge.off-road {
@@ -509,16 +542,32 @@ html, body {
   color: #fde68a;
 }
 
+.biome-badge {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.20);
+  border: 1px solid rgba(52, 211, 153, 0.48);
+  color: #a7f3d0;
+  white-space: nowrap;
+  transition: background 0.35s, border-color 0.35s, color 0.35s;
+}
+
 .dist-box {
-  font-size: 0.84rem;
+  font-size: 0.80rem;
   color: #cbd5e1;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .boost-row {
+  flex: 1;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
+  min-width: 82px;
 }
 
 .boost-label {

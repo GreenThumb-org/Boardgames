@@ -4,11 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Chess vs Checkers</title>
+  <link rel="icon" type="image/svg+xml" href="../shared/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,700;1,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="../shared/menu.css?v=20261209">
+  <link rel="stylesheet" href="../shared/menu.css?v=20261215">
 </head>
 <body>
   <header class="topbar gt-topbar">
@@ -41,7 +42,6 @@
           <h2>Regeln</h2>
           <ul class="rules gt-rules">
             <li><b>Schach</b> (weiß) zieht wie im normalen Schach (inkl. Rochade, En passant und Bauernumwandlung zu Dame, Turm, Läufer oder Springer), jedoch ohne Schachgebot.</li>
-            <li><b>Schlagzwang (Schach):</b> Kann eine Schachfigur einen Checkers-Stein schlagen, muss sie das tun – sonst wird die betroffene Figur aus dem Spiel genommen (der König ist davon ausgenommen).</li>
             <li><b>Checkers</b> (rot) zieht diagonal vorwärts, darf aber sowohl <b>vorwärts als auch rückwärts schlagen</b> (mit Schlagzwang). Auf der letzten Reihe werden Steine zur Dame.</li>
             <li>Um das Schachbrett liegt ein <b>Ring</b>, den nur Checkers betreten darf. Dort kann Schach nicht schlagen.</li>
             <li><b>Ring-Regel:</b> Befinden sich alle Checkers-Steine 10 Züge hintereinander im äußersten Ring, gewinnt Schach.</li>
@@ -180,9 +180,9 @@
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.min.js"></script>
-  <script src="../shared/menu-helpers.js?v=20261209b"></script>
-  <script src="engine.js?v=20261204b"></script>
+  <script src="../shared/menu-helpers.js?v=20261215"></script>
+  <script src="engine.js?v=20261222c"></script>
   <script src="net.js?v=20261204b"></script>
-  <script src="app.js?v=20261204b"></script>
+  <script src="app.js?v=20261222c"></script>
 </body>
 </html>

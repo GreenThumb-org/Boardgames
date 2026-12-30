@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="color-scheme" content="dark" />
+  <title>SketchRacer 3D – Zeichne dein Rennauto!</title>
+  <link rel="icon" type="image/svg+xml" href="../shared/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+</head>
+<body>
+
+  <!-- ==================== SCREEN 1: LOBBY ==================== -->
+  <section id="screen-lobby" class="screen active">
+    <div class="lobby-bg-grid" aria-hidden="true"></div>
+    <header class="sr-topbar">
+      <a class="sr-back-link" href="../index.html">&larr; Spieleübersicht</a>
+      <span class="sr-brand-tag">GREENTHUMB <span>ARCADE 3D</span></span>
+    </header>
+
+    <div class="lobby-shell">
+      <div class="lobby-hero">
+        <div class="hero-badge">BIS ZU 6 SPIELER &middot; ONLINE &amp; BOTS &middot; 3D</div>
+        <h1 class="hero-title">Sketch<span>Racer</span> <em>3D</em></h1>
+        <p class="hero-subtitle">Zeichne dein eigenes Fahrzeug in 2D, erlebe es sofort in 3D und tritt im Einzelrennen oder 3-Strecken-Cup an!</p>
+      </div>
+
+      <div class="lobby-grid">
+        <!-- Mode & Join Card -->
+        <div class="glass-card lobby-card">
+          <div class="field-group">
+            <label for="input-name" class="field-label">Fahrername</label>
+            <input id="input-name" class="sr-input" type="text" maxlength="16" placeholder="Dein Name…" autocomplete="off" spellcheck="false" />
+          </div>
+
+          <div class="mode-actions">
+            <button id="btn-solo" class="sr-btn primary lg" type="button">
+              <span class="btn-icon">&#9889;</span>
+              <span>Solo gegen Bots</span>
+            </button>
+            <button id="btn-host" class="sr-btn accent lg" type="button">
+              <span class="btn-icon">&#127937;</span>
+              <span>Online-Raum erstellen</span>
+            </button>
+          </div>
+
+          <div class="divider-row"><span>ODER RAUM BEITRETEN</span></div>
+
+          <div class="join-row">
+            <input id="input-room-code" class="sr-input code-input" type="text" maxlength="6" placeholder="CODE" autocomplete="off" spellcheck="false" aria-label="Raumcode" />
+            <button id="btn-join" class="sr-btn secondary" type="button">Beitreten</button>
+          </div>
+
+          <p id="lobby-status" class="lobby-status" role="status" aria-live="polite"></p>
+        </div>
+
+        <!-- Room Lobby Panel (hidden until in room) -->
+        <div id="lobby-room-panel" class="glass-card lobby-room-panel hidden">
+          <div class="room-header">
+            <div>
+              <span class="field-label">Raumcode</span>
+              <div class="room-code-wrap">
+                <span id="room-code-display" class="room-code-value">-----</span>
+                <button id="btn-copy-code" class="sr-btn sm ghost" type="button" title="Raumcode kopieren">Kopieren</button>
+              </div>
+            </div>
+            <button id="btn-leave-room" class="sr-btn sm danger-ghost" type="button">Verlassen</button>
+          </div>
+
+          <div class="room-section">
+            <span class="field-label">Fahrerfeld (max. 6)</span>
+            <ul id="lobby-player-list" class="player-list"></ul>
+          </div>
+
+          <div id="host-settings" class="host-settings">
+            <div class="settings-row">
+              <div class="field-group">
+                <label for="select-format" class="field-label">Format</label>
+                <select id="select-format" class="sr-select">
+                  <option value="single">Einzelrennen</option>
+                  <option value="cup">3-Strecken-Cup</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="select-track" class="field-label">Strecke</label>
+                <select id="select-track" class="sr-select">
+                  <option value="circuit">Neon Circuit</option>
+                  <option value="canyon">Red Canyon</option>
+                  <option value="frost">Frost Peak</option>
+                </select>
+              </div>
+            </div>
+
+            <label class="sr-checkbox" for="check-bots">
+              <input id="check-bots" type="checkbox" checked />
+              <span class="checkbox-box" aria-hidden="true"></span>
+              <span>Freie Plätze mit Bots auffüllen</span>
+            </label>
+          </div>
+
+          <div class="room-footer">
+            <button id="btn-start-match" class="sr-btn primary lg full" type="button">Match starten &rarr;</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SCREEN 2: STUDIO ==================== -->
+  <section id="screen-studio" class="screen">
+    <header class="studio-topbar">
+      <div class="studio-title-group">
+        <span class="phase-pill">WERKSTATT</span>
+        <h2 id="studio-title" class="studio-title">Auto zeichnen</h2>
+      </div>
+      <div class="studio-controls-right">
+        <div class="timer-pill" title="Verbleibende Zeit">
+          <span class="timer-label">ZEIT</span>
+          <span id="studio-timer" class="timer-val">60s</span>
+        </div>
+        <span id="studio-ready-count" class="ready-count">0 / 1 bereit</span>
+        <button id="btn-studio-ready" class="sr-btn primary" type="button">Bereit &#10003;</button>
+      </div>
+    </header>
+
+    <div class="studio-layout">
+      <!-- Left / Center: 2D Drawing Canvas & Toolbar -->
+      <div class="studio-editor glass-card">
+        <div class="toolbar-row">
+          <div class="tool-group" role="group" aria-label="Zeichenwerkzeuge">
+            <button id="tool-draw" class="tool-btn active" type="button" data-tool="draw" title="Karosserie zeichnen">
+              <span class="tool-ico">&#9998;</span><span>Karosserie</span>
+            </button>
+            <button id="tool-erase" class="tool-btn" type="button" data-tool="erase" title="Radierer">
+              <span class="tool-ico">&#9003;</span><span>Radieren</span>
+            </button>
+            <button id="tool-wheel" class="tool-btn" type="button" data-tool="wheel" title="Rad platzieren">
+              <span class="tool-ico">&#9899;</span><span>Rad</span>
+            </button>
+            <button id="tool-spoiler" class="tool-btn" type="button" data-tool="spoiler" title="Spoiler platzieren">
+              <span class="tool-ico">&#9699;</span><span>Spoiler</span>
+            </button>
+            <button id="tool-booster" class="tool-btn" type="button" data-tool="booster" title="Turbo-Booster platzieren">
+              <span class="tool-ico">&#128293;</span><span>Booster</span>
+            </button>
+          </div>
+
+          <div class="action-group">
+            <button id="btn-undo" class="sr-btn sm ghost" type="button" title="Rückgängig">&#8630; Undo</button>
+            <button id="btn-clear" class="sr-btn sm danger-ghost" type="button" title="Alles löschen">Leeren</button>
+          </div>
+        </div>
+
+        <div class="canvas-stage">
+          <canvas id="draw-canvas" width="560" height="320"></canvas>
+          <div class="canvas-direction-hint" aria-hidden="true">HECK &larr;&mdash;&mdash;&mdash; FAHRTRICHTUNG &mdash;&mdash;&mdash;&rarr; FRONT</div>
+        </div>
+
+        <div class="studio-bottom-bar">
+          <div class="palette-wrap">
+            <span class="mini-label">Farbe</span>
+            <div id="color-palette" class="color-palette">
+              <button class="color-swatch active" type="button" data-color="#00e5ff" style="--swatch:#00e5ff" aria-label="Cyan"></button>
+              <button class="color-swatch" type="button" data-color="#ff4d6d" style="--swatch:#ff4d6d" aria-label="Koralle"></button>
+              <button class="color-swatch" type="button" data-color="#ffb703" style="--swatch:#ffb703" aria-label="Amber"></button>
+              <button class="color-swatch" type="button" data-color="#38ef7d" style="--swatch:#38ef7d" aria-label="Neon-Grün"></button>
+              <button class="color-swatch" type="button" data-color="#a855f7" style="--swatch:#a855f7" aria-label="Violett"></button>
+              <button class="color-swatch" type="button" data-color="#f8fafc" style="--swatch:#f8fafc" aria-label="Weiß"></button>
+              <button class="color-swatch" type="button" data-color="#334155" style="--swatch:#334155" aria-label="Graphit"></button>
+            </div>
+          </div>
+
+          <div class="preset-wrap">
+            <span class="mini-label">Vorlagen</span>
+            <div class="preset-btns">
+              <button id="btn-preset-racer" class="sr-btn xs ghost" type="button">Racer</button>
+              <button id="btn-preset-monster" class="sr-btn xs ghost" type="button">Monster</button>
+              <button id="btn-preset-wedge" class="sr-btn xs ghost" type="button">Keil</button>
+            </div>
+          </div>
+
+          <div class="ink-wrap">
+            <div class="ink-head">
+              <span class="mini-label">Tinte / Gewicht</span>
+              <span id="ink-text" class="ink-text">0%</span>
+            </div>
+            <div class="ink-track">
+              <div id="ink-bar" class="ink-bar" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Panel: Live 3D Preview + Live Stats + Hints -->
+      <aside class="studio-sidebar">
+        <div class="glass-card preview-card">
+          <div class="card-head">
+            <span class="mini-label">LIVE 3D-VORSCHAU</span>
+            <span class="preview-tag">Echtzeit</span>
+          </div>
+          <div id="preview-3d" class="preview-3d"></div>
+        </div>
+
+        <div class="glass-card stats-card">
+          <span class="mini-label">FAHRZEUGWERTE</span>
+          <div class="stats-list">
+            <div class="stat-row">
+              <span class="stat-name">Top-Speed</span>
+              <div class="stat-track"><div id="stat-speed" class="stat-fill cyan" style="width: 50%"></div></div>
+            </div>
+            <div class="stat-row">
+              <span class="stat-name">Beschleunigung</span>
+              <div class="stat-track"><div id="stat-accel" class="stat-fill amber" style="width: 50%"></div></div>
+            </div>
+            <div class="stat-row">
+              <span class="stat-name">Grip</span>
+              <div class="stat-track"><div id="stat-grip" class="stat-fill green" style="width: 50%"></div></div>
+            </div>
+            <div class="stat-row">
+              <span class="stat-name">Stabilität</span>
+              <div class="stat-track"><div id="stat-stability" class="stat-fill purple" style="width: 50%"></div></div>
+            </div>
+            <div class="stat-row">
+              <span class="stat-name">Boost</span>
+              <div class="stat-track"><div id="stat-boost" class="stat-fill coral" style="width: 50%"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass-card hints-card">
+          <ul class="studio-hints">
+            <li><strong>Flach &amp; leicht:</strong> Höherer Top-Speed, aber leichter wegdrückbar.</li>
+            <li><strong>Räder &amp; Spoiler:</strong> Mehr Grip &amp; Kurvenstabilität.</li>
+            <li><strong>Booster am Heck:</strong> Stärkerer &amp; längerer Turbo-Schub.</li>
+          </ul>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ==================== SCREEN 3: RACE ==================== -->
+  <section id="screen-race" class="screen">
+    <div id="race-container" class="race-container"></div>
+
+    <div class="race-hud">
+      <!-- Top-Left: Position, Lap, Track -->
+      <div class="hud-tl">
+        <div class="hud-pos-card">
+          <span class="hud-micro">PLATZ</span>
+          <span id="hud-pos" class="hud-pos-val">1 / 6</span>
+        </div>
+        <div class="hud-meta-stack">
+          <span id="hud-lap" class="hud-lap">Runde 1/3</span>
+          <span id="hud-track" class="hud-track">Neon Circuit</span>
+        </div>
+      </div>
+
+      <!-- Top-Right: Live Standings -->
+      <div class="hud-tr">
+        <div id="hud-standings" class="hud-standings"></div>
+      </div>
+
+      <!-- Center: Countdown / Banner & Wrong-way warning -->
+      <div class="hud-center">
+        <div id="hud-countdown" class="hud-countdown hidden">3</div>
+        <div id="hud-wrong-way" class="hud-wrong-way hidden">&#9888; FALSCHE RICHTUNG!</div>
+      </div>
+
+      <!-- Bottom-Left: Minimap -->
+      <div class="hud-bl">
+        <canvas id="hud-minimap" width="160" height="160"></canvas>
+      </div>
+
+      <!-- Bottom-Right: Speedometer, Boost bar, Drift indicator -->
+      <div class="hud-br">
+        <div id="hud-drift" class="hud-drift hidden">DRIFT!</div>
+        <div class="hud-speed-card">
+          <div class="speed-readout">
+            <span id="hud-speed" class="hud-speed-num">0</span>
+            <span class="hud-speed-unit">KM/H</span>
+          </div>
+          <div class="hud-boost-wrap">
+            <span class="hud-micro">BOOST</span>
+            <div class="hud-boost-track">
+              <div id="hud-boost-bar" class="hud-boost-bar" style="width: 100%"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mobile / Touch Controls (hidden on desktop) -->
+      <div id="touch-controls" class="touch-controls">
+        <div class="touch-left-pad">
+          <button id="touch-left" class="touch-btn" type="button" aria-label="Links">&#9664;</button>
+          <button id="touch-right" class="touch-btn" type="button" aria-label="Rechts">&#9654;</button>
+        </div>
+        <div class="touch-right-pad">
+          <button id="touch-drift" class="touch-btn sm amber" type="button">DRIFT</button>
+          <button id="touch-boost" class="touch-btn sm coral" type="button">BOOST</button>
+          <button id="touch-brake" class="touch-btn sm" type="button">BREMS</button>
+          <button id="touch-gas" class="touch-btn lg cyan" type="button">GAS</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SCREEN 4: RESULTS ==================== -->
+  <section id="screen-results" class="screen">
+    <div class="lobby-bg-grid" aria-hidden="true"></div>
+    <div class="results-shell">
+      <div class="glass-card results-card">
+        <span class="hero-badge">ZIELFLAGGE</span>
+        <h2 id="results-title" class="results-title">Rennergebnis</h2>
+        <div id="results-table" class="results-table"></div>
+        <div class="results-actions">
+          <button id="btn-results-next" class="sr-btn primary lg" type="button">Neues Rennen</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Game Scripts (ordered, global window.SketchRacer namespace) -->
+  <script src="js/carBuilder.js"></script>
+  <script src="js/tracks.js"></script>
+  <script src="js/physics.js"></script>
+  <script src="js/net.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
