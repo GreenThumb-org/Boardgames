@@ -893,17 +893,10 @@
       const CACHE_KEY = 'gt_discovered_game_folders_v2';
       const DEFAULT_REPO = { owner: 'GreenThumb-org', repo: 'Boardgames' };
       const FALLBACK_FOLDERS = [
-<<<<<<< HEAD
-        '3ManChess', 'AmoungThumb', 'ArchitectVsRunner', 'Battleship',
-        'ChessVSCheckers', 'EchoChess', 'FileDrop', 'Flottenkampf', 'MenschAergereDichNicht', 'PaiSho',
-        'PlanetForge', 'PosePop', 'PrismDuel', 'SacraficialChess', 'SlowRoads',
-        'StickBrawl', 'ThumbParty', 'Ubongo', 'UltimateTTT', 'VoxelBlade'
-=======
         '3ManChess', 'AmoungThumb', 'ArchitectVsRunner', 'Battleship', 'Blackjack',
-        'ChessVSCheckers', 'ColorQuiz', 'Flottenkampf', 'FuchsUndHenne', 'MegaChess', 'MenschAergereDichNicht', 'OneArmedBandit', 'PaiSho', 'Pascheln',
+        'ChessVSCheckers', 'ColorQuiz', 'EchoChess', 'FileDrop', 'Flottenkampf', 'FuchsUndHenne', 'MegaChess', 'MenschAergereDichNicht', 'OneArmedBandit', 'PaiSho', 'Pascheln',
         'PlanetForge', 'PosePop', 'PrismDuel', 'RoboticGreenthumb', 'SacraficialChess', 'SketchRacer', 'SlowRoads',
         'Stack', 'StickBrawl', 'TableHockey', 'TexasHoldemPoker', 'ThumbParty', 'ThumbPhone', 'TrickyTowers', 'Ubongo', 'UltimateGreenThumb', 'UltimateTTT', 'VierGewinnt3D', 'VoxelBlade'
->>>>>>> fe1b65948c28e52b0969911e887e563aeba955c7
       ];
 
       const CATEGORY_MAP = {
@@ -1261,20 +1254,12 @@
         let folders = await discoverFromDirectoryListing();
         if (folders.length === 0) folders = await discoverFromGitHubApi();
         if (folders.length > 0) {
-<<<<<<< HEAD
-          const merged = filterFolders(folders.concat(FALLBACK_FOLDERS));
-=======
           const merged = filterFolders([...folders, ...FALLBACK_FOLDERS]);
->>>>>>> fe1b65948c28e52b0969911e887e563aeba955c7
           saveCachedFolders(merged);
           return merged;
         }
         const cached = readCachedFolders();
-<<<<<<< HEAD
-        return cached.length > 0 ? filterFolders(cached.concat(FALLBACK_FOLDERS)) : FALLBACK_FOLDERS;
-=======
         return cached.length > 0 ? filterFolders([...cached, ...FALLBACK_FOLDERS]) : FALLBACK_FOLDERS;
->>>>>>> fe1b65948c28e52b0969911e887e563aeba955c7
       }
 
       function cardCategory(card) {
