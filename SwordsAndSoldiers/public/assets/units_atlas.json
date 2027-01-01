@@ -1,0 +1,6735 @@
+{
+  "frames": {
+    "base_aztecs_damaged": {
+      "frame": {
+        "x": 2,
+        "y": 2,
+        "w": 180,
+        "h": 190
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 180,
+        "h": 190
+      },
+      "sourceSize": {
+        "w": 180,
+        "h": 190
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "base_aztecs_intact": {
+      "frame": {
+        "x": 184,
+        "y": 2,
+        "w": 180,
+        "h": 190
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 180,
+        "h": 190
+      },
+      "sourceSize": {
+        "w": 180,
+        "h": 190
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "base_aztecs_ruined": {
+      "frame": {
+        "x": 366,
+        "y": 2,
+        "w": 180,
+        "h": 190
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 180,
+        "h": 190
+      },
+      "sourceSize": {
+        "w": 180,
+        "h": 190
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "base_chinese_damaged": {
+      "frame": {
+        "x": 548,
+        "y": 2,
+        "w": 180,
+        "h": 190
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 180,
+        "h": 190
+      },
+      "sourceSize": {
+        "w": 180,
+        "h": 190
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "base_chinese_intact": {
+      "frame": {
+        "x": 730,
+        "y": 2,
+        "w": 180,
+        "h": 190
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 180,
+        "h": 190
+      },
+      "sourceSize": {
+        "w": 180,
+        "h": 190
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "base_chinese_ruined": {
+      "frame": {
+        "x": 912,
+        "y": 2,
+        "w": 180,
+        "h": 190
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 180,
+        "h": 190
+      },
+      "sourceSize": {
+        "w": 180,
+        "h": 190
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "base_vikings_damaged": {
+      "frame": {
+        "x": 1094,
+        "y": 2,
+        "w": 180,
+        "h": 190
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 180,
+        "h": 190
+      },
+      "sourceSize": {
+        "w": 180,
+        "h": 190
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "base_vikings_intact": {
+      "frame": {
+        "x": 1276,
+        "y": 2,
+        "w": 180,
+        "h": 190
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 180,
+        "h": 190
+      },
+      "sourceSize": {
+        "w": 180,
+        "h": 190
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "base_vikings_ruined": {
+      "frame": {
+        "x": 1458,
+        "y": 2,
+        "w": 180,
+        "h": 190
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 180,
+        "h": 190
+      },
+      "sourceSize": {
+        "w": 180,
+        "h": 190
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_sun_giant_attack_00": {
+      "frame": {
+        "x": 1640,
+        "y": 2,
+        "w": 120,
+        "h": 124
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 120,
+        "h": 124
+      },
+      "sourceSize": {
+        "w": 120,
+        "h": 124
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_sun_giant_attack_01": {
+      "frame": {
+        "x": 1762,
+        "y": 2,
+        "w": 120,
+        "h": 124
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 120,
+        "h": 124
+      },
+      "sourceSize": {
+        "w": 120,
+        "h": 124
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_sun_giant_attack_02": {
+      "frame": {
+        "x": 1884,
+        "y": 2,
+        "w": 120,
+        "h": 124
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 120,
+        "h": 124
+      },
+      "sourceSize": {
+        "w": 120,
+        "h": 124
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_sun_giant_attack_03": {
+      "frame": {
+        "x": 2,
+        "y": 194,
+        "w": 120,
+        "h": 124
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 120,
+        "h": 124
+      },
+      "sourceSize": {
+        "w": 120,
+        "h": 124
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_sun_giant_die_00": {
+      "frame": {
+        "x": 124,
+        "y": 194,
+        "w": 120,
+        "h": 124
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 120,
+        "h": 124
+      },
+      "sourceSize": {
+        "w": 120,
+        "h": 124
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_sun_giant_die_01": {
+      "frame": {
+        "x": 246,
+        "y": 194,
+        "w": 120,
+        "h": 124
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 120,
+        "h": 124
+      },
+      "sourceSize": {
+        "w": 120,
+        "h": 124
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_sun_giant_die_02": {
+      "frame": {
+        "x": 368,
+        "y": 194,
+        "w": 120,
+        "h": 124
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 120,
+        "h": 124
+      },
+      "sourceSize": {
+        "w": 120,
+        "h": 124
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_sun_giant_hit_00": {
+      "frame": {
+        "x": 490,
+        "y": 194,
+        "w": 120,
+        "h": 124
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 120,
+        "h": 124
+      },
+      "sourceSize": {
+        "w": 120,
+        "h": 124
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_sun_giant_idle_00": {
+      "frame": {
+        "x": 612,
+        "y": 194,
+        "w": 120,
+        "h": 124
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 120,
+        "h": 124
+      },
+      "sourceSize": {
+        "w": 120,
+        "h": 124
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_sun_giant_idle_01": {
+      "frame": {
+        "x": 734,
+        "y": 194,
+        "w": 120,
+        "h": 124
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 120,
+        "h": 124
+      },
+      "sourceSize": {
+        "w": 120,
+        "h": 124
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_sun_giant_walk_00": {
+      "frame": {
+        "x": 856,
+        "y": 194,
+        "w": 120,
+        "h": 124
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 120,
+        "h": 124
+      },
+      "sourceSize": {
+        "w": 120,
+        "h": 124
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_sun_giant_walk_01": {
+      "frame": {
+        "x": 978,
+        "y": 194,
+        "w": 120,
+        "h": 124
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 120,
+        "h": 124
+      },
+      "sourceSize": {
+        "w": 120,
+        "h": 124
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_sun_giant_walk_02": {
+      "frame": {
+        "x": 1100,
+        "y": 194,
+        "w": 120,
+        "h": 124
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 120,
+        "h": 124
+      },
+      "sourceSize": {
+        "w": 120,
+        "h": 124
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_sun_giant_walk_03": {
+      "frame": {
+        "x": 1222,
+        "y": 194,
+        "w": 120,
+        "h": 124
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 120,
+        "h": 124
+      },
+      "sourceSize": {
+        "w": 120,
+        "h": 124
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_totem_ram_attack_00": {
+      "frame": {
+        "x": 1344,
+        "y": 194,
+        "w": 128,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 108
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_totem_ram_attack_01": {
+      "frame": {
+        "x": 1474,
+        "y": 194,
+        "w": 128,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 108
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_totem_ram_attack_02": {
+      "frame": {
+        "x": 1604,
+        "y": 194,
+        "w": 128,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 108
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_totem_ram_attack_03": {
+      "frame": {
+        "x": 1734,
+        "y": 194,
+        "w": 128,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 108
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_totem_ram_die_00": {
+      "frame": {
+        "x": 1864,
+        "y": 194,
+        "w": 128,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 108
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_totem_ram_die_01": {
+      "frame": {
+        "x": 2,
+        "y": 320,
+        "w": 128,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 108
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_totem_ram_die_02": {
+      "frame": {
+        "x": 132,
+        "y": 320,
+        "w": 128,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 108
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_totem_ram_hit_00": {
+      "frame": {
+        "x": 262,
+        "y": 320,
+        "w": 128,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 108
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_totem_ram_idle_00": {
+      "frame": {
+        "x": 392,
+        "y": 320,
+        "w": 128,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 108
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_totem_ram_idle_01": {
+      "frame": {
+        "x": 522,
+        "y": 320,
+        "w": 128,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 108
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_totem_ram_walk_00": {
+      "frame": {
+        "x": 652,
+        "y": 320,
+        "w": 128,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 108
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_totem_ram_walk_01": {
+      "frame": {
+        "x": 782,
+        "y": 320,
+        "w": 128,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 108
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_totem_ram_walk_02": {
+      "frame": {
+        "x": 912,
+        "y": 320,
+        "w": 128,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 108
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_totem_ram_walk_03": {
+      "frame": {
+        "x": 1042,
+        "y": 320,
+        "w": 128,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 108
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_catapult_attack_00": {
+      "frame": {
+        "x": 1172,
+        "y": 320,
+        "w": 128,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 108
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_catapult_attack_01": {
+      "frame": {
+        "x": 1302,
+        "y": 320,
+        "w": 128,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 108
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_catapult_attack_02": {
+      "frame": {
+        "x": 1432,
+        "y": 320,
+        "w": 128,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 108
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_catapult_attack_03": {
+      "frame": {
+        "x": 1562,
+        "y": 320,
+        "w": 128,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 108
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_catapult_die_00": {
+      "frame": {
+        "x": 1692,
+        "y": 320,
+        "w": 128,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 108
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_catapult_die_01": {
+      "frame": {
+        "x": 1822,
+        "y": 320,
+        "w": 128,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 108
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_catapult_die_02": {
+      "frame": {
+        "x": 2,
+        "y": 430,
+        "w": 128,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 108
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_catapult_hit_00": {
+      "frame": {
+        "x": 132,
+        "y": 430,
+        "w": 128,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 108
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_catapult_idle_00": {
+      "frame": {
+        "x": 262,
+        "y": 430,
+        "w": 128,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 108
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_catapult_idle_01": {
+      "frame": {
+        "x": 392,
+        "y": 430,
+        "w": 128,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 108
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_catapult_walk_00": {
+      "frame": {
+        "x": 522,
+        "y": 430,
+        "w": 128,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 108
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_catapult_walk_01": {
+      "frame": {
+        "x": 652,
+        "y": 430,
+        "w": 128,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 108
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_catapult_walk_02": {
+      "frame": {
+        "x": 782,
+        "y": 430,
+        "w": 128,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 108
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_catapult_walk_03": {
+      "frame": {
+        "x": 912,
+        "y": 430,
+        "w": 128,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 108
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_cannon_attack_00": {
+      "frame": {
+        "x": 1042,
+        "y": 430,
+        "w": 128,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_cannon_attack_01": {
+      "frame": {
+        "x": 1172,
+        "y": 430,
+        "w": 128,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_cannon_attack_02": {
+      "frame": {
+        "x": 1302,
+        "y": 430,
+        "w": 128,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_cannon_attack_03": {
+      "frame": {
+        "x": 1432,
+        "y": 430,
+        "w": 128,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_cannon_die_00": {
+      "frame": {
+        "x": 1562,
+        "y": 430,
+        "w": 128,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_cannon_die_01": {
+      "frame": {
+        "x": 1692,
+        "y": 430,
+        "w": 128,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_cannon_die_02": {
+      "frame": {
+        "x": 1822,
+        "y": 430,
+        "w": 128,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_cannon_hit_00": {
+      "frame": {
+        "x": 2,
+        "y": 540,
+        "w": 128,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_cannon_idle_00": {
+      "frame": {
+        "x": 132,
+        "y": 540,
+        "w": 128,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_cannon_idle_01": {
+      "frame": {
+        "x": 262,
+        "y": 540,
+        "w": 128,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_cannon_walk_00": {
+      "frame": {
+        "x": 392,
+        "y": 540,
+        "w": 128,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_cannon_walk_01": {
+      "frame": {
+        "x": 522,
+        "y": 540,
+        "w": 128,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_cannon_walk_02": {
+      "frame": {
+        "x": 652,
+        "y": 540,
+        "w": 128,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_cannon_walk_03": {
+      "frame": {
+        "x": 782,
+        "y": 540,
+        "w": 128,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_valkyrie_attack_00": {
+      "frame": {
+        "x": 912,
+        "y": 540,
+        "w": 100,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 100,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 100,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_valkyrie_attack_01": {
+      "frame": {
+        "x": 1014,
+        "y": 540,
+        "w": 100,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 100,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 100,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_valkyrie_attack_02": {
+      "frame": {
+        "x": 1116,
+        "y": 540,
+        "w": 100,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 100,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 100,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_valkyrie_attack_03": {
+      "frame": {
+        "x": 1218,
+        "y": 540,
+        "w": 100,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 100,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 100,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_valkyrie_die_00": {
+      "frame": {
+        "x": 1320,
+        "y": 540,
+        "w": 100,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 100,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 100,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_valkyrie_die_01": {
+      "frame": {
+        "x": 1422,
+        "y": 540,
+        "w": 100,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 100,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 100,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_valkyrie_die_02": {
+      "frame": {
+        "x": 1524,
+        "y": 540,
+        "w": 100,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 100,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 100,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_valkyrie_hit_00": {
+      "frame": {
+        "x": 1626,
+        "y": 540,
+        "w": 100,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 100,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 100,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_valkyrie_idle_00": {
+      "frame": {
+        "x": 1728,
+        "y": 540,
+        "w": 100,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 100,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 100,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_valkyrie_idle_01": {
+      "frame": {
+        "x": 1830,
+        "y": 540,
+        "w": 100,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 100,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 100,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_valkyrie_walk_00": {
+      "frame": {
+        "x": 1932,
+        "y": 540,
+        "w": 100,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 100,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 100,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_valkyrie_walk_01": {
+      "frame": {
+        "x": 2,
+        "y": 646,
+        "w": 100,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 100,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 100,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_valkyrie_walk_02": {
+      "frame": {
+        "x": 104,
+        "y": 646,
+        "w": 100,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 100,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 100,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_valkyrie_walk_03": {
+      "frame": {
+        "x": 206,
+        "y": 646,
+        "w": 100,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 100,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 100,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_necromancer_attack_00": {
+      "frame": {
+        "x": 308,
+        "y": 646,
+        "w": 96,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_necromancer_attack_01": {
+      "frame": {
+        "x": 406,
+        "y": 646,
+        "w": 96,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_necromancer_attack_02": {
+      "frame": {
+        "x": 504,
+        "y": 646,
+        "w": 96,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_necromancer_attack_03": {
+      "frame": {
+        "x": 602,
+        "y": 646,
+        "w": 96,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_necromancer_die_00": {
+      "frame": {
+        "x": 700,
+        "y": 646,
+        "w": 96,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_necromancer_die_01": {
+      "frame": {
+        "x": 798,
+        "y": 646,
+        "w": 96,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_necromancer_die_02": {
+      "frame": {
+        "x": 896,
+        "y": 646,
+        "w": 96,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_necromancer_hit_00": {
+      "frame": {
+        "x": 994,
+        "y": 646,
+        "w": 96,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_necromancer_idle_00": {
+      "frame": {
+        "x": 1092,
+        "y": 646,
+        "w": 96,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_necromancer_idle_01": {
+      "frame": {
+        "x": 1190,
+        "y": 646,
+        "w": 96,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_necromancer_walk_00": {
+      "frame": {
+        "x": 1288,
+        "y": 646,
+        "w": 96,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_necromancer_walk_01": {
+      "frame": {
+        "x": 1386,
+        "y": 646,
+        "w": 96,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_necromancer_walk_02": {
+      "frame": {
+        "x": 1484,
+        "y": 646,
+        "w": 96,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_necromancer_walk_03": {
+      "frame": {
+        "x": 1582,
+        "y": 646,
+        "w": 96,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_shieldbearer_attack_00": {
+      "frame": {
+        "x": 1680,
+        "y": 646,
+        "w": 104,
+        "h": 100
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 104,
+        "h": 100
+      },
+      "sourceSize": {
+        "w": 104,
+        "h": 100
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_shieldbearer_attack_01": {
+      "frame": {
+        "x": 1786,
+        "y": 646,
+        "w": 104,
+        "h": 100
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 104,
+        "h": 100
+      },
+      "sourceSize": {
+        "w": 104,
+        "h": 100
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_shieldbearer_attack_02": {
+      "frame": {
+        "x": 1892,
+        "y": 646,
+        "w": 104,
+        "h": 100
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 104,
+        "h": 100
+      },
+      "sourceSize": {
+        "w": 104,
+        "h": 100
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_shieldbearer_attack_03": {
+      "frame": {
+        "x": 2,
+        "y": 752,
+        "w": 104,
+        "h": 100
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 104,
+        "h": 100
+      },
+      "sourceSize": {
+        "w": 104,
+        "h": 100
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_shieldbearer_die_00": {
+      "frame": {
+        "x": 108,
+        "y": 752,
+        "w": 104,
+        "h": 100
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 104,
+        "h": 100
+      },
+      "sourceSize": {
+        "w": 104,
+        "h": 100
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_shieldbearer_die_01": {
+      "frame": {
+        "x": 214,
+        "y": 752,
+        "w": 104,
+        "h": 100
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 104,
+        "h": 100
+      },
+      "sourceSize": {
+        "w": 104,
+        "h": 100
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_shieldbearer_die_02": {
+      "frame": {
+        "x": 320,
+        "y": 752,
+        "w": 104,
+        "h": 100
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 104,
+        "h": 100
+      },
+      "sourceSize": {
+        "w": 104,
+        "h": 100
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_shieldbearer_hit_00": {
+      "frame": {
+        "x": 426,
+        "y": 752,
+        "w": 104,
+        "h": 100
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 104,
+        "h": 100
+      },
+      "sourceSize": {
+        "w": 104,
+        "h": 100
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_shieldbearer_idle_00": {
+      "frame": {
+        "x": 532,
+        "y": 752,
+        "w": 104,
+        "h": 100
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 104,
+        "h": 100
+      },
+      "sourceSize": {
+        "w": 104,
+        "h": 100
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_shieldbearer_idle_01": {
+      "frame": {
+        "x": 638,
+        "y": 752,
+        "w": 104,
+        "h": 100
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 104,
+        "h": 100
+      },
+      "sourceSize": {
+        "w": 104,
+        "h": 100
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_shieldbearer_walk_00": {
+      "frame": {
+        "x": 744,
+        "y": 752,
+        "w": 104,
+        "h": 100
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 104,
+        "h": 100
+      },
+      "sourceSize": {
+        "w": 104,
+        "h": 100
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_shieldbearer_walk_01": {
+      "frame": {
+        "x": 850,
+        "y": 752,
+        "w": 104,
+        "h": 100
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 104,
+        "h": 100
+      },
+      "sourceSize": {
+        "w": 104,
+        "h": 100
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_shieldbearer_walk_02": {
+      "frame": {
+        "x": 956,
+        "y": 752,
+        "w": 104,
+        "h": 100
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 104,
+        "h": 100
+      },
+      "sourceSize": {
+        "w": 104,
+        "h": 100
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_shieldbearer_walk_03": {
+      "frame": {
+        "x": 1062,
+        "y": 752,
+        "w": 104,
+        "h": 100
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 104,
+        "h": 100
+      },
+      "sourceSize": {
+        "w": 104,
+        "h": 100
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_sage_attack_00": {
+      "frame": {
+        "x": 1168,
+        "y": 752,
+        "w": 96,
+        "h": 100
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 100
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 100
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_sage_attack_01": {
+      "frame": {
+        "x": 1266,
+        "y": 752,
+        "w": 96,
+        "h": 100
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 100
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 100
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_sage_attack_02": {
+      "frame": {
+        "x": 1364,
+        "y": 752,
+        "w": 96,
+        "h": 100
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 100
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 100
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_sage_attack_03": {
+      "frame": {
+        "x": 1462,
+        "y": 752,
+        "w": 96,
+        "h": 100
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 100
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 100
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_sage_die_00": {
+      "frame": {
+        "x": 1560,
+        "y": 752,
+        "w": 96,
+        "h": 100
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 100
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 100
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_sage_die_01": {
+      "frame": {
+        "x": 1658,
+        "y": 752,
+        "w": 96,
+        "h": 100
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 100
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 100
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_sage_die_02": {
+      "frame": {
+        "x": 1756,
+        "y": 752,
+        "w": 96,
+        "h": 100
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 100
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 100
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_sage_hit_00": {
+      "frame": {
+        "x": 1854,
+        "y": 752,
+        "w": 96,
+        "h": 100
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 100
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 100
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_sage_idle_00": {
+      "frame": {
+        "x": 2,
+        "y": 854,
+        "w": 96,
+        "h": 100
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 100
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 100
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_sage_idle_01": {
+      "frame": {
+        "x": 100,
+        "y": 854,
+        "w": 96,
+        "h": 100
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 100
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 100
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_sage_walk_00": {
+      "frame": {
+        "x": 198,
+        "y": 854,
+        "w": 96,
+        "h": 100
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 100
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 100
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_sage_walk_01": {
+      "frame": {
+        "x": 296,
+        "y": 854,
+        "w": 96,
+        "h": 100
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 100
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 100
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_sage_walk_02": {
+      "frame": {
+        "x": 394,
+        "y": 854,
+        "w": 96,
+        "h": 100
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 100
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 100
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_sage_walk_03": {
+      "frame": {
+        "x": 492,
+        "y": 854,
+        "w": 96,
+        "h": 100
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 100
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 100
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_blowgunner_attack_00": {
+      "frame": {
+        "x": 590,
+        "y": 854,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_blowgunner_attack_01": {
+      "frame": {
+        "x": 688,
+        "y": 854,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_blowgunner_attack_02": {
+      "frame": {
+        "x": 786,
+        "y": 854,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_blowgunner_attack_03": {
+      "frame": {
+        "x": 884,
+        "y": 854,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_blowgunner_die_00": {
+      "frame": {
+        "x": 982,
+        "y": 854,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_blowgunner_die_01": {
+      "frame": {
+        "x": 1080,
+        "y": 854,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_blowgunner_die_02": {
+      "frame": {
+        "x": 1178,
+        "y": 854,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_blowgunner_hit_00": {
+      "frame": {
+        "x": 1276,
+        "y": 854,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_blowgunner_idle_00": {
+      "frame": {
+        "x": 1374,
+        "y": 854,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_blowgunner_idle_01": {
+      "frame": {
+        "x": 1472,
+        "y": 854,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_blowgunner_walk_00": {
+      "frame": {
+        "x": 1570,
+        "y": 854,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_blowgunner_walk_01": {
+      "frame": {
+        "x": 1668,
+        "y": 854,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_blowgunner_walk_02": {
+      "frame": {
+        "x": 1766,
+        "y": 854,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_blowgunner_walk_03": {
+      "frame": {
+        "x": 1864,
+        "y": 854,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_jaguar_attack_00": {
+      "frame": {
+        "x": 2,
+        "y": 956,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_jaguar_attack_01": {
+      "frame": {
+        "x": 100,
+        "y": 956,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_jaguar_attack_02": {
+      "frame": {
+        "x": 198,
+        "y": 956,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_jaguar_attack_03": {
+      "frame": {
+        "x": 296,
+        "y": 956,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_jaguar_die_00": {
+      "frame": {
+        "x": 394,
+        "y": 956,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_jaguar_die_01": {
+      "frame": {
+        "x": 492,
+        "y": 956,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_jaguar_die_02": {
+      "frame": {
+        "x": 590,
+        "y": 956,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_jaguar_hit_00": {
+      "frame": {
+        "x": 688,
+        "y": 956,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_jaguar_idle_00": {
+      "frame": {
+        "x": 786,
+        "y": 956,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_jaguar_idle_01": {
+      "frame": {
+        "x": 884,
+        "y": 956,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_jaguar_walk_00": {
+      "frame": {
+        "x": 982,
+        "y": 956,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_jaguar_walk_01": {
+      "frame": {
+        "x": 1080,
+        "y": 956,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_jaguar_walk_02": {
+      "frame": {
+        "x": 1178,
+        "y": 956,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_jaguar_walk_03": {
+      "frame": {
+        "x": 1276,
+        "y": 956,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_monk_attack_00": {
+      "frame": {
+        "x": 1374,
+        "y": 956,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_monk_attack_01": {
+      "frame": {
+        "x": 1472,
+        "y": 956,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_monk_attack_02": {
+      "frame": {
+        "x": 1570,
+        "y": 956,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_monk_attack_03": {
+      "frame": {
+        "x": 1668,
+        "y": 956,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_monk_die_00": {
+      "frame": {
+        "x": 1766,
+        "y": 956,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_monk_die_01": {
+      "frame": {
+        "x": 1864,
+        "y": 956,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_monk_die_02": {
+      "frame": {
+        "x": 2,
+        "y": 1054,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_monk_hit_00": {
+      "frame": {
+        "x": 100,
+        "y": 1054,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_monk_idle_00": {
+      "frame": {
+        "x": 198,
+        "y": 1054,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_monk_idle_01": {
+      "frame": {
+        "x": 296,
+        "y": 1054,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_monk_walk_00": {
+      "frame": {
+        "x": 394,
+        "y": 1054,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_monk_walk_01": {
+      "frame": {
+        "x": 492,
+        "y": 1054,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_monk_walk_02": {
+      "frame": {
+        "x": 590,
+        "y": 1054,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_monk_walk_03": {
+      "frame": {
+        "x": 688,
+        "y": 1054,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_ninja_attack_00": {
+      "frame": {
+        "x": 786,
+        "y": 1054,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_ninja_attack_01": {
+      "frame": {
+        "x": 884,
+        "y": 1054,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_ninja_attack_02": {
+      "frame": {
+        "x": 982,
+        "y": 1054,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_ninja_attack_03": {
+      "frame": {
+        "x": 1080,
+        "y": 1054,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_ninja_die_00": {
+      "frame": {
+        "x": 1178,
+        "y": 1054,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_ninja_die_01": {
+      "frame": {
+        "x": 1276,
+        "y": 1054,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_ninja_die_02": {
+      "frame": {
+        "x": 1374,
+        "y": 1054,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_ninja_hit_00": {
+      "frame": {
+        "x": 1472,
+        "y": 1054,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_ninja_idle_00": {
+      "frame": {
+        "x": 1570,
+        "y": 1054,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_ninja_idle_01": {
+      "frame": {
+        "x": 1668,
+        "y": 1054,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_ninja_walk_00": {
+      "frame": {
+        "x": 1766,
+        "y": 1054,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_ninja_walk_01": {
+      "frame": {
+        "x": 1864,
+        "y": 1054,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_ninja_walk_02": {
+      "frame": {
+        "x": 2,
+        "y": 1152,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_ninja_walk_03": {
+      "frame": {
+        "x": 100,
+        "y": 1152,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_rocketeer_attack_00": {
+      "frame": {
+        "x": 198,
+        "y": 1152,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_rocketeer_attack_01": {
+      "frame": {
+        "x": 296,
+        "y": 1152,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_rocketeer_attack_02": {
+      "frame": {
+        "x": 394,
+        "y": 1152,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_rocketeer_attack_03": {
+      "frame": {
+        "x": 492,
+        "y": 1152,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_rocketeer_die_00": {
+      "frame": {
+        "x": 590,
+        "y": 1152,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_rocketeer_die_01": {
+      "frame": {
+        "x": 688,
+        "y": 1152,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_rocketeer_die_02": {
+      "frame": {
+        "x": 786,
+        "y": 1152,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_rocketeer_hit_00": {
+      "frame": {
+        "x": 884,
+        "y": 1152,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_rocketeer_idle_00": {
+      "frame": {
+        "x": 982,
+        "y": 1152,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_rocketeer_idle_01": {
+      "frame": {
+        "x": 1080,
+        "y": 1152,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_rocketeer_walk_00": {
+      "frame": {
+        "x": 1178,
+        "y": 1152,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_rocketeer_walk_01": {
+      "frame": {
+        "x": 1276,
+        "y": 1152,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_rocketeer_walk_02": {
+      "frame": {
+        "x": 1374,
+        "y": 1152,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_rocketeer_walk_03": {
+      "frame": {
+        "x": 1472,
+        "y": 1152,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_axe_thrower_attack_00": {
+      "frame": {
+        "x": 1570,
+        "y": 1152,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_axe_thrower_attack_01": {
+      "frame": {
+        "x": 1668,
+        "y": 1152,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_axe_thrower_attack_02": {
+      "frame": {
+        "x": 1766,
+        "y": 1152,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_axe_thrower_attack_03": {
+      "frame": {
+        "x": 1864,
+        "y": 1152,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_axe_thrower_die_00": {
+      "frame": {
+        "x": 2,
+        "y": 1250,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_axe_thrower_die_01": {
+      "frame": {
+        "x": 100,
+        "y": 1250,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_axe_thrower_die_02": {
+      "frame": {
+        "x": 198,
+        "y": 1250,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_axe_thrower_hit_00": {
+      "frame": {
+        "x": 296,
+        "y": 1250,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_axe_thrower_idle_00": {
+      "frame": {
+        "x": 394,
+        "y": 1250,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_axe_thrower_idle_01": {
+      "frame": {
+        "x": 492,
+        "y": 1250,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_axe_thrower_walk_00": {
+      "frame": {
+        "x": 590,
+        "y": 1250,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_axe_thrower_walk_01": {
+      "frame": {
+        "x": 688,
+        "y": 1250,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_axe_thrower_walk_02": {
+      "frame": {
+        "x": 786,
+        "y": 1250,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_axe_thrower_walk_03": {
+      "frame": {
+        "x": 884,
+        "y": 1250,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_berserker_attack_00": {
+      "frame": {
+        "x": 982,
+        "y": 1250,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_berserker_attack_01": {
+      "frame": {
+        "x": 1080,
+        "y": 1250,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_berserker_attack_02": {
+      "frame": {
+        "x": 1178,
+        "y": 1250,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_berserker_attack_03": {
+      "frame": {
+        "x": 1276,
+        "y": 1250,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_berserker_die_00": {
+      "frame": {
+        "x": 1374,
+        "y": 1250,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_berserker_die_01": {
+      "frame": {
+        "x": 1472,
+        "y": 1250,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_berserker_die_02": {
+      "frame": {
+        "x": 1570,
+        "y": 1250,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_berserker_hit_00": {
+      "frame": {
+        "x": 1668,
+        "y": 1250,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_berserker_idle_00": {
+      "frame": {
+        "x": 1766,
+        "y": 1250,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_berserker_idle_01": {
+      "frame": {
+        "x": 1864,
+        "y": 1250,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_berserker_walk_00": {
+      "frame": {
+        "x": 2,
+        "y": 1348,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_berserker_walk_01": {
+      "frame": {
+        "x": 100,
+        "y": 1348,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_berserker_walk_02": {
+      "frame": {
+        "x": 198,
+        "y": 1348,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_berserker_walk_03": {
+      "frame": {
+        "x": 296,
+        "y": 1348,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "gold_mine_normal": {
+      "frame": {
+        "x": 394,
+        "y": 1348,
+        "w": 110,
+        "h": 90
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 110,
+        "h": 90
+      },
+      "sourceSize": {
+        "w": 110,
+        "h": 90
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "gold_mine_rich": {
+      "frame": {
+        "x": 506,
+        "y": 1348,
+        "w": 110,
+        "h": 90
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 110,
+        "h": 90
+      },
+      "sourceSize": {
+        "w": 110,
+        "h": 90
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_skeleton_attack_00": {
+      "frame": {
+        "x": 618,
+        "y": 1348,
+        "w": 84,
+        "h": 88
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 88
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 88
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_skeleton_attack_01": {
+      "frame": {
+        "x": 704,
+        "y": 1348,
+        "w": 84,
+        "h": 88
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 88
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 88
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_skeleton_attack_02": {
+      "frame": {
+        "x": 790,
+        "y": 1348,
+        "w": 84,
+        "h": 88
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 88
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 88
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_skeleton_attack_03": {
+      "frame": {
+        "x": 876,
+        "y": 1348,
+        "w": 84,
+        "h": 88
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 88
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 88
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_skeleton_die_00": {
+      "frame": {
+        "x": 962,
+        "y": 1348,
+        "w": 84,
+        "h": 88
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 88
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 88
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_skeleton_die_01": {
+      "frame": {
+        "x": 1048,
+        "y": 1348,
+        "w": 84,
+        "h": 88
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 88
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 88
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_skeleton_die_02": {
+      "frame": {
+        "x": 1134,
+        "y": 1348,
+        "w": 84,
+        "h": 88
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 88
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 88
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_skeleton_hit_00": {
+      "frame": {
+        "x": 1220,
+        "y": 1348,
+        "w": 84,
+        "h": 88
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 88
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 88
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_skeleton_idle_00": {
+      "frame": {
+        "x": 1306,
+        "y": 1348,
+        "w": 84,
+        "h": 88
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 88
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 88
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_skeleton_idle_01": {
+      "frame": {
+        "x": 1392,
+        "y": 1348,
+        "w": 84,
+        "h": 88
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 88
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 88
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_skeleton_walk_00": {
+      "frame": {
+        "x": 1478,
+        "y": 1348,
+        "w": 84,
+        "h": 88
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 88
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 88
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_skeleton_walk_01": {
+      "frame": {
+        "x": 1564,
+        "y": 1348,
+        "w": 84,
+        "h": 88
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 88
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 88
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_skeleton_walk_02": {
+      "frame": {
+        "x": 1650,
+        "y": 1348,
+        "w": 84,
+        "h": 88
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 88
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 88
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_skeleton_walk_03": {
+      "frame": {
+        "x": 1736,
+        "y": 1348,
+        "w": 84,
+        "h": 88
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 88
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 88
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_worker_attack_00": {
+      "frame": {
+        "x": 1822,
+        "y": 1348,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_worker_attack_01": {
+      "frame": {
+        "x": 1904,
+        "y": 1348,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_worker_attack_02": {
+      "frame": {
+        "x": 2,
+        "y": 1446,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_worker_attack_03": {
+      "frame": {
+        "x": 84,
+        "y": 1446,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_worker_die_00": {
+      "frame": {
+        "x": 166,
+        "y": 1446,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_worker_die_01": {
+      "frame": {
+        "x": 248,
+        "y": 1446,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_worker_die_02": {
+      "frame": {
+        "x": 330,
+        "y": 1446,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_worker_hit_00": {
+      "frame": {
+        "x": 412,
+        "y": 1446,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_worker_idle_00": {
+      "frame": {
+        "x": 494,
+        "y": 1446,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_worker_idle_01": {
+      "frame": {
+        "x": 576,
+        "y": 1446,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_worker_walk_00": {
+      "frame": {
+        "x": 658,
+        "y": 1446,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_worker_walk_01": {
+      "frame": {
+        "x": 740,
+        "y": 1446,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_worker_walk_02": {
+      "frame": {
+        "x": 822,
+        "y": 1446,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "aztec_worker_walk_03": {
+      "frame": {
+        "x": 904,
+        "y": 1446,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_worker_attack_00": {
+      "frame": {
+        "x": 986,
+        "y": 1446,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_worker_attack_01": {
+      "frame": {
+        "x": 1068,
+        "y": 1446,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_worker_attack_02": {
+      "frame": {
+        "x": 1150,
+        "y": 1446,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_worker_attack_03": {
+      "frame": {
+        "x": 1232,
+        "y": 1446,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_worker_die_00": {
+      "frame": {
+        "x": 1314,
+        "y": 1446,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_worker_die_01": {
+      "frame": {
+        "x": 1396,
+        "y": 1446,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_worker_die_02": {
+      "frame": {
+        "x": 1478,
+        "y": 1446,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_worker_hit_00": {
+      "frame": {
+        "x": 1560,
+        "y": 1446,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_worker_idle_00": {
+      "frame": {
+        "x": 1642,
+        "y": 1446,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_worker_idle_01": {
+      "frame": {
+        "x": 1724,
+        "y": 1446,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_worker_walk_00": {
+      "frame": {
+        "x": 1806,
+        "y": 1446,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_worker_walk_01": {
+      "frame": {
+        "x": 1888,
+        "y": 1446,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_worker_walk_02": {
+      "frame": {
+        "x": 2,
+        "y": 1532,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "chinese_worker_walk_03": {
+      "frame": {
+        "x": 84,
+        "y": 1532,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_worker_attack_00": {
+      "frame": {
+        "x": 166,
+        "y": 1532,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_worker_attack_01": {
+      "frame": {
+        "x": 248,
+        "y": 1532,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_worker_attack_02": {
+      "frame": {
+        "x": 330,
+        "y": 1532,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_worker_attack_03": {
+      "frame": {
+        "x": 412,
+        "y": 1532,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_worker_die_00": {
+      "frame": {
+        "x": 494,
+        "y": 1532,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_worker_die_01": {
+      "frame": {
+        "x": 576,
+        "y": 1532,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_worker_die_02": {
+      "frame": {
+        "x": 658,
+        "y": 1532,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_worker_hit_00": {
+      "frame": {
+        "x": 740,
+        "y": 1532,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_worker_idle_00": {
+      "frame": {
+        "x": 822,
+        "y": 1532,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_worker_idle_01": {
+      "frame": {
+        "x": 904,
+        "y": 1532,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_worker_walk_00": {
+      "frame": {
+        "x": 986,
+        "y": 1532,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_worker_walk_01": {
+      "frame": {
+        "x": 1068,
+        "y": 1532,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_worker_walk_02": {
+      "frame": {
+        "x": 1150,
+        "y": 1532,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "viking_worker_walk_03": {
+      "frame": {
+        "x": 1232,
+        "y": 1532,
+        "w": 80,
+        "h": 84
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 84
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "turret_aztecs": {
+      "frame": {
+        "x": 1314,
+        "y": 1532,
+        "w": 64,
+        "h": 72
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 72
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 72
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "turret_chinese": {
+      "frame": {
+        "x": 1380,
+        "y": 1532,
+        "w": 64,
+        "h": 72
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 72
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 72
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "turret_vikings": {
+      "frame": {
+        "x": 1446,
+        "y": 1532,
+        "w": 64,
+        "h": 72
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 72
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 72
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    }
+  },
+  "meta": {
+    "app": "SwordsAndSoldiers Atlas Generator (2x SSAA)",
+    "version": "1.0.0",
+    "image": "units_atlas.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 2048,
+      "h": 2048
+    },
+    "scale": "1"
+  }
+}
