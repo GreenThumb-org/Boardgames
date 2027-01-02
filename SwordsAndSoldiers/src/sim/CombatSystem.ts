@@ -15,8 +15,6 @@ import {
   MAX_WORKERS_PER_TEAM,
   NECRO_RAISE_COOLDOWN,
   NECRO_RAISE_RADIUS,
-  RIGHT_BASE_X,
-  RIGHT_SPAWN_X,
   SHIELD_WALL_RADIUS,
   STACK_REPULSION_FORCE,
   TURRET_BASE_COOLDOWN,
@@ -31,10 +29,17 @@ import type {
   DamageType,
   SimState,
   TeamId,
+  TowerPadState,
   UnitEntity,
 } from '../core/types';
 import { getUnitDef, UNITS_BY_ID } from '../data/factions';
+import {
+  areBranchesCompatible,
+  findSplitAtX,
+  getBranchOffsetY,
+} from '../data/maps';
 import { spawnProjectile } from './ProjectileSystem';
+import { applyDamageToTower } from './TowerSystem';
 
 const ATTACK_CLIP_FPS = 12;
 const ATTACK_CLIP_FRAMES = 4;
@@ -81,9 +86,10 @@ export function spawnUnit(
   const statMult = def.role === 'worker' ? 1.0 : teamState.unitStatMult;
   const maxHp = Math.max(1, Math.round(def.maxHp * statMult * hpScale));
 
-  const defaultX = team === 0 ? LEFT_SPAWN_X : RIGHT_SPAWN_X;
+  const rightBaseX = state.teams[1].base.x;
+  const defaultX = team === 0 ? LEFT_SPAWN_X : rightBaseX - 78;
   const rawX = overrideX !== undefined ? overrideX : defaultX;
-  const spawnX = Math.max(LEFT_BASE_X + 20, Math.min(RIGHT_BASE_X - 20, rawX));
+  const spawnX = Math.max(LEFT_BASE_X + 20, Math.min(rightBaseX - 20, rawX));
 
   const homeMine =
     state.mines.find((m) => m.ownerHint === team) ?? state.mines[0];
@@ -92,6 +98,7 @@ export function spawnUnit(
     uid: state.nextUid++,
     defId: def.id,
     team,
+    branch: 'main',
     x: spawnX,
     y: 0,
     vx: 0,
@@ -361,6 +368,7 @@ export function applyDamageToBase(
 
 interface AcquiredTarget {
   unit: UnitEntity | null;
+  tower: TowerPadState | null;
   hitBase: boolean;
   targetX: number;
 }
@@ -381,6 +389,9 @@ function acquireTarget(
     if (!enemy.alive || enemy.team === unit.team) {
       continue;
     }
+    if (!areBranchesCompatible(unit.branch, enemy.branch)) {
+      continue;
+    }
 
     const enemyDef = getUnitDef(enemy.defId);
     const signedDist = (enemy.x - unit.x) * forwardDir;
@@ -396,6 +407,25 @@ function acquireTarget(
     }
   }
 
+  let bestTower: TowerPadState | null = null;
+  let bestTowerDist = Infinity;
+  for (const pad of state.towerPads) {
+    if (pad.owner === null || pad.owner === unit.team) {
+      continue;
+    }
+    if (!areBranchesCompatible(unit.branch, pad.branch)) {
+      continue;
+    }
+    const signedDist = (pad.x - unit.x) * forwardDir;
+    if (signedDist >= -36 && signedDist <= effectiveRange + 36) {
+      const absDist = Math.abs(pad.x - unit.x);
+      if (absDist < bestTowerDist) {
+        bestTowerDist = absDist;
+        bestTower = pad;
+      }
+    }
+  }
+
   const enemyTeam: TeamId = unit.team === 0 ? 1 : 0;
   const enemyBase = state.teams[enemyTeam].base;
   const baseSignedDist = (enemyBase.x - unit.x) * forwardDir;
@@ -403,16 +433,20 @@ function acquireTarget(
     baseSignedDist <= effectiveRange + BASE_HIT_RADIUS &&
     baseSignedDist >= -BASE_HIT_RADIUS;
 
-  if (bestUnit) {
-    return { unit: bestUnit, hitBase: false, targetX: bestUnit.x };
+  if (bestUnit && (!bestTower || bestDist <= bestTowerDist)) {
+    return { unit: bestUnit, tower: null, hitBase: false, targetX: bestUnit.x };
+  }
+  if (bestTower) {
+    return { unit: null, tower: bestTower, hitBase: false, targetX: bestTower.x };
   }
   if (baseInRange) {
-    return { unit: null, hitBase: true, targetX: enemyBase.x };
+    return { unit: null, tower: null, hitBase: true, targetX: enemyBase.x };
   }
   return null;
 }
 
 export function stepCombat(state: SimState, rng: SeededRng, dt: number): void {
+  const rightBaseX = state.teams[1].base.x;
   // 1. Decay base hit flashes
   for (let t = 0; t < 2; t++) {
     const base = state.teams[t as TeamId].base;
@@ -502,7 +536,7 @@ export function stepCombat(state: SimState, rng: SeededRng, dt: number): void {
       unit.vy += GRAVITY * dt;
       unit.stateTime += dt;
       unit.animFrame = Math.min(3, Math.floor(unit.stateTime * 10));
-      unit.x = Math.max(LEFT_BASE_X, Math.min(RIGHT_BASE_X, unit.x));
+      unit.x = Math.max(LEFT_BASE_X, Math.min(rightBaseX, unit.x));
 
       if (unit.y >= 0) {
         unit.y = 0;
@@ -536,6 +570,9 @@ export function stepCombat(state: SimState, rng: SeededRng, dt: number): void {
       const defA = getUnitDef(a.defId);
       for (let j = i + 1; j < group.length; j++) {
         const b = group[j];
+        if (!areBranchesCompatible(a.branch, b.branch)) {
+          continue;
+        }
         const defB = getUnitDef(b.defId);
         const minDist = (defA.radius + defB.radius) * 0.65;
         const dx = b.x - a.x;
@@ -550,7 +587,7 @@ export function stepCombat(state: SimState, rng: SeededRng, dt: number): void {
       }
     }
     for (const u of group) {
-      u.x = Math.max(LEFT_BASE_X, Math.min(RIGHT_BASE_X, u.x));
+      u.x = Math.max(LEFT_BASE_X, Math.min(rightBaseX, u.x));
     }
   }
 
@@ -693,11 +730,13 @@ export function stepCombat(state: SimState, rng: SeededRng, dt: number): void {
           const targetX = target
             ? target.targetX
             : unit.x + unit.facing * def.attackRange;
+          const unitOffsetY = getBranchOffsetY(unit.x, unit.branch, state.splits);
           spawnProjectile(state, {
             projectileId: def.projectileId,
             team: unit.team,
+            branch: unit.branch,
             x: unit.x + unit.facing * (def.radius + 6),
-            y: GROUND_Y - def.spriteHeight * 0.52,
+            y: GROUND_Y + unitOffsetY - def.spriteHeight * 0.52,
             targetX,
             damage: strikeDamage,
             damageType: def.damageType,
@@ -716,6 +755,9 @@ export function stepCombat(state: SimState, rng: SeededRng, dt: number): void {
               if (!enemy.alive || enemy.team === unit.team) {
                 continue;
               }
+              if (!areBranchesCompatible(unit.branch, enemy.branch)) {
+                continue;
+              }
               if (Math.abs(enemy.x - centerX) <= def.splashRadius) {
                 applyDamageToUnit(
                   state,
@@ -729,6 +771,16 @@ export function stepCombat(state: SimState, rng: SeededRng, dt: number): void {
                 );
                 hitUnitCount += 1;
               }
+            }
+
+            if (target.tower) {
+              applyDamageToTower(
+                state,
+                target.tower,
+                strikeDamage,
+                def.structureMultiplier,
+                unit.team
+              );
             }
 
             const enemyBase = state.teams[enemyTeam].base;
@@ -749,7 +801,7 @@ export function stepCombat(state: SimState, rng: SeededRng, dt: number): void {
               state.events.push({
                 type: 'dust',
                 x: centerX,
-                y: GROUND_Y - 4,
+                y: GROUND_Y + getBranchOffsetY(centerX, unit.branch, state.splits) - 4,
                 team: unit.team,
               });
             }
@@ -774,6 +826,14 @@ export function stepCombat(state: SimState, rng: SeededRng, dt: number): void {
                 BLEED_TICK_DPS
               );
             }
+          } else if (target.tower) {
+            applyDamageToTower(
+              state,
+              target.tower,
+              strikeDamage,
+              def.structureMultiplier,
+              unit.team
+            );
           } else if (target.hitBase) {
             applyDamageToBase(
               state,
@@ -818,7 +878,16 @@ export function stepCombat(state: SimState, rng: SeededRng, dt: number): void {
       const slowMult = unit.status.slowTimer > 0 ? 0.45 : 1.0;
       const rageSpeedMult = unit.status.rageTimer > 0 ? 1.45 : 1.0;
       unit.x += unit.facing * def.moveSpeed * slowMult * rageSpeedMult * dt;
-      unit.x = Math.max(LEFT_BASE_X, Math.min(RIGHT_BASE_X, unit.x));
+      unit.x = Math.max(LEFT_BASE_X, Math.min(rightBaseX, unit.x));
+      // Split-path routing: assign chosen branch when entering a split segment
+      const splitSeg = findSplitAtX(unit.x, state.splits);
+      if (splitSeg) {
+        if (unit.branch === 'main') {
+          unit.branch = unit.team === 0 ? splitSeg.leftChoice : splitSeg.rightChoice;
+        }
+      } else {
+        unit.branch = 'main';
+      }
       unit.state = 'walk';
       unit.stateTime += dt * slowMult * rageSpeedMult;
       unit.animFrame = Math.floor(unit.stateTime * 8) % 4;

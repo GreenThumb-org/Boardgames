@@ -2,13 +2,7 @@ import './styles/main.css';
 
 import { AtlasManager } from './atlas/SpriteAtlas';
 import { AudioEngine } from './audio/AudioEngine';
-import {
-  LANE_WIDTH,
-  LEFT_BASE_X,
-  MAX_ACCUM_SEC,
-  RIGHT_BASE_X,
-  SIM_DT,
-} from './core/constants';
+import { GROUND_Y, LEFT_BASE_X, MAX_ACCUM_SEC, SIM_DT } from './core/constants';
 import type {
   AppScreen,
   DebugOptions,
@@ -16,7 +10,8 @@ import type {
   StageDefinition,
   TeamId,
 } from './core/types';
-import { getFactionSpells, getFactionUnits, getSpellDef } from './data/factions';
+import { getFactionSpells, getFactionTowers, getFactionUnits, getSpellDef } from './data/factions';
+import { getBranchOffsetY } from './data/maps';
 import { getStageById } from './data/stages';
 import { Camera } from './render/Camera';
 import { WorldRenderer } from './render/WorldRenderer';
@@ -58,6 +53,8 @@ function createStageMatchConfig(stage: StageDefinition): MatchConfig {
     playerFaction: stage.playerFaction,
     enemyFaction: stage.enemyFaction,
     biome: stage.biome,
+    mapLayout: stage.mapLayout,
+    mapSize: stage.mapSize,
     difficulty: stage.difficulty,
     seed: (Date.now() ^ (stage.number * 0x9e3779b1)) >>> 0,
     hasCenterMine: stage.hasCenterMine,
@@ -85,6 +82,8 @@ class GameApp {
   private backdropSim: Simulation;
   private activeConfig: MatchConfig | null = null;
   private selectedSpellId: string | null = null;
+  private selectedPadId: number | null = null;
+  private towerPopoverEl: HTMLDivElement | null = null;
   private completedStages: Set<string> = loadCompletedStages();
 
   private readonly debugOptions: DebugOptions = {
@@ -188,12 +187,14 @@ class GameApp {
       onSnapFrontline: () => this.snapCamera('frontline'),
       onSnapEnemyBase: () => this.snapCamera('enemy'),
       onUserGesture: () => this.audio.unlock(),
+      onCanvasClickWorld: (worldX, worldY) => this.handleCanvasWorldClick(worldX, worldY),
     });
 
     this.handleResize();
     window.addEventListener('resize', () => this.handleResize());
 
-    this.camera.jumpTo(LANE_WIDTH * 0.5);
+    this.camera.setLaneWidth(this.backdropSim.state.laneWidth);
+    this.camera.jumpTo(this.backdropSim.state.laneWidth * 0.5);
     this.menus.renderScreen('title', null, this.completedStages);
     this.debugDrawer.render(null, this.atlasManager.getInfos());
 
@@ -220,8 +221,12 @@ class GameApp {
     this.sim = new Simulation(this.activeConfig);
     this.accumulator = 0;
     this.clearSpellSelection();
+    this.closeTowerPopover();
     this.techModal.setOpen(false);
     this.renderer.reset();
+
+    this.camera.setLaneWidth(this.sim.state.laneWidth);
+    this.input.setLaneWidth(this.sim.state.laneWidth);
 
     this.screen = 'playing';
     this.camera.jumpTo(LEFT_BASE_X + 360);
@@ -255,9 +260,11 @@ class GameApp {
     this.audio.playSfx('click');
     this.audio.stopMusic();
     this.clearSpellSelection();
+    this.closeTowerPopover();
     this.techModal.setOpen(false);
     this.hud.unmount();
     this.sim = null;
+    this.camera.setLaneWidth(this.backdropSim.state.laneWidth);
     this.screen = 'title';
     this.menus.renderScreen('title', null, this.completedStages);
     this.debugDrawer.render(null, this.atlasManager.getInfos());
@@ -310,6 +317,7 @@ class GameApp {
     }
 
     const def = getSpellDef(spellId);
+    this.closeTowerPopover();
     this.selectedSpellId = spellId;
     this.input.setSpellTargeting(spellId, def.radius);
     this.techModal.setOpen(false);
@@ -330,15 +338,133 @@ class GameApp {
     const spellId = this.selectedSpellId;
     const check = this.sim.canCastSpell(0, spellId);
     if (check.ok) {
+      const laneWidth = this.sim.state.laneWidth;
       this.sim.enqueueCommand({
         type: 'cast_spell',
         team: 0,
         spellId,
-        targetX: Math.max(80, Math.min(LANE_WIDTH - 80, worldX)),
+        targetX: Math.max(80, Math.min(laneWidth - 80, worldX)),
       });
       this.audio.playSfx('spell');
     }
     this.clearSpellSelection();
+  }
+
+  private handleCanvasWorldClick(worldX: number, worldY: number): void {
+    if (!this.sim || this.screen !== 'playing' || this.techModal.isOpen()) return;
+    const state = this.sim.state;
+
+    // 1. Check Player shield-arrow junction signposts (toggle upper/lower split route)
+    for (const seg of state.splits) {
+      const signX = seg.startX;
+      const signY = GROUND_Y - 76;
+      if (Math.abs(worldX - signX) <= 44 && Math.abs(worldY - signY) <= 58) {
+        this.sim.enqueueCommand({ type: 'toggle_fork', team: 0, splitId: seg.id });
+        this.audio.playSfx('click');
+        this.closeTowerPopover();
+        return;
+      }
+    }
+
+    // 2. Check empty Tower Pads (open 2-tower faction build popover)
+    for (const pad of state.towerPads) {
+      if (pad.owner !== null) continue;
+      const padY = GROUND_Y + getBranchOffsetY(pad.x, pad.branch, state.splits) - 34;
+      if (Math.abs(worldX - pad.x) <= 46 && Math.abs(worldY - padY) <= 52) {
+        this.openTowerPopover(pad.id);
+        this.audio.playSfx('click');
+        return;
+      }
+    }
+
+    this.closeTowerPopover();
+  }
+
+  private openTowerPopover(padId: number): void {
+    if (!this.sim) return;
+    this.selectedPadId = padId;
+    if (!this.towerPopoverEl) {
+      const el = document.createElement('div');
+      el.className = 'tower-build-popover';
+      const hudRoot = document.getElementById('hud-root');
+      (hudRoot ?? document.body).appendChild(el);
+      this.towerPopoverEl = el;
+    }
+
+    const towers = getFactionTowers(this.sim.state.teams[0].faction);
+    this.towerPopoverEl.innerHTML = `
+      <div class="tower-pop-head">
+        <strong>Build Tower</strong>
+        <button type="button" class="tower-pop-close" data-action="close" aria-label="Close">×</button>
+      </div>
+      <div class="tower-pop-list">
+        ${towers
+          .map((t) => {
+            const check = this.sim!.canBuildTower(0, padId, t.id);
+            return `
+              <button
+                type="button"
+                class="tower-pop-btn ${check.ok ? '' : 'is-disabled'}"
+                data-build-tower="${t.id}"
+                title="${check.reason ?? t.shortDesc}"
+              >
+                <div class="tower-pop-btn-row">
+                  <strong>${t.name}</strong>
+                  <span class="tower-pop-cost">${t.cost}g</span>
+                </div>
+                <span class="tower-pop-desc">${t.shortDesc}</span>
+              </button>
+            `;
+          })
+          .join('')}
+      </div>
+    `;
+
+    this.towerPopoverEl.querySelector('[data-action="close"]')?.addEventListener('click', () => {
+      this.closeTowerPopover();
+    });
+    this.towerPopoverEl.querySelectorAll<HTMLButtonElement>('[data-build-tower]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const towerDefId = btn.dataset.buildTower;
+        if (!towerDefId || !this.sim || this.selectedPadId === null) return;
+        if (this.sim.canBuildTower(0, this.selectedPadId, towerDefId).ok) {
+          this.sim.enqueueCommand({
+            type: 'build_tower',
+            team: 0,
+            padId: this.selectedPadId,
+            towerDefId,
+          });
+          this.audio.playSfx('unlock');
+          this.closeTowerPopover();
+        }
+      });
+    });
+
+    this.towerPopoverEl.classList.remove('is-hidden');
+    this.positionTowerPopover();
+  }
+
+  private positionTowerPopover(): void {
+    if (!this.towerPopoverEl || this.selectedPadId === null || !this.sim) return;
+    const pad = this.sim.state.towerPads.find((p) => p.id === this.selectedPadId);
+    if (!pad || pad.owner !== null) {
+      this.closeTowerPopover();
+      return;
+    }
+    const padY = GROUND_Y + getBranchOffsetY(pad.x, pad.branch, this.sim.state.splits) - 68;
+    const screen = this.camera.worldToScreen(pad.x, padY);
+    const popW = 248;
+    const left = Math.max(12, Math.min(window.innerWidth - popW - 12, screen.x - popW * 0.5));
+    const top = Math.max(84, Math.min(window.innerHeight - 250, screen.y - 165));
+    this.towerPopoverEl.style.left = `${left}px`;
+    this.towerPopoverEl.style.top = `${top}px`;
+  }
+
+  private closeTowerPopover(): void {
+    this.selectedPadId = null;
+    if (this.towerPopoverEl) {
+      this.towerPopoverEl.classList.add('is-hidden');
+    }
   }
 
   private clearSpellSelection(): void {
@@ -373,6 +499,10 @@ class GameApp {
   }
 
   private handleEscapeOrPause(): void {
+    if (this.selectedPadId !== null) {
+      this.closeTowerPopover();
+      return;
+    }
     if (this.selectedSpellId) {
       this.clearSpellSelection();
       return;
@@ -413,7 +543,7 @@ class GameApp {
     if (target === 'own') {
       this.camera.snapTo(LEFT_BASE_X + 320);
     } else if (target === 'enemy') {
-      this.camera.snapTo(RIGHT_BASE_X - 320);
+      this.camera.snapTo(this.sim.state.teams[1].base.x - 320);
     } else {
       this.camera.snapTo(this.sim.getFrontlineX());
     }
@@ -527,13 +657,21 @@ class GameApp {
         if (this.debugOptions.open && this.hudSyncCounter % 10 === 0) {
           this.debugDrawer.render(this.sim.state, this.atlasManager.getInfos());
         }
+        if (this.selectedPadId !== null) {
+          this.positionTowerPopover();
+        }
       } else {
         // Paused / Victory / Defeat: keep camera gentle & presentation alive without advancing simulation
         this.camera.update(rawDt, 0);
         this.renderer.tickPresentation(rawDt * 0.2, this.sim.state.config.biome);
       }
 
-      this.renderer.render(this.sim.state, this.debugOptions, this.input.getSpellReticle());
+      this.renderer.render(
+        this.sim.state,
+        this.debugOptions,
+        this.input.getSpellReticle(),
+        this.selectedPadId
+      );
     } else {
       // Title / Skirmish / Campaign animated background diorama
       this.backdropPanPhase += rawDt * 0.14;
@@ -557,7 +695,7 @@ class GameApp {
         this.accumulator -= SIM_DT;
       }
 
-      const targetX = LANE_WIDTH * 0.5 + Math.sin(this.backdropPanPhase) * 680;
+      const targetX = this.backdropSim.state.laneWidth * 0.5 + Math.sin(this.backdropPanPhase) * 680;
       this.camera.snapTo(targetX);
       this.camera.update(rawDt, 0);
       this.renderer.tickPresentation(rawDt, this.backdropSim.state.config.biome);

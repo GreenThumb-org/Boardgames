@@ -8,6 +8,7 @@ import type {
 import {
   FACTIONS,
   getFactionSpells,
+  getFactionTowers,
   getUnitDef,
   TECH_BY_ID,
 } from '../data/factions';
@@ -213,6 +214,38 @@ export class AICommander {
 
     // 1. Evaluate clutch spells (uses mana, independent of gold decisions)
     this.tryCastBestSpell(sim, team, myCombat, enemyCombat);
+
+    // 1b. Occasionally toggle split fork signposts & build faction towers on open pads
+    if (state.splits.length > 0 && sim.rng.chance(0.06)) {
+      const seg = state.splits[sim.rng.int(0, state.splits.length - 1)];
+      sim.enqueueCommand({ type: 'toggle_fork', team, splitId: seg.id });
+    }
+    if (
+      state.towerPads.length > 0 &&
+      state.elapsed >= 22 &&
+      teamState.gold >= 165 &&
+      sim.rng.chance(this.difficulty === 'easy' ? 0.14 : this.difficulty === 'hard' ? 0.32 : 0.22)
+    ) {
+      const factionTowers = getFactionTowers(teamState.faction);
+      const chosenTower = factionTowers[sim.rng.int(0, factionTowers.length - 1)];
+      if (chosenTower && teamState.gold >= chosenTower.cost + 20) {
+        const myBaseX = teamState.base.x;
+        const emptyPads = state.towerPads
+          .filter((p) => p.owner === null)
+          .sort((a, b) => Math.abs(a.x - myBaseX) - Math.abs(b.x - myBaseX));
+        for (const pad of emptyPads) {
+          if (sim.canBuildTower(team, pad.id, chosenTower.id).ok) {
+            sim.enqueueCommand({
+              type: 'build_tower',
+              team,
+              padId: pad.id,
+              towerDefId: chosenTower.id,
+            });
+            return;
+          }
+        }
+      }
+    }
 
     // 2. Worker economy ramp
     const targetWorkers =

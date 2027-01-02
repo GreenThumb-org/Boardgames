@@ -4,15 +4,16 @@ import {
   HEAVY_HITSTOP_FRAMES,
   LEFT_BASE_X,
   POISON_TICK_DPS,
-  RIGHT_BASE_X,
   UNIT_DEATH_FADE_SEC,
 } from '../core/constants';
 import { PALETTE } from '../core/palette';
 import type { SeededRng } from '../core/rng';
 import type { SimState, TeamId, UnitEntity } from '../core/types';
 import { getSpellDef, getUnitDef, SPELLS_BY_ID } from '../data/factions';
+import { areBranchesCompatible, findSplitAtX } from '../data/maps';
 import { applyDamageToBase, applyDamageToUnit, spawnUnit } from './CombatSystem';
 import { isSpellUnlocked } from './TechSystem';
+import { applyDamageToTower } from './TowerSystem';
 
 const SACRIFICE_MANA_GAIN = 45;
 const BOULDER_SPEED = 420;
@@ -80,9 +81,10 @@ export function castSpell(
 
   const spell = getSpellDef(spellId);
   const teamState = state.teams[team];
+  const rightBaseX = state.teams[1].base.x;
   const clampedX = Math.max(
     LEFT_BASE_X + 30,
-    Math.min(RIGHT_BASE_X - 30, targetX)
+    Math.min(rightBaseX - 30, targetX)
   );
 
   teamState.mana -= spell.manaCost;
@@ -358,15 +360,23 @@ export function castSpell(
 
     case 'boulder': {
       const dir: 1 | -1 = team === 0 ? 1 : -1;
+      const rightBaseX = state.teams[1].base.x;
       const startX = Math.max(
         LEFT_BASE_X + 24,
-        Math.min(RIGHT_BASE_X - 24, clampedX - dir * 140)
+        Math.min(rightBaseX - 24, clampedX - dir * 140)
       );
+      const startSeg = findSplitAtX(startX, state.splits);
+      const boulderBranch = startSeg
+        ? team === 0
+          ? startSeg.leftChoice
+          : startSeg.rightChoice
+        : 'main';
 
       state.boulders.push({
         uid: state.nextUid++,
         spellId,
         team,
+        branch: boulderBranch,
         x: startX,
         vx: dir * BOULDER_SPEED,
         radius: spell.radius,
@@ -471,7 +481,7 @@ export function stepSpells(state: SimState, rng: SeededRng, dt: number): void {
         const impactX = Math.max(
           LEFT_BASE_X + 20,
           Math.min(
-            RIGHT_BASE_X - 20,
+            state.teams[1].base.x - 20,
             strike.x + rng.range(-strike.radius * 0.35, strike.radius * 0.35)
           )
         );
@@ -706,6 +716,7 @@ export function stepSpells(state: SimState, rng: SeededRng, dt: number): void {
   state.zones = state.zones.filter((z) => z.remaining > 0);
 
   // 3. Rolling boulders & Celestial Dragon lane-sweepers
+  const rightBaseX = state.teams[1].base.x;
   for (const boulder of state.boulders) {
     if (!boulder.alive) {
       continue;
@@ -715,6 +726,15 @@ export function stepSpells(state: SimState, rng: SeededRng, dt: number): void {
     boulder.x += stepX;
     boulder.remainingDist -= Math.abs(stepX);
     boulder.rotation += (boulder.vx >= 0 ? 1 : -1) * 7.5 * dt;
+
+    const splitSeg = findSplitAtX(boulder.x, state.splits);
+    if (splitSeg) {
+      if (boulder.branch === 'main') {
+        boulder.branch = boulder.team === 0 ? splitSeg.leftChoice : splitSeg.rightChoice;
+      }
+    } else {
+      boulder.branch = 'main';
+    }
 
     if (state.tick % 8 === 0) {
       state.events.push({
@@ -729,6 +749,9 @@ export function stepSpells(state: SimState, rng: SeededRng, dt: number): void {
 
     for (const u of state.units) {
       if (!u.alive || u.team === boulder.team) {
+        continue;
+      }
+      if (!areBranchesCompatible(boulder.branch, u.branch)) {
         continue;
       }
       if (boulder.hitUids.includes(u.uid)) {
@@ -753,6 +776,23 @@ export function stepSpells(state: SimState, rng: SeededRng, dt: number): void {
           y: GROUND_Y - 30,
           intensity: 7,
         });
+      }
+    }
+
+    for (const pad of state.towerPads) {
+      if (pad.owner === null || pad.owner === boulder.team) {
+        continue;
+      }
+      if (!areBranchesCompatible(boulder.branch, pad.branch)) {
+        continue;
+      }
+      const hitKey = -1000 - pad.id;
+      if (boulder.hitUids.includes(hitKey)) {
+        continue;
+      }
+      if (Math.abs(pad.x - boulder.x) <= boulder.radius + 32) {
+        boulder.hitUids.push(hitKey);
+        applyDamageToTower(state, pad, boulder.damage, 1.2, boulder.team);
       }
     }
 
@@ -784,7 +824,7 @@ export function stepSpells(state: SimState, rng: SeededRng, dt: number): void {
     if (
       boulder.remainingDist <= 0 ||
       boulder.x <= LEFT_BASE_X ||
-      boulder.x >= RIGHT_BASE_X
+      boulder.x >= rightBaseX
     ) {
       state.events.push({
         type: 'dust',

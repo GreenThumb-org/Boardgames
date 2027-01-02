@@ -13,6 +13,7 @@ export interface InputCallbacks {
   onSnapFrontline: () => void;
   onSnapEnemyBase: () => void;
   onUserGesture: () => void;
+  onCanvasClickWorld?: (worldX: number, worldY: number, screenX: number, screenY: number) => void;
 }
 
 export interface SpellReticle {
@@ -51,10 +52,6 @@ const SPELL_KEY_MAP: Record<string, number> = {
   KeyT: 4,
 };
 
-function clampLaneX(x: number): number {
-  return Math.max(24, Math.min(LANE_WIDTH - 24, x));
-}
-
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName;
@@ -85,6 +82,7 @@ export class InputController {
   private targetingSpellId: string | null = null;
   private targetingRadius = 0;
   private reticleWorldX = LANE_WIDTH * 0.5;
+  private laneWidth = LANE_WIDTH;
 
   private readonly onPointerDownBound: (e: PointerEvent) => void;
   private readonly onPointerMoveBound: (e: PointerEvent) => void;
@@ -129,6 +127,14 @@ export class InputController {
     window.addEventListener('blur', this.onWindowBlurBound);
   }
 
+  public setLaneWidth(laneWidth: number): void {
+    this.laneWidth = Math.max(1200, Math.round(laneWidth));
+  }
+
+  private clampToLane(x: number): number {
+    return Math.max(24, Math.min(this.laneWidth - 24, x));
+  }
+
   public setSpellTargeting(spellId: string | null, radius: number): void {
     this.targetingSpellId = spellId;
     this.targetingRadius = Math.max(0, radius);
@@ -137,9 +143,9 @@ export class InputController {
     if (spellId !== null) {
       if (this.hasPointerPosition) {
         const world = this.camera.screenToWorld(this.pointerScreenX, this.pointerScreenY);
-        this.reticleWorldX = clampLaneX(world.x);
+        this.reticleWorldX = this.clampToLane(world.x);
       } else {
-        this.reticleWorldX = clampLaneX(this.camera.x);
+        this.reticleWorldX = this.clampToLane(this.camera.x);
       }
     }
   }
@@ -149,7 +155,7 @@ export class InputController {
 
     if (this.hasPointerPosition && this.pointerOnCanvas) {
       const world = this.camera.screenToWorld(this.pointerScreenX, this.pointerScreenY);
-      this.reticleWorldX = clampLaneX(world.x);
+      this.reticleWorldX = this.clampToLane(world.x);
     }
 
     return {
@@ -264,7 +270,7 @@ export class InputController {
 
     if (this.targetingSpellId) {
       const world = this.camera.screenToWorld(local.x, local.y);
-      this.reticleWorldX = clampLaneX(world.x);
+      this.reticleWorldX = this.clampToLane(world.x);
     }
   }
 
@@ -278,7 +284,7 @@ export class InputController {
 
     if (this.targetingSpellId) {
       const world = this.camera.screenToWorld(local.x, local.y);
-      this.reticleWorldX = clampLaneX(world.x);
+      this.reticleWorldX = this.clampToLane(world.x);
     }
 
     if (!this.activePointers.has(e.pointerId)) return;
@@ -339,12 +345,16 @@ export class InputController {
       this.isDragging = false;
       this.canvas.classList.remove('is-dragging');
 
-      // Cast armed spell on crisp click / tap (not after drag pan)
-      if (!wasDragging && this.targetingSpellId && (e.button === 0 || e.pointerType !== 'mouse')) {
+      // Cast armed spell OR interact with world signposts/tower pads on crisp click/tap
+      if (!wasDragging && (e.button === 0 || e.pointerType !== 'mouse')) {
         const world = this.camera.screenToWorld(local.x, local.y);
-        const worldX = clampLaneX(world.x);
-        this.reticleWorldX = worldX;
-        this.callbacks.onCastSpellAt(worldX);
+        if (this.targetingSpellId) {
+          const worldX = this.clampToLane(world.x);
+          this.reticleWorldX = worldX;
+          this.callbacks.onCastSpellAt(worldX);
+        } else {
+          this.callbacks.onCanvasClickWorld?.(world.x, world.y, e.clientX, e.clientY);
+        }
       }
     }
   }

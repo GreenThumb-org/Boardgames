@@ -3,6 +3,7 @@ import type {
   FactionId,
   SpellDefinition,
   TechNodeDefinition,
+  TowerDefinition,
   UnitDefinition,
 } from '../core/types';
 
@@ -1207,6 +1208,121 @@ export function getFactionUnits(faction: FactionId): UnitDefinition[] {
 
 export function getFactionSpells(faction: FactionId): SpellDefinition[] {
   return FACTIONS[faction].spellIds.map(getSpellDef);
+}
+
+export const TOWERS: readonly TowerDefinition[] = [
+  // ===================== VIKINGS TOWERS =====================
+  {
+    id: 'vik_tower_arrow',
+    faction: 'vikings',
+    name: 'Longbow Tower',
+    shortDesc: 'Fast wooden watchtower pelting approaching foes.',
+    cost: 120,
+    maxHp: 380,
+    range: 420,
+    damage: 22,
+    damageType: 'pierce',
+    cooldown: 1.05,
+    splashRadius: 0,
+    knockbackForce: 32,
+    projectileId: 'proj_turret_bolt',
+  },
+  {
+    id: 'vik_tower_frost',
+    faction: 'vikings',
+    name: 'Frost Rune Totem',
+    shortDesc: 'Chills enemies in splash radius with slowing frost bolts.',
+    cost: 165,
+    maxHp: 420,
+    range: 360,
+    damage: 26,
+    damageType: 'magic',
+    cooldown: 1.85,
+    splashRadius: 72,
+    knockbackForce: 45,
+    projectileId: 'spirit_orb',
+    appliesSlow: true,
+  },
+  // ===================== AZTECS TOWERS =====================
+  {
+    id: 'azt_tower_dart',
+    faction: 'aztecs',
+    name: 'Venom Dart Shrine',
+    shortDesc: 'Spits rapid poisoned blowdarts along the lane.',
+    cost: 125,
+    maxHp: 360,
+    range: 410,
+    damage: 18,
+    damageType: 'poison',
+    cooldown: 1.0,
+    splashRadius: 0,
+    knockbackForce: 22,
+    projectileId: 'poison_dart',
+    appliesPoison: true,
+  },
+  {
+    id: 'azt_tower_sun',
+    faction: 'aztecs',
+    name: 'Sun Obelisk',
+    shortDesc: 'Heavy stone spire blasting groups with solar boulders.',
+    cost: 175,
+    maxHp: 460,
+    range: 390,
+    damage: 42,
+    damageType: 'siege',
+    cooldown: 2.2,
+    splashRadius: 78,
+    knockbackForce: 110,
+    projectileId: 'catapult_boulder',
+  },
+  // ===================== CHINESE TOWERS =====================
+  {
+    id: 'chi_tower_rocket',
+    faction: 'chinese',
+    name: 'Firework Pagoda',
+    shortDesc: 'Launches explosive rockets with mini-splash damage.',
+    cost: 135,
+    maxHp: 370,
+    range: 430,
+    damage: 28,
+    damageType: 'siege',
+    cooldown: 1.5,
+    splashRadius: 62,
+    knockbackForce: 72,
+    projectileId: 'firework_rocket',
+  },
+  {
+    id: 'chi_tower_lotus',
+    faction: 'chinese',
+    name: 'Lotus Bell Tower',
+    shortDesc: 'Heals nearby allies every 2.4s & fires lotus bolts.',
+    cost: 170,
+    maxHp: 430,
+    range: 340,
+    damage: 16,
+    damageType: 'magic',
+    cooldown: 1.55,
+    splashRadius: 0,
+    knockbackForce: 30,
+    projectileId: 'lotus_orb',
+    healAmount: 24,
+    healRadius: 210,
+    healInterval: 2.4,
+  },
+];
+
+export const TOWERS_BY_ID: Record<string, TowerDefinition> = Object.fromEntries(
+  TOWERS.map((t) => [t.id, t])
+);
+
+export function getTowerDef(id: string): TowerDefinition {
+  const def = TOWERS_BY_ID[id];
+  if (!def) throw new Error(`Unknown tower id: ${id}`);
+  return def;
+}
+
+export function getFactionTowers(faction: FactionId): TowerDefinition[] {
+  return TOWERS.filter((t) => t.faction === faction);
 }
 
 export function getFactionTechTree(faction: FactionId): TechNodeDefinition[] {

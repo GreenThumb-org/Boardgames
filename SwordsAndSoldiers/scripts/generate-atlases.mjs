@@ -2724,6 +2724,316 @@ function buildEnvUiSprites() {
     s.inkCircle(31, 18, 3.6, PALETTE.sunGold, 1.5, PALETTE.parchment);
   });
 
+  // --- Placeable Tower Pad & 6 Faction Towers (pivot 0.5, 1.0) ---
+
+  add('tower_pad_empty', 80, 56, P_GND, (s) => {
+    s.fillEllipse(40, 54, 34, 5, PALETTE.ink, 0, 0.3);
+    s.inkRect(6, 40, 68, 14, PALETTE.mistBlue, 2.4, PALETTE.parchment);
+    s.fillPoly([[11, 42], [69, 42], [69, 46], [11, 46]], PALETTE.parchment, 0.72);
+    s.inkCircle(40, 21, 17, PALETTE.sunGold, 2.4, PALETTE.parchment);
+    s.inkCircle(40, 21, 12, PALETTE.slateNight, 1.8);
+    s.inkCapsule(33, 21, 47, 21, 2.6, PALETTE.parchment, 1.5);
+    s.inkCapsule(40, 14, 40, 28, 2.6, PALETTE.parchment, 1.5);
+  });
+
+  const drawTowerPedestalAndBody = (s, wallHex, bandHex, hiHex) => {
+    s.fillEllipse(40, 126, 32, 5, PALETTE.ink, 0, 0.32);
+    s.inkRect(6, 114, 68, 13, PALETTE.mistBlue, 2.4, PALETTE.parchment);
+    s.inkPoly(
+      [[16, 114], [21, 48], [59, 48], [64, 114]],
+      wallHex,
+      2.6,
+      hiHex
+    );
+    s.inkRect(20, 76, 40, 11, bandHex, 2.0);
+    s.inkRect(34, 96, 12, 18, PALETTE.barkDark, 1.9);
+  };
+
+  // Vikings: Longbow Tower
+  add('tower_vik_tower_arrow', 80, 128, P_GND, (s) => {
+    drawTowerPedestalAndBody(s, PALETTE.earthUmber, PALETTE.vikingCobalt, PALETTE.skinWarm);
+    s.inkPoly([[12, 50], [40, 22], [68, 50]], PALETTE.barkDark, 2.6, PALETTE.earthUmber);
+    s.inkRect(32, 58, 16, 12, PALETTE.frostIce, 1.9);
+    s.inkCircle(40, 20, 5, PALETTE.sunGold, 1.8, PALETTE.parchment);
+  });
+
+  // Vikings: Frost Rune Totem
+  add('tower_vik_tower_frost', 80, 136, P_GND, (s) => {
+    s.fillEllipse(40, 134, 32, 5, PALETTE.ink, 0, 0.32);
+    s.inkRect(6, 122, 68, 13, PALETTE.mistBlue, 2.4, PALETTE.parchment);
+    s.inkPoly([[16, 122], [21, 56], [59, 56], [64, 122]], PALETTE.earthUmber, 2.6, PALETTE.mistBlue);
+    s.inkRect(20, 84, 40, 11, PALETTE.frostIce, 2.0);
+    s.inkPoly([[40, 10], [23, 56], [57, 56]], PALETTE.frostIce, 2.6, PALETTE.parchment);
+    s.inkPoly([[40, 22], [32, 52], [48, 52]], PALETTE.vikingCobalt, 1.8);
+  });
+
+  // Aztecs: Venom Dart Shrine
+  add('tower_azt_tower_dart', 80, 128, P_GND, (s) => {
+    drawTowerPedestalAndBody(s, PALETTE.sunGold, PALETTE.fjordTeal, PALETTE.parchment);
+    s.inkRect(16, 32, 48, 18, PALETTE.jadeBright, 2.5, PALETTE.parchment);
+    s.inkPoly([[14, 32], [40, 16], [66, 32]], PALETTE.earthUmber, 2.4, PALETTE.sunGold);
+    s.inkCircle(40, 41, 6, PALETTE.arcanePlum, 1.9, PALETTE.jadeBright);
+  });
+
+  // Aztecs: Sun Obelisk
+  add('tower_azt_tower_sun', 80, 132, P_GND, (s) => {
+    s.fillEllipse(40, 130, 32, 5, PALETTE.ink, 0, 0.32);
+    s.inkRect(6, 118, 68, 13, PALETTE.mistBlue, 2.4, PALETTE.parchment);
+    s.inkPoly([[17, 118], [22, 52], [58, 52], [63, 118]], PALETTE.sunGold, 2.6, PALETTE.parchment);
+    s.inkRect(21, 80, 38, 11, PALETTE.crimsonBanner, 2.0);
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      s.inkCapsule(40 + Math.cos(a) * 14, 34 + Math.sin(a) * 14, 40 + Math.cos(a) * 23, 34 + Math.sin(a) * 23, 2.6, PALETTE.sunGold, 1.7);
+    }
+    s.inkCircle(40, 34, 15, PALETTE.amberForge, 2.5, PALETTE.sunGold);
+    s.inkCircle(40, 34, 7.5, PALETTE.sunGold, 1.8, PALETTE.parchment);
+  });
+
+  // Chinese: Firework Pagoda
+  add('tower_chi_tower_rocket', 80, 132, P_GND, (s) => {
+    s.fillEllipse(40, 130, 32, 5, PALETTE.ink, 0, 0.32);
+    s.inkRect(6, 118, 68, 13, PALETTE.mistBlue, 2.4, PALETTE.parchment);
+    s.inkPoly([[16, 118], [21, 52], [59, 52], [64, 118]], PALETTE.crimsonBanner, 2.6, PALETTE.amberForge);
+    s.inkRect(20, 80, 40, 11, PALETTE.sunGold, 2.0);
+    s.inkPoly([[8, 56], [40, 28], [72, 56]], PALETTE.sunGold, 2.6, PALETTE.parchment);
+    s.inkPoly([[18, 34], [40, 14], [62, 34]], PALETTE.crimsonBanner, 2.4, PALETTE.amberForge);
+    s.inkCircle(40, 12, 4.5, PALETTE.sunGold, 1.6, PALETTE.parchment);
+  });
+
+  // Chinese: Lotus Bell Tower
+  add('tower_chi_tower_lotus', 80, 132, P_GND, (s) => {
+    s.fillEllipse(40, 130, 32, 5, PALETTE.ink, 0, 0.32);
+    s.inkRect(6, 118, 68, 13, PALETTE.mistBlue, 2.4, PALETTE.parchment);
+    s.inkPoly([[16, 118], [21, 54], [59, 54], [64, 118]], PALETTE.crimsonBanner, 2.6, PALETTE.parchment);
+    s.inkRect(20, 82, 40, 11, PALETTE.jadeBright, 2.0);
+    s.inkCircle(40, 36, 17, PALETTE.jadeBright, 2.6, PALETTE.parchment);
+    s.inkCircle(40, 36, 9, PALETTE.sunGold, 2.0, PALETTE.parchment);
+    s.inkPoly([[40, 11], [34, 21], [46, 21]], PALETTE.sunGold, 1.8);
+  });
+
+  // --- Shield-Arrow Junction Signposts (pivot 0.5, 1.0) ---
+  const drawSignpost = (s, w, h, isPlayer, up) => {
+    const cx = w * 0.5;
+    const postH = isPlayer ? 64 : 50;
+    const shieldR = isPlayer ? 24 : 18;
+    const sy = h - postH - shieldR + 10;
+    const dirX = isPlayer ? 1 : -1;
+    const angle = up ? -dirX * 0.72 : dirX * 0.14;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const rotPt = (px, py) => [cx + (px * cos - py * sin), sy + (px * sin + py * cos)];
+
+    s.inkRect(cx - 5, h - postH, 10, postH, PALETTE.earthUmber, 2.3, PALETTE.skinWarm);
+    s.inkCircle(cx, sy, shieldR, isPlayer ? PALETTE.vikingCobalt : PALETTE.crimsonBanner, 2.6, isPlayer ? PALETTE.frostIce : PALETTE.amberForge);
+    s.inkCircle(cx, sy, shieldR - 5.5, isPlayer ? PALETTE.sunGold : PALETTE.parchment, 1.8);
+    s.inkCircle(cx, sy, shieldR - 8.5, isPlayer ? PALETTE.vikingCobalt : PALETTE.crimsonBanner, 1.5);
+
+    const arrow = [
+      rotPt(-10 * dirX, -4),
+      rotPt(2 * dirX, -4),
+      rotPt(2 * dirX, -10),
+      rotPt(13 * dirX, 0),
+      rotPt(2 * dirX, 10),
+      rotPt(2 * dirX, 4),
+      rotPt(-10 * dirX, 4),
+    ];
+    s.inkPoly(arrow, isPlayer ? PALETTE.sunGold : PALETTE.parchment, 2.0);
+  };
+
+  add('signpost_player_up', 64, 104, P_GND, (s) => drawSignpost(s, 64, 104, true, true));
+  add('signpost_player_down', 64, 104, P_GND, (s) => drawSignpost(s, 64, 104, true, false));
+  add('signpost_enemy_up', 56, 88, P_GND, (s) => drawSignpost(s, 56, 88, false, true));
+  add('signpost_enemy_down', 56, 88, P_GND, (s) => drawSignpost(s, 56, 88, false, false));
+
+  return sprites;
+}
+
+// ============================================================================
+// 7b. BACKGROUNDS ATLAS (3 Biomes x 5 Seamless Layers = 15 Frames)
+// ============================================================================
+function buildBackgroundsAtlasSprites() {
+  const sprites = [];
+  const P_TL = { x: 0, y: 0 };
+  const P_BL = { x: 0, y: 1.0 };
+
+  const add = (key, w, h, pivot, drawFn) => {
+    const s = new Surface2x(w, h);
+    drawFn(s);
+    sprites.push({ key, ...s.downsample(), pivot });
+  };
+
+  const biomes = [
+    {
+      id: 'fjord',
+      skyTop: PALETTE.slateNight,
+      skyMid: PALETTE.mistBlue,
+      skyBot: PALETTE.frostIce,
+      disc: PALETTE.parchment,
+      discRim: PALETTE.frostIce,
+      farCol: PALETTE.mistBlue,
+      farShade: PALETTE.slateNight,
+      farCap: PALETTE.frostIce,
+      midCol: PALETTE.fjordTeal,
+      midTree: PALETTE.meadowSage,
+      turf: PALETTE.meadowSage,
+      road: PALETTE.earthUmber,
+      roadDark: PALETTE.barkDark,
+    },
+    {
+      id: 'jungle',
+      skyTop: PALETTE.slateNight,
+      skyMid: PALETTE.fjordTeal,
+      skyBot: PALETTE.meadowSage,
+      disc: PALETTE.sunGold,
+      discRim: PALETTE.amberForge,
+      farCol: PALETTE.fjordTeal,
+      farShade: PALETTE.slateNight,
+      farCap: PALETTE.meadowSage,
+      midCol: PALETTE.meadowSage,
+      midTree: PALETTE.jadeBright,
+      turf: PALETTE.meadowSage,
+      road: PALETTE.earthUmber,
+      roadDark: PALETTE.barkDark,
+    },
+    {
+      id: 'dynasty',
+      skyTop: PALETTE.slateNight,
+      skyMid: PALETTE.mistBlue,
+      skyBot: PALETTE.parchment,
+      disc: PALETTE.amberForge,
+      discRim: PALETTE.crimsonBanner,
+      farCol: PALETTE.mistBlue,
+      farShade: PALETTE.slateNight,
+      farCap: PALETTE.parchment,
+      midCol: PALETTE.fjordTeal,
+      midTree: PALETTE.crimsonBanner,
+      turf: PALETTE.meadowSage,
+      road: PALETTE.earthUmber,
+      roadDark: PALETTE.barkDark,
+    },
+  ];
+
+  const drawCloud = (s, x, y, rx, ry, col) => {
+    s.fillEllipse(x - rx * 0.42, y + ry * 0.14, rx * 0.56, ry * 0.62, col, 0, 0.34);
+    s.fillEllipse(x, y - ry * 0.12, rx * 0.68, ry * 0.85, col, 0, 0.38);
+    s.fillEllipse(x + rx * 0.44, y + ry * 0.16, rx * 0.52, ry * 0.58, col, 0, 0.34);
+  };
+
+  for (const b of biomes) {
+    // Sky layer (640x320)
+    add(`bg_${b.id}_sky`, 640, 320, P_TL, (s) => {
+      s.fillPoly([[0, 0], [640, 0], [640, 145], [0, 145]], b.skyTop);
+      s.fillPoly([[0, 125], [640, 125], [640, 260], [0, 260]], b.skyMid);
+      s.fillPoly([[0, 240], [640, 240], [640, 320], [0, 320]], b.skyBot, 0.62);
+      if (b.id === 'fjord') {
+        s.fillPoly([[0, 46], [220, 34], [460, 58], [640, 46], [640, 88], [460, 96], [220, 74], [0, 88]], PALETTE.jadeBright, 0.14);
+      }
+      s.fillCircle(420, 92, 46, b.discRim, 0.25);
+      s.inkCircle(420, 92, 32, b.disc, 2.0, PALETTE.parchment);
+      drawCloud(s, 120, 88, 62, 18, PALETTE.parchment);
+      drawCloud(s, 290, 126, 48, 14, PALETTE.parchment);
+      drawCloud(s, 540, 108, 56, 16, PALETTE.parchment);
+    });
+
+    // Far silhouette layer (640x240, seamless tile)
+    add(`bg_${b.id}_far`, 640, 240, P_BL, (s) => {
+      if (b.id === 'fjord') {
+        const peaks = [[80, 195, 130], [230, 155, 115], [390, 210, 145], [560, 168, 125]];
+        for (const [cx, ph, hw] of peaks) {
+          s.fillPoly([[cx - hw, 240], [cx, 240 - ph], [cx + 8, 240]], b.farCol);
+          s.fillPoly([[cx, 240 - ph], [cx + hw, 240], [cx + 8, 240]], b.farShade);
+          s.fillPoly([[cx, 240 - ph], [cx - hw * 0.28, 240 - ph * 0.68], [cx + hw * 0.28, 240 - ph * 0.68]], b.farCap, 0.85);
+        }
+      } else if (b.id === 'jungle') {
+        // Stepped temple pyramid silhouettes + misty ridge
+        s.fillPoly([[0, 240], [0, 168], [160, 128], [340, 160], [500, 118], [640, 168], [640, 240]], b.farCol);
+        for (const tx of [180, 470]) {
+          s.inkRect(tx - 64, 184, 128, 56, b.farShade, 2.0);
+          s.inkRect(tx - 46, 144, 92, 42, b.farCol, 2.0);
+          s.inkRect(tx - 26, 110, 52, 36, b.farShade, 2.0);
+          s.inkRect(tx - 14, 92, 28, 20, b.farCap, 1.8);
+        }
+      } else {
+        // Karst dynasty peaks
+        const peaks = [[70, 185, 105], [200, 215, 95], [350, 150, 115], [490, 205, 98], [610, 165, 95]];
+        for (const [cx, ph, hw] of peaks) {
+          s.fillEllipse(cx, 240 - ph * 0.45, hw * 0.62, ph * 0.65, b.farCol);
+          s.fillEllipse(cx + hw * 0.14, 240 - ph * 0.4, hw * 0.46, ph * 0.56, b.farShade, 0, 0.55);
+        }
+      }
+      s.fillPoly([[0, 198], [640, 198], [640, 240], [0, 240]], b.skyMid, 0.28);
+    });
+
+    // Mid-ground layer (640x220, seamless tile)
+    add(`bg_${b.id}_mid`, 640, 220, P_BL, (s) => {
+      s.fillPoly(
+        [[0, 220], [0, 148], [160, 118], [320, 148], [480, 118], [640, 148], [640, 220]],
+        b.midCol
+      );
+      if (b.id === 'fjord') {
+        for (let tx = 40; tx < 640; tx += 76) {
+          const th = 72 + ((tx * 13) % 34);
+          s.inkRect(tx - 4, 154, 8, 66, PALETTE.barkDark, 1.6);
+          s.inkPoly([[tx, 160 - th], [tx - 24, 162], [tx + 24, 162]], b.midTree, 2.0);
+          s.inkPoly([[tx, 160 - th - 14], [tx - 16, 160 - th * 0.45], [tx + 16, 160 - th * 0.45]], PALETTE.fjordTeal, 1.8);
+        }
+        s.inkRect(306, 112, 22, 68, PALETTE.mistBlue, 2.0, PALETTE.frostIce);
+      } else if (b.id === 'jungle') {
+        for (let tx = 50; tx < 640; tx += 84) {
+          s.inkRect(tx - 6, 134, 12, 86, PALETTE.barkDark, 1.8);
+          s.inkEllipse(tx, 126, 36, 22, b.midTree, 2.0, 0, PALETTE.meadowSage);
+        }
+        s.inkRect(220, 108, 22, 74, PALETTE.earthUmber, 2.0, PALETTE.sunGold);
+      } else {
+        // Bamboo + pagoda silhouette
+        for (let bx = 32; bx < 640; bx += 54) {
+          s.inkRect(bx - 3, 98, 6, 122, PALETTE.meadowSage, 1.4);
+        }
+        s.inkRect(420, 116, 52, 68, PALETTE.earthUmber, 2.2);
+        s.inkPoly([[400, 120], [446, 92], [492, 120]], b.midTree, 2.2, PALETTE.sunGold);
+        s.inkPoly([[410, 96], [446, 72], [482, 96]], b.midTree, 2.0, PALETTE.sunGold);
+      }
+    });
+
+    // Ground & battle road tile (640x180, top 26px turf/curb above GROUND_Y)
+    add(`bg_${b.id}_ground`, 640, 180, P_TL, (s) => {
+      // Turf verge (0..26)
+      s.fillPoly([[0, 0], [640, 0], [640, 26], [0, 26]], b.turf);
+      s.fillPoly([[0, 0], [640, 0], [640, 7], [0, 7]], PALETTE.jadeBright, 0.35);
+      s.strokePoly([[0, 1], [640, 1]], 2.2, PALETTE.ink, false);
+      // Stone curb blocks (16..26)
+      for (let sx = 0; sx < 640; sx += 64) {
+        s.inkRect(sx, 16, 64, 10, (sx / 64) % 2 === 0 ? PALETTE.parchment : b.road, 1.8);
+      }
+      // Dirt road surface (26..180)
+      s.fillPoly([[0, 26], [640, 26], [640, 180], [0, 180]], b.road);
+      s.fillPoly([[0, 29], [640, 29], [640, 56], [0, 56]], PALETTE.parchment, 0.14);
+      s.fillPoly([[0, 60], [640, 60], [640, 70], [0, 70]], b.roadDark, 0.45);
+      s.fillPoly([[0, 82], [640, 82], [640, 90], [0, 90]], b.roadDark, 0.38);
+      s.fillPoly([[0, 106], [640, 106], [640, 180], [0, 180]], b.roadDark, 0.65);
+      for (let px = 28; px < 640; px += 76) {
+        s.fillEllipse(px, 44 + ((px * 7) % 24), 7, 2.8, b.roadDark, 0, 0.55);
+      }
+      s.strokePoly([[0, 26], [640, 26]], 2.6, PALETTE.ink, false);
+    });
+
+    // Elevated split-path bridge tile (256x64, seamless)
+    add(`bg_${b.id}_bridge`, 256, 64, P_TL, (s) => {
+      // Deck body
+      s.fillPoly([[0, 0], [256, 0], [256, 20], [0, 20]], b.roadDark);
+      s.fillPoly([[0, 0], [256, 0], [256, 7], [0, 7]], b.turf);
+      s.strokePoly([[0, 1], [256, 1]], 2.2, PALETTE.ink, false);
+      s.strokePoly([[0, 19], [256, 19]], 2.4, PALETTE.ink, false);
+      for (let dx = 10; dx < 256; dx += 28) {
+        s.fillPoly([[dx, 10], [dx + 14, 10], [dx + 14, 13], [dx, 13]], PALETTE.parchment, 0.4);
+      }
+      // Timber/stone cross braces below
+      for (let px = 32; px < 256; px += 96) {
+        s.inkRect(px - 8, 19, 16, 45, b.roadDark, 2.0, b.road);
+      }
+    });
+  }
+
   return sprites;
 }
 
@@ -2927,6 +3237,20 @@ function buildUnitsAtlasSprites() {
 }
 
 function main() {
+  const ifMissing = process.argv.includes('--if-missing');
+  const requiredFiles = [
+    'units_atlas.png',
+    'units_atlas.json',
+    'env_ui_atlas.png',
+    'env_ui_atlas.json',
+    'backgrounds_atlas.png',
+    'backgrounds_atlas.json',
+  ];
+  if (ifMissing && requiredFiles.every((f) => fs.existsSync(path.join(OUT_DIR, f)))) {
+    console.log('[AtlasGen] Atlases already exist — preserving custom artwork.');
+    return;
+  }
+
   const t0 = Date.now();
   fs.mkdirSync(OUT_DIR, { recursive: true });
 
@@ -2937,18 +3261,26 @@ function main() {
   fs.writeFileSync(path.join(OUT_DIR, 'units_atlas.png'), unitsPng);
   fs.writeFileSync(path.join(OUT_DIR, 'units_atlas.json'), JSON.stringify(unitsAtlas.json, null, 2));
 
-  console.log('[AtlasGen] Rasterizing projectiles, spell VFX & UI icons (2x SSAA)...');
+  console.log('[AtlasGen] Rasterizing projectiles, spell VFX, towers, signposts & UI icons (2x SSAA)...');
   const envUiSprites = buildEnvUiSprites();
   const envUiAtlas = packSpritesToAtlas(envUiSprites, 'env_ui_atlas.png', 1024, 1024, 2);
   const envUiPng = encodePng(envUiAtlas.width, envUiAtlas.height, envUiAtlas.rgba);
   fs.writeFileSync(path.join(OUT_DIR, 'env_ui_atlas.png'), envUiPng);
   fs.writeFileSync(path.join(OUT_DIR, 'env_ui_atlas.json'), JSON.stringify(envUiAtlas.json, null, 2));
 
+  console.log('[AtlasGen] Rasterizing biome parallax backgrounds & bridges (2x SSAA)...');
+  const bgSprites = buildBackgroundsAtlasSprites();
+  const bgAtlas = packSpritesToAtlas(bgSprites, 'backgrounds_atlas.png', 2048, 1024, 2);
+  const bgPng = encodePng(bgAtlas.width, bgAtlas.height, bgAtlas.rgba);
+  fs.writeFileSync(path.join(OUT_DIR, 'backgrounds_atlas.png'), bgPng);
+  fs.writeFileSync(path.join(OUT_DIR, 'backgrounds_atlas.json'), JSON.stringify(bgAtlas.json, null, 2));
+
   const elapsed = ((Date.now() - t0) / 1000).toFixed(2);
   console.log(
     `[AtlasGen] Done in ${elapsed}s:` +
-      `\n  - units_atlas.png  (${unitsAtlas.width}x${unitsAtlas.height}, ${unitsAtlas.frameCount} frames, ${(unitsPng.length / 1024).toFixed(1)} KB)` +
-      `\n  - env_ui_atlas.png (${envUiAtlas.width}x${envUiAtlas.height}, ${envUiAtlas.frameCount} frames, ${(envUiPng.length / 1024).toFixed(1)} KB)`
+      `\n  - units_atlas.png       (${unitsAtlas.width}x${unitsAtlas.height}, ${unitsAtlas.frameCount} frames, ${(unitsPng.length / 1024).toFixed(1)} KB)` +
+      `\n  - env_ui_atlas.png      (${envUiAtlas.width}x${envUiAtlas.height}, ${envUiAtlas.frameCount} frames, ${(envUiPng.length / 1024).toFixed(1)} KB)` +
+      `\n  - backgrounds_atlas.png (${bgAtlas.width}x${bgAtlas.height}, ${bgAtlas.frameCount} frames, ${(bgPng.length / 1024).toFixed(1)} KB)`
   );
 }
 

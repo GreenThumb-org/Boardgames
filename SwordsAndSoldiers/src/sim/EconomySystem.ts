@@ -6,7 +6,6 @@ import {
   LEFT_BASE_X,
   LEFT_MINE_X,
   PASSIVE_GOLD_PER_SEC,
-  RIGHT_BASE_X,
   RIGHT_MINE_X,
   WORKER_BASE_CARRY,
   WORKER_MINE_TIME,
@@ -14,6 +13,7 @@ import {
 import { PALETTE } from '../core/palette';
 import type { GoldMineState, SimState, TeamId } from '../core/types';
 import { getUnitDef } from '../data/factions';
+import { findSplitAtX } from '../data/maps';
 
 const CENTER_MINE_DANGER_RADIUS = 180;
 
@@ -22,6 +22,7 @@ export function initMines(hasCenterMine: boolean): GoldMineState[] {
     {
       id: 0,
       x: LEFT_MINE_X,
+      branch: 'main',
       ownerHint: 0,
       yieldMultiplier: 1.0,
       remainingGold: -1,
@@ -30,6 +31,7 @@ export function initMines(hasCenterMine: boolean): GoldMineState[] {
     {
       id: 1,
       x: RIGHT_MINE_X,
+      branch: 'main',
       ownerHint: 1,
       yieldMultiplier: 1.0,
       remainingGold: -1,
@@ -41,6 +43,7 @@ export function initMines(hasCenterMine: boolean): GoldMineState[] {
     mines.push({
       id: 2,
       x: CENTER_MINE_X,
+      branch: 'main',
       ownerHint: 'contested',
       yieldMultiplier: CENTER_MINE_BONUS,
       remainingGold: -1,
@@ -74,14 +77,25 @@ function chooseMineForWorker(
   team: TeamId,
   workerOrdinal: number,
   homeMine: GoldMineState,
+  bonusTeamMines: readonly GoldMineState[],
   centerMine: GoldMineState | undefined
 ): GoldMineState {
-  const shouldUseCenter =
-    centerMine !== undefined &&
-    workerOrdinal % 3 === 2 &&
-    !isEnemyNearX(state, team, centerMine.x, CENTER_MINE_DANGER_RADIUS);
-
-  return shouldUseCenter ? centerMine : homeMine;
+  // Send every 3rd worker to the safe bonus mine (e.g. crossroads upper mine) or contested center mine
+  if (workerOrdinal % 3 === 2) {
+    if (
+      bonusTeamMines.length > 0 &&
+      !isEnemyNearX(state, team, bonusTeamMines[0].x, CENTER_MINE_DANGER_RADIUS)
+    ) {
+      return bonusTeamMines[0];
+    }
+    if (
+      centerMine !== undefined &&
+      !isEnemyNearX(state, team, centerMine.x, CENTER_MINE_DANGER_RADIUS)
+    ) {
+      return centerMine;
+    }
+  }
+  return homeMine;
 }
 
 export function stepEconomy(state: SimState, dt: number): void {
@@ -122,10 +136,21 @@ export function stepEconomy(state: SimState, dt: number): void {
   }
 
   const centerMine = state.mines.find((m) => m.ownerHint === 'contested');
+  const team0Mines = state.mines
+    .filter((m) => m.ownerHint === 0)
+    .sort((a, b) => a.x - b.x);
+  const team1Mines = state.mines
+    .filter((m) => m.ownerHint === 1)
+    .sort((a, b) => b.x - a.x);
   const homeMines: [GoldMineState | undefined, GoldMineState | undefined] = [
-    state.mines.find((m) => m.ownerHint === 0) ?? state.mines[0],
-    state.mines.find((m) => m.ownerHint === 1) ?? state.mines[1] ?? state.mines[0],
+    team0Mines[0] ?? state.mines[0],
+    team1Mines[0] ?? state.mines[1] ?? state.mines[0],
   ];
+  const bonusMines: [GoldMineState[], GoldMineState[]] = [
+    team0Mines.slice(1),
+    team1Mines.slice(1),
+  ];
+  const rightBaseX = state.teams[1].base.x;
 
   // Track worker ordinal per team for deterministic center-mine assignment (every 3rd worker)
   const workerOrdinalByTeam: [number, number] = [0, 0];
@@ -160,6 +185,7 @@ export function stepEconomy(state: SimState, dt: number): void {
         unit.team,
         ordinal,
         homeMine,
+        bonusMines[unit.team],
         centerMine
       );
       worker.mineId = targetMine.id;
@@ -168,6 +194,7 @@ export function stepEconomy(state: SimState, dt: number): void {
       if (Math.abs(dx) <= 24) {
         worker.phase = 'mining';
         worker.mineProgress = 0;
+        unit.branch = targetMine.branch;
         unit.facing = dx >= 0 ? 1 : -1;
         unit.state = 'attack';
         unit.stateTime = 0;
@@ -176,12 +203,24 @@ export function stepEconomy(state: SimState, dt: number): void {
         const dir: 1 | -1 = dx > 0 ? 1 : -1;
         unit.facing = dir;
         unit.x += dir * Math.min(Math.abs(dx), moveSpeed * dt);
+        const seg = findSplitAtX(unit.x, state.splits);
+        if (seg) {
+          const mineInSeg = findSplitAtX(targetMine.x, state.splits);
+          if (mineInSeg && mineInSeg.id === seg.id && targetMine.branch !== 'main') {
+            unit.branch = targetMine.branch;
+          } else if (unit.branch === 'main') {
+            unit.branch = unit.team === 0 ? seg.leftChoice : seg.rightChoice;
+          }
+        } else {
+          unit.branch = 'main';
+        }
         unit.state = 'walk';
         unit.stateTime += dt * slowMult * rageSpeedMult;
         unit.animFrame = Math.floor(unit.stateTime * 8) % 4;
       }
     } else if (worker.phase === 'mining') {
       const assignedMine = findMineById(state.mines, worker.mineId) ?? homeMine;
+      unit.branch = assignedMine.branch;
 
       unit.state = 'attack';
       unit.facing = assignedMine.x >= unit.x ? 1 : -1;
@@ -224,11 +263,13 @@ export function stepEconomy(state: SimState, dt: number): void {
           unit.team,
           ordinal,
           homeMine,
+          bonusMines[unit.team],
           centerMine
         );
         worker.mineId = nextMine.id;
         worker.phase = 'to_mine';
         worker.mineProgress = 0;
+        unit.branch = 'main';
         unit.state = 'walk';
         unit.stateTime = 0;
         unit.animFrame = 0;
@@ -236,12 +277,16 @@ export function stepEconomy(state: SimState, dt: number): void {
         const dir: 1 | -1 = dx > 0 ? 1 : -1;
         unit.facing = dir;
         unit.x += dir * Math.min(Math.abs(dx), moveSpeed * dt);
+        const seg = findSplitAtX(unit.x, state.splits);
+        if (!seg) {
+          unit.branch = 'main';
+        }
         unit.state = 'walk';
         unit.stateTime += dt * slowMult * rageSpeedMult;
         unit.animFrame = Math.floor(unit.stateTime * 8) % 4;
       }
     }
 
-    unit.x = Math.max(LEFT_BASE_X, Math.min(RIGHT_BASE_X, unit.x));
+    unit.x = Math.max(LEFT_BASE_X, Math.min(rightBaseX, unit.x));
   }
 }

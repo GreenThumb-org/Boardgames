@@ -733,7 +733,8 @@ export class HudView {
 
     const w = canvas.width;
     const h = canvas.height;
-    const toX = (worldX: number): number => Math.max(6, Math.min(w - 6, (worldX / LANE_WIDTH) * w));
+    const laneW = state.laneWidth || LANE_WIDTH;
+    const toX = (worldX: number): number => Math.max(6, Math.min(w - 6, (worldX / laneW) * w));
 
     ctx.clearRect(0, 0, w, h);
 
@@ -747,25 +748,59 @@ export class HudView {
     ctx.fillStyle = PALETTE.meadowSage;
     ctx.fillRect(0, h - 17, w, 3);
 
+    // Draw elevated split road branches
+    if (state.splits.length > 0) {
+      ctx.strokeStyle = PALETTE.meadowSage;
+      ctx.lineWidth = 3;
+      for (const seg of state.splits) {
+        const sx1 = toX(seg.startX);
+        const sx2 = toX(seg.endX);
+        const midY = h - 30;
+        ctx.beginPath();
+        ctx.moveTo(sx1, h - 15);
+        ctx.quadraticCurveTo(sx1 + 8, midY, sx1 + 16, midY);
+        ctx.lineTo(sx2 - 16, midY);
+        ctx.quadraticCurveTo(sx2 - 8, midY, sx2, h - 15);
+        ctx.stroke();
+      }
+    }
+
     // Draw mines
     for (const mine of state.mines) {
       const mx = toX(mine.x);
+      const my = mine.branch === 'upper' ? h - 29 : h - 14;
       ctx.fillStyle = PALETTE.sunGold;
       ctx.strokeStyle = PALETTE.ink;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(mx, h - 25);
-      ctx.lineTo(mx + 6, h - 14);
-      ctx.lineTo(mx - 6, h - 14);
+      ctx.moveTo(mx, my - 10);
+      ctx.lineTo(mx + 5, my);
+      ctx.lineTo(mx - 5, my);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
     }
 
+    // Draw tower pads (hollow parchment for empty, colored square for built)
+    for (const pad of state.towerPads) {
+      const px = toX(pad.x);
+      const py = pad.branch === 'upper' ? h - 33 : h - 19;
+      ctx.fillStyle =
+        pad.owner === null
+          ? PALETTE.slateNight
+          : pad.owner === 0
+            ? PALETTE.vikingCobalt
+            : PALETTE.crimsonBanner;
+      ctx.strokeStyle = pad.owner === null ? PALETTE.parchment : PALETTE.ink;
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(px - 3.5, py - 8, 7, 10);
+      ctx.strokeRect(px - 3.5, py - 8, 7, 10);
+    }
+
     // Draw active spell zones
     for (const zone of state.zones) {
       const zx = toX(zone.x);
-      const zr = Math.max(6, (zone.radius / LANE_WIDTH) * w);
+      const zr = Math.max(6, (zone.radius / laneW) * w);
       ctx.fillStyle =
         zone.kind === 'heal'
           ? 'rgba(73, 168, 107, 0.38)'
@@ -802,7 +837,8 @@ export class HudView {
       }
 
       const radius = u.worker ? 3.2 : 4.5;
-      const uy = isPlayer ? h - 21 : h - 28;
+      const baseUy = isPlayer ? h - 21 : h - 26;
+      const uy = u.branch === 'upper' ? baseUy - 9 : baseUy;
       ctx.fillStyle = isPlayer ? PALETTE.frostIce : PALETTE.amberForge;
       ctx.strokeStyle = PALETTE.ink;
       ctx.lineWidth = 1.6;
@@ -816,11 +852,12 @@ export class HudView {
     for (const b of state.boulders) {
       if (!b.alive) continue;
       const bx = toX(b.x);
+      const by = b.branch === 'upper' ? h - 32 : h - 23;
       ctx.fillStyle = PALETTE.parchment;
       ctx.strokeStyle = PALETTE.ink;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(bx, h - 23, 5.5, 0, Math.PI * 2);
+      ctx.arc(bx, by, 5.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
@@ -829,12 +866,12 @@ export class HudView {
     let vxLeft = this.viewportLeftWorld;
     let vxRight = this.viewportRightWorld;
     if (!this.hasExternalViewport) {
-      const center = Math.max(460, Math.min(LANE_WIDTH - 460, rightmostPlayerX));
+      const center = Math.max(460, Math.min(laneW - 460, rightmostPlayerX));
       vxLeft = center - 560;
       vxRight = center + 560;
     }
-    const rx1 = Math.max(2, (vxLeft / LANE_WIDTH) * w);
-    const rx2 = Math.min(w - 2, (vxRight / LANE_WIDTH) * w);
+    const rx1 = Math.max(2, (vxLeft / laneW) * w);
+    const rx2 = Math.min(w - 2, (vxRight / laneW) * w);
     ctx.fillStyle = 'rgba(240, 226, 196, 0.14)';
     ctx.fillRect(rx1, 3, Math.max(20, rx2 - rx1), h - 6);
     ctx.strokeStyle = PALETTE.parchment;

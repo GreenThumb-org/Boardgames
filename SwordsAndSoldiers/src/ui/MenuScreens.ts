@@ -4,11 +4,14 @@ import type {
   BiomeId,
   Difficulty,
   FactionId,
+  MapLayoutId,
+  MapSizeId,
   MatchConfig,
   SimState,
   StageDefinition,
 } from '../core/types';
 import { FACTIONS, getFactionSpells, getFactionUnits } from '../data/factions';
+import { buildMapGeometry, MAP_LAYOUTS, MAP_SIZES } from '../data/maps';
 import { CAMPAIGN_STAGES, getStageById, SKIRMISH_BIOMES } from '../data/stages';
 import { getFactionCrestIcon, getSpellIcon, getUnitRoleIcon, renderIcon } from './icons';
 
@@ -56,6 +59,8 @@ export class MenuScreens {
   private skirmishPlayerFaction: FactionId = 'vikings';
   private skirmishEnemyFaction: FactionId = 'aztecs';
   private skirmishBiome: BiomeId = 'fjord';
+  private skirmishMapLayout: MapLayoutId = 'twin_pass';
+  private skirmishMapSize: MapSizeId = 'medium';
   private skirmishDifficulty: Difficulty = 'normal';
   private skirmishCenterMine = true;
 
@@ -259,6 +264,52 @@ export class MenuScreens {
     });
   }
 
+  private buildMapStripSvg(layout: MapLayoutId, size: MapSizeId, hasCenterMine: boolean): string {
+    const geo = buildMapGeometry(layout, size, hasCenterMine);
+    const svgW = 480;
+    const svgH = 62;
+    const baseY = 44;
+    const toX = (wx: number): number => 18 + (wx / geo.laneWidth) * (svgW - 36);
+
+    const upperPaths = geo.splits
+      .map((s) => {
+        const x1 = toX(s.startX);
+        const x2 = toX(s.endX);
+        const midY = 20;
+        return `<path d="M ${x1} ${baseY} Q ${x1 + 12} ${midY} ${x1 + 22} ${midY} L ${x2 - 22} ${midY} Q ${x2 - 12} ${midY} ${x2} ${baseY}" fill="none" stroke="#1c1917" stroke-width="6.5" stroke-linecap="round"/><path d="M ${x1} ${baseY} Q ${x1 + 12} ${midY} ${x1 + 22} ${midY} L ${x2 - 22} ${midY} Q ${x2 - 12} ${midY} ${x2} ${baseY}" fill="none" stroke="#6c9258" stroke-width="3" stroke-linecap="round"/>`;
+      })
+      .join('');
+
+    const mines = geo.mines
+      .map((m) => {
+        const mx = toX(m.x);
+        const my = m.branch === 'upper' ? 20 : baseY;
+        return `<circle cx="${mx}" cy="${my}" r="6.5" fill="#e6a82e" stroke="#1c1917" stroke-width="2"/><path d="M ${mx - 2.6} ${my - 2.6} L ${mx + 2.6} ${my + 2.6} M ${mx + 2.6} ${my - 2.6} L ${mx - 2.6} ${my + 2.6}" stroke="#b8352c" stroke-width="1.8" stroke-linecap="round"/>`;
+      })
+      .join('');
+
+    const pads = geo.towerPads
+      .map((p) => {
+        const px = toX(p.x);
+        const py = p.branch === 'upper' ? 12 : baseY - 8;
+        return `<path d="M ${px - 5} ${py + 6} L ${px - 4} ${py - 5} L ${px - 7} ${py - 5} L ${px - 7} ${py - 9} L ${px + 7} ${py - 9} L ${px + 7} ${py - 5} L ${px + 4} ${py - 5} L ${px + 5} ${py + 6} Z" fill="#f0e2c4" stroke="#1c1917" stroke-width="1.8" stroke-linejoin="round"/>`;
+      })
+      .join('');
+
+    const baseL = `<rect x="8" y="${baseY - 12}" width="18" height="16" rx="2" fill="#2f6ea8" stroke="#1c1917" stroke-width="2"/>`;
+    const baseR = `<rect x="${svgW - 26}" y="${baseY - 12}" width="18" height="16" rx="2" fill="#b8352c" stroke="#1c1917" stroke-width="2"/>`;
+
+    return `<svg class="map-strip-svg" viewBox="0 0 ${svgW} ${svgH}" aria-hidden="true">
+      <line x1="18" y1="${baseY}" x2="${svgW - 18}" y2="${baseY}" stroke="#1c1917" stroke-width="7.5" stroke-linecap="round"/>
+      <line x1="18" y1="${baseY}" x2="${svgW - 18}" y2="${baseY}" stroke="#6e4b32" stroke-width="3.5" stroke-linecap="round"/>
+      ${upperPaths}
+      ${pads}
+      ${mines}
+      ${baseL}
+      ${baseR}
+    </svg>`;
+  }
+
   private renderSkirmish(): void {
     const renderFactionChoices = (role: 'player' | 'enemy', selected: FactionId): string =>
       FACTION_ORDER.map((fid) => {
@@ -321,6 +372,39 @@ export class MenuScreens {
       `;
     }).join('');
 
+    const mapSizeChoicesHtml = MAP_SIZES.map((s) => {
+      const active = s.id === this.skirmishMapSize;
+      return `
+        <button
+          type="button"
+          class="skirmish-size-btn ${active ? 'is-selected' : ''}"
+          data-pick-map-size="${s.id}"
+          aria-pressed="${String(active)}"
+        >
+          <strong>${escapeHtml(s.label)}</strong>
+          <span>${s.width}px</span>
+        </button>
+      `;
+    }).join('');
+
+    const mapLayoutChoicesHtml = MAP_LAYOUTS.map((m) => {
+      const active = m.id === this.skirmishMapLayout;
+      return `
+        <button
+          type="button"
+          class="skirmish-map-card ${active ? 'is-selected' : ''}"
+          data-pick-map-layout="${m.id}"
+          aria-pressed="${String(active)}"
+        >
+          <div class="skirmish-map-card-head">
+            <strong>${escapeHtml(m.name)}</strong>
+            <span>${escapeHtml(m.subtitle)}</span>
+          </div>
+          ${this.buildMapStripSvg(m.id, this.skirmishMapSize, this.skirmishCenterMine)}
+        </button>
+      `;
+    }).join('');
+
     this.layerEl.innerHTML = `
       <div class="menu-backdrop">
         <div class="menu-wood-modal menu-skirmish-modal">
@@ -347,6 +431,12 @@ export class MenuScreens {
                 <div class="skirmish-stack">${renderFactionChoices('enemy', this.skirmishEnemyFaction)}</div>
               </fieldset>
             </div>
+
+            <fieldset class="skirmish-group">
+              <legend>Choose Map &amp; Size</legend>
+              <div class="skirmish-size-row">${mapSizeChoicesHtml}</div>
+              <div class="skirmish-map-list">${mapLayoutChoicesHtml}</div>
+            </fieldset>
 
             <fieldset class="skirmish-group">
               <legend>Battleground Biome</legend>
@@ -409,6 +499,20 @@ export class MenuScreens {
       });
     });
 
+    this.layerEl.querySelectorAll<HTMLButtonElement>('[data-pick-map-size]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.skirmishMapSize = btn.dataset.pickMapSize as MapSizeId;
+        this.renderSkirmish();
+      });
+    });
+
+    this.layerEl.querySelectorAll<HTMLButtonElement>('[data-pick-map-layout]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.skirmishMapLayout = btn.dataset.pickMapLayout as MapLayoutId;
+        this.renderSkirmish();
+      });
+    });
+
     this.layerEl.querySelectorAll<HTMLButtonElement>('[data-pick-diff]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.skirmishDifficulty = btn.dataset.pickDiff as Difficulty;
@@ -427,6 +531,8 @@ export class MenuScreens {
         playerFaction: this.skirmishPlayerFaction,
         enemyFaction: this.skirmishEnemyFaction,
         biome: this.skirmishBiome,
+        mapLayout: this.skirmishMapLayout,
+        mapSize: this.skirmishMapSize,
         difficulty: this.skirmishDifficulty,
         seed: ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0) || 1337,
         hasCenterMine: this.skirmishCenterMine,

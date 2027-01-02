@@ -80,10 +80,11 @@ function rectsOverlap(
 }
 
 describe('Sprite Atlases & TexturePacker Manifest Integrity', () => {
-  it('validates PNG magic bytes and IHDR dimensions match meta.size for both sheets', async () => {
+  it('validates PNG magic bytes and IHDR dimensions match meta.size for all three sheets', async () => {
     const sheets = await Promise.all([
       loadAtlasSheet('units_atlas'),
       loadAtlasSheet('env_ui_atlas'),
+      loadAtlasSheet('backgrounds_atlas'),
     ]);
 
     for (const sheet of sheets) {
@@ -104,6 +105,7 @@ describe('Sprite Atlases & TexturePacker Manifest Integrity', () => {
     const sheets = await Promise.all([
       loadAtlasSheet('units_atlas'),
       loadAtlasSheet('env_ui_atlas'),
+      loadAtlasSheet('backgrounds_atlas'),
     ]);
 
     for (const sheet of sheets) {
@@ -229,10 +231,39 @@ describe('Sprite Atlases & TexturePacker Manifest Integrity', () => {
       'crest_vikings',
       'crest_aztecs',
       'crest_chinese',
+      // Placeable Tower Pad, 6 Faction Towers & 4 Shield-Arrow Signposts
+      'tower_pad_empty',
+      'tower_vik_tower_arrow',
+      'tower_vik_tower_frost',
+      'tower_azt_tower_dart',
+      'tower_azt_tower_sun',
+      'tower_chi_tower_rocket',
+      'tower_chi_tower_lotus',
+      'signpost_player_up',
+      'signpost_player_down',
+      'signpost_enemy_up',
+      'signpost_enemy_down',
     ];
 
     for (const key of requiredEnvUiKeys) {
       expect(frames[key], `Missing env_ui frame: ${key}`).toBeDefined();
+    }
+
+    const groundEnvKeys = [
+      'tower_pad_empty',
+      'tower_vik_tower_arrow',
+      'tower_vik_tower_frost',
+      'tower_azt_tower_dart',
+      'tower_azt_tower_sun',
+      'tower_chi_tower_rocket',
+      'tower_chi_tower_lotus',
+      'signpost_player_up',
+      'signpost_player_down',
+      'signpost_enemy_up',
+      'signpost_enemy_down',
+    ];
+    for (const key of groundEnvKeys) {
+      expect(frames[key].pivot, `Missing pivot on ${key}`).toEqual({ x: 0.5, y: 1.0 });
     }
 
     // Ensure every projectileId declared on UNITS resolves to a sprite in env_ui_atlas
@@ -257,6 +288,21 @@ describe('Sprite Atlases & TexturePacker Manifest Integrity', () => {
       expect(entry.pivot?.x, `Non-0.5 pivot.x on ${key}`).toBe(0.5);
       expect(entry.pivot?.y, `Non-1.0 pivot.y on ${key}`).toBe(1.0);
     }
+  });
+
+  it('verifies 100% coverage of all 3 biome parallax layers and split bridges in backgrounds_atlas', async () => {
+    const { manifest } = await loadAtlasSheet('backgrounds_atlas');
+    const frames = manifest.frames;
+    const biomes = ['fjord', 'jungle', 'dynasty'] as const;
+    const layers = ['sky', 'far', 'mid', 'ground', 'bridge'] as const;
+
+    for (const biome of biomes) {
+      for (const layer of layers) {
+        const key = `bg_${biome}_${layer}`;
+        expect(frames[key], `Missing background layer: ${key}`).toBeDefined();
+      }
+    }
+    expect(Object.keys(frames).length).toBe(15);
   });
 
   it('validates SpriteAtlas.loadGridSheet uniform grid slicing math on a mock canvas', () => {

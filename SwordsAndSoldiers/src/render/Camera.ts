@@ -10,6 +10,7 @@ export class Camera {
   public zoom: number;
   public viewportW: number;
   public viewportH: number;
+  private laneWidth: number = LANE_WIDTH;
 
   private panVel = 0;
   private snapTarget: number | null = null;
@@ -33,6 +34,15 @@ export class Camera {
     this.viewportW = Math.max(1, w);
     this.viewportH = Math.max(1, h);
     this.clampX();
+  }
+
+  public setLaneWidth(laneWidth: number): void {
+    this.laneWidth = Math.max(1200, Math.round(laneWidth));
+    this.clampX();
+  }
+
+  public getLaneWidth(): number {
+    return this.laneWidth;
   }
 
   public getScale(): number {
@@ -178,10 +188,10 @@ export class Camera {
 
   private computeClampedX(rawX: number): number {
     const halfVisible = this.getVisibleWorldWidth() * 0.5;
-    if (halfVisible >= LANE_WIDTH * 0.5) {
-      return LANE_WIDTH * 0.5;
+    if (halfVisible >= this.laneWidth * 0.5) {
+      return this.laneWidth * 0.5;
     }
-    return Math.max(halfVisible, Math.min(LANE_WIDTH - halfVisible, rawX));
+    return Math.max(halfVisible, Math.min(this.laneWidth - halfVisible, rawX));
   }
 
   private clampX(): void {

@@ -1,0 +1,375 @@
+{
+  "frames": {
+    "bg_dynasty_sky": {
+      "frame": {
+        "x": 2,
+        "y": 2,
+        "w": 640,
+        "h": 320
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 640,
+        "h": 320
+      },
+      "sourceSize": {
+        "w": 640,
+        "h": 320
+      },
+      "pivot": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "bg_fjord_sky": {
+      "frame": {
+        "x": 644,
+        "y": 2,
+        "w": 640,
+        "h": 320
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 640,
+        "h": 320
+      },
+      "sourceSize": {
+        "w": 640,
+        "h": 320
+      },
+      "pivot": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "bg_jungle_sky": {
+      "frame": {
+        "x": 1286,
+        "y": 2,
+        "w": 640,
+        "h": 320
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 640,
+        "h": 320
+      },
+      "sourceSize": {
+        "w": 640,
+        "h": 320
+      },
+      "pivot": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "bg_dynasty_far": {
+      "frame": {
+        "x": 2,
+        "y": 324,
+        "w": 640,
+        "h": 240
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 640,
+        "h": 240
+      },
+      "sourceSize": {
+        "w": 640,
+        "h": 240
+      },
+      "pivot": {
+        "x": 0,
+        "y": 1
+      }
+    },
+    "bg_fjord_far": {
+      "frame": {
+        "x": 644,
+        "y": 324,
+        "w": 640,
+        "h": 240
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 640,
+        "h": 240
+      },
+      "sourceSize": {
+        "w": 640,
+        "h": 240
+      },
+      "pivot": {
+        "x": 0,
+        "y": 1
+      }
+    },
+    "bg_jungle_far": {
+      "frame": {
+        "x": 1286,
+        "y": 324,
+        "w": 640,
+        "h": 240
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 640,
+        "h": 240
+      },
+      "sourceSize": {
+        "w": 640,
+        "h": 240
+      },
+      "pivot": {
+        "x": 0,
+        "y": 1
+      }
+    },
+    "bg_dynasty_mid": {
+      "frame": {
+        "x": 2,
+        "y": 566,
+        "w": 640,
+        "h": 220
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 640,
+        "h": 220
+      },
+      "sourceSize": {
+        "w": 640,
+        "h": 220
+      },
+      "pivot": {
+        "x": 0,
+        "y": 1
+      }
+    },
+    "bg_fjord_mid": {
+      "frame": {
+        "x": 644,
+        "y": 566,
+        "w": 640,
+        "h": 220
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 640,
+        "h": 220
+      },
+      "sourceSize": {
+        "w": 640,
+        "h": 220
+      },
+      "pivot": {
+        "x": 0,
+        "y": 1
+      }
+    },
+    "bg_jungle_mid": {
+      "frame": {
+        "x": 1286,
+        "y": 566,
+        "w": 640,
+        "h": 220
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 640,
+        "h": 220
+      },
+      "sourceSize": {
+        "w": 640,
+        "h": 220
+      },
+      "pivot": {
+        "x": 0,
+        "y": 1
+      }
+    },
+    "bg_dynasty_ground": {
+      "frame": {
+        "x": 2,
+        "y": 788,
+        "w": 640,
+        "h": 180
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 640,
+        "h": 180
+      },
+      "sourceSize": {
+        "w": 640,
+        "h": 180
+      },
+      "pivot": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "bg_fjord_ground": {
+      "frame": {
+        "x": 644,
+        "y": 788,
+        "w": 640,
+        "h": 180
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 640,
+        "h": 180
+      },
+      "sourceSize": {
+        "w": 640,
+        "h": 180
+      },
+      "pivot": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "bg_jungle_ground": {
+      "frame": {
+        "x": 1286,
+        "y": 788,
+        "w": 640,
+        "h": 180
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 640,
+        "h": 180
+      },
+      "sourceSize": {
+        "w": 640,
+        "h": 180
+      },
+      "pivot": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "bg_dynasty_bridge": {
+      "frame": {
+        "x": 2,
+        "y": 970,
+        "w": 256,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 256,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 256,
+        "h": 64
+      },
+      "pivot": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "bg_fjord_bridge": {
+      "frame": {
+        "x": 260,
+        "y": 970,
+        "w": 256,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 256,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 256,
+        "h": 64
+      },
+      "pivot": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "bg_jungle_bridge": {
+      "frame": {
+        "x": 518,
+        "y": 970,
+        "w": 256,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 256,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 256,
+        "h": 64
+      },
+      "pivot": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  },
+  "meta": {
+    "app": "SwordsAndSoldiers Atlas Generator (2x SSAA)",
+    "version": "1.0.0",
+    "image": "backgrounds_atlas.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 2048,
+      "h": 2048
+    },
+    "scale": "1"
+  }
+}

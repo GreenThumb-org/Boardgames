@@ -1,14 +1,11 @@
+import type { AtlasManager } from '../atlas/SpriteAtlas';
 import {
-  CENTER_MINE_X,
   GROUND_Y,
-  LANE_WIDTH,
   LEFT_BASE_X,
-  LEFT_MINE_X,
-  RIGHT_BASE_X,
-  RIGHT_MINE_X,
 } from '../core/constants';
 import { BIOME_CONFIGS, PALETTE, type PaletteHex } from '../core/palette';
-import type { BiomeId } from '../core/types';
+import type { BiomeId, SplitSegmentState } from '../core/types';
+import { SPLIT_RAMP_WIDTH } from '../data/maps';
 import type { Camera } from './Camera';
 
 function withAlpha(hex: PaletteHex, alpha: number): string {
@@ -25,8 +22,9 @@ function hash01(seed: number): number {
   return s - Math.floor(s);
 }
 
-function isNearLandmark(worldX: number): boolean {
-  const landmarks = [LEFT_BASE_X, RIGHT_BASE_X, LEFT_MINE_X, CENTER_MINE_X, RIGHT_MINE_X];
+function isNearLandmark(worldX: number, laneWidth: number): boolean {
+  const rightBaseX = laneWidth - LEFT_BASE_X;
+  const landmarks = [LEFT_BASE_X, rightBaseX, LEFT_BASE_X + 335, laneWidth * 0.5, rightBaseX - 335];
   for (let i = 0; i < landmarks.length; i++) {
     if (Math.abs(worldX - landmarks[i]) < 120) return true;
   }
@@ -38,7 +36,10 @@ export class ParallaxRenderer {
     ctx: CanvasRenderingContext2D,
     biome: BiomeId,
     camera: Camera,
-    elapsed: number
+    elapsed: number,
+    laneWidth: number = camera.getLaneWidth(),
+    splits: readonly SplitSegmentState[] = [],
+    atlasManager?: AtlasManager
   ): void {
     const cfg = BIOME_CONFIGS[biome];
     const vw = camera.viewportW;
@@ -46,19 +47,62 @@ export class ParallaxRenderer {
     const scale = camera.getScale();
     const shake = camera.getShakeOffset();
     const groundScreenY = camera.worldToScreen(camera.x, GROUND_Y).y + shake.y * scale;
-    const camCenterOffset = camera.x - LANE_WIDTH * 0.5;
+    const camCenterOffset = camera.x - laneWidth * 0.5;
+    const bgAtlas = atlasManager?.backgrounds;
 
     // ==================== LAYER 0 (0.08x): SKY, CELESTIAL DISC & CLOUDS ====================
-    this.renderSkyAndClouds(ctx, biome, cfg.skyTop, cfg.skyBottom, vw, vh, groundScreenY, camCenterOffset, scale, elapsed);
+    const skyKey = `bg_${biome}_sky`;
+    if (bgAtlas && bgAtlas.hasFrame(skyKey)) {
+      const drawH = Math.max(vh, groundScreenY + 12 * scale);
+      const drawW = drawH * 2.0; // matches 640x320 aspect cleanly
+      ctx.fillStyle = cfg.skyTop;
+      ctx.fillRect(0, 0, vw, vh);
+      bgAtlas.drawTiledHorizontal(ctx, skyKey, camCenterOffset * 0.08 * scale, 0, vw, drawW, drawH, false);
+    } else {
+      this.renderSkyAndClouds(ctx, biome, cfg.skyTop, cfg.skyBottom, vw, vh, groundScreenY, camCenterOffset, scale, elapsed);
+    }
 
     // ==================== LAYER 1 (0.22x): DISTANT PEAKS / PYRAMIDS + ATMOSPHERIC HAZE ====================
-    this.renderFarSilhouettes(ctx, biome, cfg.farMountain, cfg.skyBottom, vw, groundScreenY, camCenterOffset, scale);
+    const farKey = `bg_${biome}_far`;
+    if (bgAtlas && bgAtlas.hasFrame(farKey)) {
+      const tileW = 640 * scale * 1.15;
+      const tileH = 240 * scale * 1.15;
+      bgAtlas.drawTiledHorizontal(ctx, farKey, camCenterOffset * 0.22 * scale, groundScreenY - 12 * scale, vw, tileW, tileH, true);
+    } else {
+      this.renderFarSilhouettes(ctx, biome, cfg.farMountain, cfg.skyBottom, vw, groundScreenY, camCenterOffset, scale);
+    }
 
     // ==================== LAYER 2 (0.48x): MID-GROUND RIDGES, RUNESTONES, TOTEMS, PAGODAS ====================
-    this.renderMidGround(ctx, biome, cfg.midHills, cfg.skyBottom, vw, groundScreenY, camCenterOffset, scale, elapsed);
+    const midKey = `bg_${biome}_mid`;
+    if (bgAtlas && bgAtlas.hasFrame(midKey)) {
+      const tileW = 640 * scale * 1.08;
+      const tileH = 220 * scale * 1.08;
+      bgAtlas.drawTiledHorizontal(ctx, midKey, camCenterOffset * 0.48 * scale, groundScreenY - 8 * scale, vw, tileW, tileH, true);
+    } else {
+      this.renderMidGround(ctx, biome, cfg.midHills, cfg.skyBottom, vw, groundScreenY, camCenterOffset, scale, elapsed);
+    }
 
     // ==================== LAYER 3 (1.0x WORLD SPACE): TURF VERGE, MILE-POSTS, STONE TRIM & BATTLE ROAD ====================
-    this.renderWorldGround(ctx, biome, camera, groundScreenY, scale, shake.x);
+    const groundKey = `bg_${biome}_ground`;
+    if (bgAtlas && bgAtlas.hasFrame(groundKey)) {
+      const tileW = 640 * scale;
+      const tileH = Math.max(180 * scale, vh - (groundScreenY - 26 * scale) + 12);
+      const scroll = (camera.x - shake.x) * scale - vw * 0.5;
+      bgAtlas.drawTiledHorizontal(ctx, groundKey, scroll, groundScreenY - 26 * scale, vw, tileW, Math.max(180 * scale, tileH), false);
+      // Fill deep road below ground tile if viewport is very tall
+      const bottomY = groundScreenY - 26 * scale + 180 * scale;
+      if (bottomY < vh) {
+        ctx.fillStyle = cfg.roadShadow;
+        ctx.fillRect(0, bottomY, vw, vh - bottomY + 12);
+      }
+    } else {
+      this.renderWorldGround(ctx, biome, camera, groundScreenY, scale, shake.x, laneWidth);
+    }
+
+    // ==================== LAYER 3b: ELEVATED UPPER SPLIT-PATH BRIDGES / RIDGES ====================
+    if (splits.length > 0) {
+      this.renderUpperSplitPaths(ctx, biome, camera, groundScreenY, scale, shake.x, splits, bgAtlas);
+    }
   }
 
   private renderSkyAndClouds(
@@ -680,7 +724,8 @@ export class ParallaxRenderer {
     camera: Camera,
     groundScreenY: number,
     scale: number,
-    shakeX: number
+    shakeX: number,
+    laneWidth: number
   ): void {
     const cfg = BIOME_CONFIGS[biome];
     const vw = camera.viewportW;
@@ -690,7 +735,7 @@ export class ParallaxRenderer {
 
     const bounds = camera.getVisibleBounds();
     const minWX = Math.max(-160, Math.floor((bounds.left - 140) / 80) * 80);
-    const maxWX = Math.min(LANE_WIDTH + 160, Math.ceil((bounds.right + 140) / 80) * 80);
+    const maxWX = Math.min(laneWidth + 160, Math.ceil((bounds.right + 140) / 80) * 80);
 
     ctx.save();
 
@@ -713,7 +758,7 @@ export class ParallaxRenderer {
 
     // 2. Roadside grass tufts & wooden mile-posts (1.0x world space)
     for (let wx = minWX; wx <= maxWX; wx += 80) {
-      if (wx < 40 || wx > LANE_WIDTH - 40) continue;
+      if (wx < 40 || wx > laneWidth - 40) continue;
       const sx = worldToScreenX(wx);
       const idx = Math.round(wx / 80);
 
@@ -736,7 +781,7 @@ export class ParallaxRenderer {
       }
 
       // Wooden mile-posts & biome markers every 400 world px (avoiding bases & mines)
-      if (wx % 400 === 0 && !isNearLandmark(wx)) {
+      if (wx % 400 === 0 && !isNearLandmark(wx, laneWidth)) {
         this.drawRoadsideMarker(ctx, biome, sx, vergeTopY + 8 * scale, scale, idx);
       }
     }
@@ -817,6 +862,124 @@ export class ParallaxRenderer {
     ctx.fillStyle = withAlpha(PALETTE.ink, 0.35);
     ctx.fillRect(0, groundScreenY + 78 * scale, vw, Math.max(2, 3 * scale));
 
+    ctx.restore();
+  }
+
+  private renderUpperSplitPaths(
+    ctx: CanvasRenderingContext2D,
+    biome: BiomeId,
+    camera: Camera,
+    groundScreenY: number,
+    scale: number,
+    shakeX: number,
+    splits: readonly SplitSegmentState[],
+    bgAtlas?: AtlasManager['backgrounds']
+  ): void {
+    const cfg = BIOME_CONFIGS[biome];
+    const worldToScreenX = (wx: number): number =>
+      (wx - camera.x + shakeX) * scale + camera.viewportW * 0.5;
+    const bounds = camera.getVisibleBounds();
+    const bridgeKey = `bg_${biome}_bridge`;
+    const hasBridgeTile = Boolean(bgAtlas && bgAtlas.hasFrame(bridgeKey));
+
+    ctx.save();
+    for (let s = 0; s < splits.length; s++) {
+      const seg = splits[s];
+      if (seg.endX < bounds.left - 120 || seg.startX > bounds.right + 120) continue;
+
+      const ramp = Math.min(SPLIT_RAMP_WIDTH, (seg.endX - seg.startX) * 0.32);
+      const sx1 = worldToScreenX(seg.startX);
+      const sx2 = worldToScreenX(seg.startX + ramp);
+      const sx3 = worldToScreenX(seg.endX - ramp);
+      const sx4 = worldToScreenX(seg.endX);
+      const topY = groundScreenY + seg.upperOffsetY * scale;
+      const deckThick = 18 * scale;
+
+      // Vertical timber/stone bridge support pillars down to main road
+      const pillarSpacing = 120;
+      ctx.fillStyle = biome === 'fjord' ? PALETTE.barkDark : biome === 'jungle' ? PALETTE.earthUmber : PALETTE.barkDark;
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = Math.max(1.4, 2.2 * scale);
+      for (let wx = seg.startX + ramp + 36; wx <= seg.endX - ramp - 36; wx += pillarSpacing) {
+        const px = worldToScreenX(wx);
+        const pw = 16 * scale;
+        ctx.fillRect(px - pw * 0.5, topY + deckThick - 2 * scale, pw, groundScreenY - topY - deckThick + 4 * scale);
+        ctx.strokeRect(px - pw * 0.5, topY + deckThick - 2 * scale, pw, groundScreenY - topY - deckThick + 4 * scale);
+      }
+
+      // Elevated road deck body
+      ctx.beginPath();
+      ctx.moveTo(sx1, groundScreenY);
+      ctx.lineTo(sx2, topY);
+      ctx.lineTo(sx3, topY);
+      ctx.lineTo(sx4, groundScreenY);
+      ctx.lineTo(sx4, groundScreenY + 12 * scale);
+      ctx.lineTo(sx3, topY + deckThick);
+      ctx.lineTo(sx2, topY + deckThick);
+      ctx.lineTo(sx1, groundScreenY + 12 * scale);
+      ctx.closePath();
+      ctx.fillStyle = cfg.roadShadow;
+      ctx.fill();
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = Math.max(2, 2.6 * scale);
+      ctx.stroke();
+
+      // Sunlit upper turf/dirt surface strip
+      ctx.beginPath();
+      ctx.moveTo(sx1, groundScreenY);
+      ctx.lineTo(sx2, topY);
+      ctx.lineTo(sx3, topY);
+      ctx.lineTo(sx4, groundScreenY);
+      ctx.lineTo(sx3, topY + 6 * scale);
+      ctx.lineTo(sx2, topY + 6 * scale);
+      ctx.closePath();
+      ctx.fillStyle = cfg.groundTurf;
+      ctx.fill();
+
+      // Subtle dashed lane divider across flat top deck
+      ctx.strokeStyle = withAlpha(PALETTE.parchment, 0.35);
+      ctx.lineWidth = Math.max(1.2, 2 * scale);
+      ctx.setLineDash([12 * scale, 10 * scale]);
+      ctx.beginPath();
+      ctx.moveTo(sx2 + 8 * scale, topY + 10 * scale);
+      ctx.lineTo(sx3 - 8 * scale, topY + 10 * scale);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      if (hasBridgeTile && bgAtlas && sx3 > sx2) {
+        const frame = bgAtlas.getFrame(bridgeKey);
+        const img = bgAtlas.getImage();
+        if (frame && img) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(sx2, topY, sx3 - sx2, Math.max(20 * scale, groundScreenY - topY));
+          ctx.clip();
+          const tileW = 256 * scale;
+          const tileH = 64 * scale;
+          for (let tx = sx2; tx < sx3; tx += tileW) {
+            ctx.drawImage(img, frame.x, frame.y, frame.w, frame.h, tx, topY, tileW + 1, tileH);
+          }
+          ctx.restore();
+        }
+      }
+
+      // Small banner ribbon indicating Upper High Road
+      const midX = (sx2 + sx3) * 0.5;
+      if (sx3 - sx2 > 140 * scale) {
+        ctx.fillStyle = PALETTE.slateNight;
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 1.6 * scale;
+        ctx.beginPath();
+        ctx.roundRect(midX - 38 * scale, topY + deckThick + 4 * scale, 76 * scale, 18 * scale, 5 * scale);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = PALETTE.parchment;
+        ctx.font = `800 ${Math.max(8, 10 * scale)}px "Nunito", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('HIGH ROAD', midX, topY + deckThick + 13 * scale);
+      }
+    }
     ctx.restore();
   }
 

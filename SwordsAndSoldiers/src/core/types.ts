@@ -2,6 +2,9 @@ export type FactionId = 'vikings' | 'aztecs' | 'chinese';
 export type TeamId = 0 | 1; // 0 = Player (Left -> Right), 1 = AI (Right -> Left)
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export type BiomeId = 'fjord' | 'jungle' | 'dynasty';
+export type MapLayoutId = 'kingsroad' | 'twin_pass' | 'crossroads';
+export type MapSizeId = 'small' | 'medium' | 'large';
+export type LaneBranch = 'main' | 'upper' | 'lower';
 export type UnitRole = 'worker' | 'melee' | 'ranged' | 'tank' | 'support' | 'siege';
 export type DamageType = 'slash' | 'pierce' | 'siege' | 'magic' | 'poison';
 export type UnitAnimState = 'idle' | 'walk' | 'attack' | 'hit' | 'knockback' | 'die';
@@ -111,6 +114,50 @@ export interface FactionDefinition {
   techIds: string[];
 }
 
+export interface TowerDefinition {
+  id: string;
+  faction: FactionId;
+  name: string;
+  shortDesc: string;
+  cost: number;
+  maxHp: number;
+  range: number;
+  damage: number;
+  damageType: DamageType;
+  cooldown: number;
+  splashRadius: number;
+  knockbackForce: number;
+  projectileId: string;
+  appliesPoison?: boolean;
+  appliesSlow?: boolean;
+  healAmount?: number;
+  healRadius?: number;
+  healInterval?: number;
+}
+
+export interface SplitSegmentState {
+  id: number;
+  startX: number;
+  endX: number;
+  upperOffsetY: number;
+  lowerOffsetY: number;
+  leftChoice: 'upper' | 'lower';
+  rightChoice: 'upper' | 'lower';
+}
+
+export interface TowerPadState {
+  id: number;
+  x: number;
+  branch: LaneBranch;
+  owner: TeamId | null;
+  towerDefId: string | null;
+  hp: number;
+  maxHp: number;
+  cooldown: number;
+  healTimer: number;
+  hitFlashTimer: number;
+}
+
 export interface StageDefinition {
   id: string;
   number: number;
@@ -119,6 +166,8 @@ export interface StageDefinition {
   playerFaction: FactionId;
   enemyFaction: FactionId;
   biome: BiomeId;
+  mapLayout: MapLayoutId;
+  mapSize: MapSizeId;
   difficulty: Difficulty;
   enemyGoldBonus: number;
   enemyBaseHpBonus: number;
@@ -133,6 +182,8 @@ export interface MatchConfig {
   playerFaction: FactionId;
   enemyFaction: FactionId;
   biome: BiomeId;
+  mapLayout?: MapLayoutId;
+  mapSize?: MapSizeId;
   difficulty: Difficulty;
   seed: number;
   hasCenterMine: boolean;
@@ -163,6 +214,7 @@ export interface UnitEntity {
   uid: number;
   defId: string;
   team: TeamId;
+  branch: LaneBranch;
   x: number;
   y: number;
   vx: number;
@@ -200,6 +252,7 @@ export interface BaseState {
 export interface GoldMineState {
   id: number;
   x: number;
+  branch: LaneBranch;
   ownerHint: TeamId | 'contested';
   yieldMultiplier: number;
   remainingGold: number; // Infinite (-1) or large reserve
@@ -210,6 +263,7 @@ export interface ProjectileEntity {
   uid: number;
   projectileId: string;
   team: TeamId;
+  branch: LaneBranch;
   x: number;
   y: number;
   vx: number;
@@ -223,6 +277,7 @@ export interface ProjectileEntity {
   pierceLeft: number;
   hitUids: number[];
   appliesPoison: boolean;
+  appliesSlow?: boolean;
   rotation: number;
   age: number;
   maxAge: number;
@@ -246,6 +301,7 @@ export interface RollingBoulderEntity {
   uid: number;
   spellId: string;
   team: TeamId;
+  branch: LaneBranch;
   x: number;
   vx: number;
   radius: number;
@@ -308,6 +364,9 @@ export type SimEventType =
   | 'base_hit'
   | 'tech_unlock'
   | 'projectile_spawn'
+  | 'tower_built'
+  | 'tower_destroyed'
+  | 'fork_toggled'
   | 'sfx';
 
 export interface SimEvent {
@@ -327,6 +386,8 @@ export type SimCommand =
   | { type: 'train_unit'; team: TeamId; unitId: string }
   | { type: 'unlock_tech'; team: TeamId; techId: string }
   | { type: 'cast_spell'; team: TeamId; spellId: string; targetX: number }
+  | { type: 'toggle_fork'; team: TeamId; splitId: number }
+  | { type: 'build_tower'; team: TeamId; padId: number; towerDefId: string }
   | { type: 'debug_spawn'; team: TeamId; unitId: string; x?: number }
   | { type: 'debug_resources'; team: TeamId; gold?: number; mana?: number }
   | { type: 'debug_unlock_all'; team: TeamId };
@@ -336,6 +397,9 @@ export interface SimState {
   elapsed: number;
   seed: number;
   config: MatchConfig;
+  laneWidth: number;
+  splits: SplitSegmentState[];
+  towerPads: TowerPadState[];
   winner: TeamId | null;
   teams: [TeamState, TeamState];
   units: UnitEntity[];

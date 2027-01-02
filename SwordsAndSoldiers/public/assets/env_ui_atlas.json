@@ -144,10 +144,154 @@
         "y": 0.5
       }
     },
-    "vfx_heal": {
+    "tower_vik_tower_frost": {
       "frame": {
         "x": 772,
         "y": 2,
+        "w": 80,
+        "h": 136
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 136
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 136
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "tower_azt_tower_sun": {
+      "frame": {
+        "x": 854,
+        "y": 2,
+        "w": 80,
+        "h": 132
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 132
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 132
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "tower_chi_tower_lotus": {
+      "frame": {
+        "x": 936,
+        "y": 2,
+        "w": 80,
+        "h": 132
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 132
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 132
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "tower_chi_tower_rocket": {
+      "frame": {
+        "x": 2,
+        "y": 284,
+        "w": 80,
+        "h": 132
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 132
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 132
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "tower_azt_tower_dart": {
+      "frame": {
+        "x": 84,
+        "y": 284,
+        "w": 80,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 128
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 128
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "tower_vik_tower_arrow": {
+      "frame": {
+        "x": 166,
+        "y": 284,
+        "w": 80,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 128
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 128
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "vfx_heal": {
+      "frame": {
+        "x": 248,
+        "y": 284,
         "w": 120,
         "h": 120
       },
@@ -170,7 +314,7 @@
     },
     "vfx_frost": {
       "frame": {
-        "x": 2,
+        "x": 370,
         "y": 284,
         "w": 140,
         "h": 110
@@ -186,6 +330,54 @@
       "sourceSize": {
         "w": 140,
         "h": 110
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "signpost_player_down": {
+      "frame": {
+        "x": 512,
+        "y": 284,
+        "w": 64,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 104
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "signpost_player_up": {
+      "frame": {
+        "x": 578,
+        "y": 284,
+        "w": 64,
+        "h": 104
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 104
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 104
       },
       "pivot": {
         "x": 0.5,
@@ -194,7 +386,7 @@
     },
     "vfx_poison": {
       "frame": {
-        "x": 144,
+        "x": 644,
         "y": 284,
         "w": 140,
         "h": 100
@@ -216,10 +408,82 @@
         "y": 1
       }
     },
+    "signpost_enemy_down": {
+      "frame": {
+        "x": 786,
+        "y": 284,
+        "w": 56,
+        "h": 88
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 88
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 88
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "signpost_enemy_up": {
+      "frame": {
+        "x": 844,
+        "y": 284,
+        "w": 56,
+        "h": 88
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 56,
+        "h": 88
+      },
+      "sourceSize": {
+        "w": 56,
+        "h": 88
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "tower_pad_empty": {
+      "frame": {
+        "x": 902,
+        "y": 284,
+        "w": 80,
+        "h": 56
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 80,
+        "h": 56
+      },
+      "sourceSize": {
+        "w": 80,
+        "h": 56
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
     "proj_catapult_boulder": {
       "frame": {
-        "x": 286,
-        "y": 284,
+        "x": 2,
+        "y": 418,
         "w": 52,
         "h": 52
       },
@@ -242,8 +506,8 @@
     },
     "crest_aztecs": {
       "frame": {
-        "x": 340,
-        "y": 284,
+        "x": 56,
+        "y": 418,
         "w": 48,
         "h": 48
       },
@@ -266,8 +530,8 @@
     },
     "crest_chinese": {
       "frame": {
-        "x": 390,
-        "y": 284,
+        "x": 106,
+        "y": 418,
         "w": 48,
         "h": 48
       },
@@ -290,8 +554,8 @@
     },
     "crest_vikings": {
       "frame": {
-        "x": 440,
-        "y": 284,
+        "x": 156,
+        "y": 418,
         "w": 48,
         "h": 48
       },
@@ -314,8 +578,8 @@
     },
     "icon_gold": {
       "frame": {
-        "x": 490,
-        "y": 284,
+        "x": 206,
+        "y": 418,
         "w": 48,
         "h": 48
       },
@@ -338,8 +602,8 @@
     },
     "icon_mana": {
       "frame": {
-        "x": 540,
-        "y": 284,
+        "x": 256,
+        "y": 418,
         "w": 48,
         "h": 48
       },
@@ -362,8 +626,8 @@
     },
     "proj_throwing_axe_00": {
       "frame": {
-        "x": 590,
-        "y": 284,
+        "x": 306,
+        "y": 418,
         "w": 44,
         "h": 44
       },
@@ -386,8 +650,8 @@
     },
     "proj_throwing_axe_01": {
       "frame": {
-        "x": 636,
-        "y": 284,
+        "x": 352,
+        "y": 418,
         "w": 44,
         "h": 44
       },
@@ -410,8 +674,8 @@
     },
     "proj_lotus_orb": {
       "frame": {
-        "x": 682,
-        "y": 284,
+        "x": 398,
+        "y": 418,
         "w": 40,
         "h": 40
       },
@@ -434,8 +698,8 @@
     },
     "proj_spirit_orb": {
       "frame": {
-        "x": 724,
-        "y": 284,
+        "x": 440,
+        "y": 418,
         "w": 40,
         "h": 40
       },
@@ -458,8 +722,8 @@
     },
     "proj_dragon_shell": {
       "frame": {
-        "x": 766,
-        "y": 284,
+        "x": 482,
+        "y": 418,
         "w": 48,
         "h": 36
       },
@@ -482,8 +746,8 @@
     },
     "proj_firework_rocket": {
       "frame": {
-        "x": 816,
-        "y": 284,
+        "x": 532,
+        "y": 418,
         "w": 52,
         "h": 26
       },
@@ -506,8 +770,8 @@
     },
     "proj_poison_dart": {
       "frame": {
-        "x": 870,
-        "y": 284,
+        "x": 586,
+        "y": 418,
         "w": 44,
         "h": 20
       },
@@ -530,8 +794,8 @@
     },
     "proj_turret_bolt": {
       "frame": {
-        "x": 916,
-        "y": 284,
+        "x": 632,
+        "y": 418,
         "w": 44,
         "h": 20
       },

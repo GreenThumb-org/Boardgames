@@ -2370,6 +2370,212 @@ input:focus-visible {
 }
 
 /* ==========================================================================
+   MAP PICKER (3 MAPS x SMALL / MEDIUM / LARGE) & TOWER BUILD POPOVER
+   ========================================================================== */
+
+.skirmish-size-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.skirmish-size-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border: var(--ink-border);
+  border-radius: 11px;
+  background: var(--c-bark-dark);
+  color: var(--c-parchment);
+  cursor: pointer;
+  font-family: var(--font-ui);
+  box-shadow: var(--btn-bevel);
+  transition: transform 90ms ease, filter 120ms ease;
+}
+
+.skirmish-size-btn strong {
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  font-weight: 400;
+}
+
+.skirmish-size-btn span {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--c-skin-warm);
+  font-variant-numeric: tabular-nums;
+}
+
+.skirmish-size-btn.is-selected {
+  background: linear-gradient(180deg, var(--c-sun-gold) 0%, var(--c-amber-forge) 100%);
+  color: var(--c-ink);
+}
+
+.skirmish-size-btn.is-selected span {
+  color: var(--c-bark-dark);
+}
+
+.skirmish-map-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.skirmish-map-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 12px;
+  border: var(--ink-border);
+  border-radius: 12px;
+  background: var(--parchment-surface);
+  color: var(--c-ink);
+  cursor: pointer;
+  text-align: left;
+  box-shadow: var(--btn-bevel);
+  transition: transform 90ms ease, filter 120ms ease;
+}
+
+.skirmish-map-card:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.04);
+}
+
+.skirmish-map-card.is-selected {
+  background: linear-gradient(180deg, var(--c-sun-gold) 0%, var(--c-parchment) 100%);
+  outline: 3px solid var(--c-viking-cobalt);
+  outline-offset: -3px;
+}
+
+.skirmish-map-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.skirmish-map-card-head strong {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.skirmish-map-card-head span {
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: var(--c-bark-dark);
+}
+
+.map-strip-svg {
+  width: 100%;
+  height: 52px;
+  display: block;
+  border-radius: 8px;
+  background: rgba(63, 41, 28, 0.14);
+}
+
+.tower-build-popover {
+  position: fixed;
+  z-index: 60;
+  width: 248px;
+  padding: 10px;
+  border: var(--ink-border);
+  border-radius: 14px;
+  background: var(--wood-surface);
+  box-shadow: var(--wood-bevel);
+  pointer-events: auto;
+}
+
+.tower-build-popover.is-hidden {
+  display: none;
+}
+
+.tower-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  color: var(--c-sun-gold);
+  font-family: var(--font-display);
+  font-size: 1rem;
+}
+
+.tower-pop-close {
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--c-ink);
+  border-radius: 7px;
+  background: var(--c-bark-dark);
+  color: var(--c-parchment);
+  font-size: 1rem;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tower-pop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.tower-pop-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border: var(--ink-border);
+  border-radius: 10px;
+  background: var(--parchment-surface);
+  color: var(--c-ink);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--btn-bevel);
+}
+
+.tower-pop-btn:hover {
+  filter: brightness(1.06);
+}
+
+.tower-pop-btn.is-disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+.tower-pop-btn-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tower-pop-btn-row strong {
+  font-family: var(--font-display);
+  font-size: 0.94rem;
+  font-weight: 400;
+}
+
+.tower-pop-cost {
+  padding: 2px 6px;
+  border: 2px solid var(--c-ink);
+  border-radius: 999px;
+  background: var(--c-bark-dark);
+  color: var(--c-sun-gold);
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.tower-pop-desc {
+  font-size: 0.74rem;
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--c-bark-dark);
+}
+
+/* ==========================================================================
    RESPONSIVE BREAKPOINTS
    ========================================================================== */
 

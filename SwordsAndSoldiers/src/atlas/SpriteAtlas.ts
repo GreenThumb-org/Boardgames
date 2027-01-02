@@ -297,17 +297,53 @@ export class SpriteAtlas {
     ctx.restore();
     return true;
   }
+
+  /**
+   * Draws a horizontal seamless tile strip for parallax background / bridge layers.
+   */
+  drawTiledHorizontal(
+    ctx: CanvasRenderingContext2D,
+    key: string,
+    scrollOffsetPx: number,
+    y: number,
+    viewportW: number,
+    drawW: number,
+    drawH: number,
+    anchorBottom = false
+  ): boolean {
+    if (!this.loaded || !this.image || drawW <= 0 || drawH <= 0) {
+      return false;
+    }
+    const frame = this.frames.get(key);
+    if (!frame) {
+      return false;
+    }
+
+    const topY = anchorBottom ? y - drawH : y;
+    const wrapped = ((scrollOffsetPx % drawW) + drawW) % drawW;
+    let startX = -wrapped;
+    if (startX > 0) {
+      startX -= drawW;
+    }
+
+    for (let dx = startX; dx < viewportW + drawW; dx += drawW) {
+      ctx.drawImage(this.image, frame.x, frame.y, frame.w, frame.h, dx, topY, drawW + 1, drawH);
+    }
+    return true;
+  }
 }
 
 export class AtlasManager {
   units: SpriteAtlas = SpriteAtlas.createEmpty('units');
   envUi: SpriteAtlas = SpriteAtlas.createEmpty('env_ui');
+  backgrounds: SpriteAtlas = SpriteAtlas.createEmpty('backgrounds');
 
   async loadAll(basePath = './assets'): Promise<void> {
     const cleanBase = basePath.replace(/\/+$/, '');
-    const [unitsResult, envUiResult] = await Promise.allSettled([
+    const [unitsResult, envUiResult, bgResult] = await Promise.allSettled([
       SpriteAtlas.loadTexturePacker('units', `${cleanBase}/units_atlas.json`),
       SpriteAtlas.loadTexturePacker('env_ui', `${cleanBase}/env_ui_atlas.json`),
+      SpriteAtlas.loadTexturePacker('backgrounds', `${cleanBase}/backgrounds_atlas.json`),
     ]);
 
     this.units =
@@ -319,6 +355,11 @@ export class AtlasManager {
       envUiResult.status === 'fulfilled'
         ? envUiResult.value
         : SpriteAtlas.createEmpty('env_ui');
+
+    this.backgrounds =
+      bgResult.status === 'fulfilled'
+        ? bgResult.value
+        : SpriteAtlas.createEmpty('backgrounds');
   }
 
   getFrame(key: string): { atlas: SpriteAtlas; frame: SpriteFrameEntry } | null {
@@ -329,6 +370,10 @@ export class AtlasManager {
     const envFrame = this.envUi.getFrame(key);
     if (envFrame && this.envUi.hasFrame(key)) {
       return { atlas: this.envUi, frame: envFrame };
+    }
+    const bgFrame = this.backgrounds.getFrame(key);
+    if (bgFrame && this.backgrounds.hasFrame(key)) {
+      return { atlas: this.backgrounds, frame: bgFrame };
     }
     return null;
   }
@@ -346,10 +391,13 @@ export class AtlasManager {
     if (this.envUi.hasFrame(key)) {
       return this.envUi.drawFrame(ctx, key, worldX, worldY, options);
     }
+    if (this.backgrounds.hasFrame(key)) {
+      return this.backgrounds.drawFrame(ctx, key, worldX, worldY, options);
+    }
     return false;
   }
 
   getInfos(): LoadedAtlasInfo[] {
-    return [this.units.getInfo(), this.envUi.getInfo()];
+    return [this.units.getInfo(), this.envUi.getInfo(), this.backgrounds.getInfo()];
   }
 }

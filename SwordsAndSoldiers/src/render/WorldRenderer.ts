@@ -2,13 +2,8 @@ import { computeAnimFrame } from '../atlas/AnimationController';
 import type { AtlasManager } from '../atlas/SpriteAtlas';
 import {
   BASE_HIT_RADIUS,
-  CENTER_MINE_X,
   GROUND_Y,
-  LANE_WIDTH,
   LEFT_BASE_X,
-  LEFT_MINE_X,
-  RIGHT_BASE_X,
-  RIGHT_MINE_X,
   UNIT_DEATH_FADE_SEC,
 } from '../core/constants';
 import { FACTION_THEMES, PALETTE, type PaletteHex } from '../core/palette';
@@ -22,11 +17,14 @@ import type {
   RollingBoulderEntity,
   SimEvent,
   SimState,
+  SplitSegmentState,
+  TowerPadState,
   UnitDefinition,
   UnitEntity,
   ZoneEffectEntity,
 } from '../core/types';
-import { getUnitDef } from '../data/factions';
+import { getTowerDef, getUnitDef } from '../data/factions';
+import { getBranchOffsetY } from '../data/maps';
 import type { Camera } from './Camera';
 import { ParallaxRenderer } from './ParallaxRenderer';
 import { ParticleSystem } from './ParticleSystem';
@@ -52,10 +50,9 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
-function resolveUnitFootY(unit: UnitEntity): number {
-  // Sim stores unit.y as offset relative to GROUND_Y (0 on ground, negative when airborne).
-  // Also safely tolerates absolute world Y if ever > 200.
-  return unit.y > 200 ? unit.y : GROUND_Y + unit.y;
+function resolveUnitFootY(unit: UnitEntity, splits: readonly SplitSegmentState[] = []): number {
+  const branchOffset = getBranchOffsetY(unit.x, unit.branch, splits);
+  return unit.y > 200 ? unit.y + branchOffset : GROUND_Y + branchOffset + unit.y;
 }
 
 function getSpellAccentColor(spellId: string | null): PaletteHex {
@@ -136,14 +133,23 @@ export class WorldRenderer {
   public render(
     state: SimState,
     debug: DebugOptions,
-    spellReticle: SpellReticleState | null
+    spellReticle: SpellReticleState | null,
+    selectedPadId: number | null = null
   ): void {
     const ctx = this.ctx;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.imageSmoothingEnabled = true;
 
-    // 1. 4-layer biome parallax + world road surface
-    this.parallax.render(ctx, state.config.biome, this.camera, this.elapsed);
+    // 1. 4-layer biome parallax (atlas PNG layers with procedural fallback) + upper split paths
+    this.parallax.render(
+      ctx,
+      state.config.biome,
+      this.camera,
+      this.elapsed,
+      state.laneWidth,
+      state.splits,
+      this.atlasManager
+    );
 
     // 2. Enter world-space coordinate transform synced to camera & shake
     const scale = this.camera.getScale();
@@ -174,11 +180,29 @@ export class WorldRenderer {
     // 5. Ground contact shadows under mines, bases, boulders, and units
     this.drawAllGroundShadows(ctx, state, cullLeft, cullRight);
 
-    // 6. Gold Mines with pulsing gold shimmer
+    // 6. Gold Mines with pulsing gold shimmer (placed on their branch road)
     for (let i = 0; i < state.mines.length; i++) {
       const mine = state.mines[i];
       if (mine.x < cullLeft || mine.x > cullRight) continue;
-      this.drawGoldMine(ctx, mine);
+      this.drawGoldMine(ctx, mine, state.splits);
+    }
+
+    // 6b. Buildable Tower Pads & Constructed Faction Towers
+    for (let i = 0; i < state.towerPads.length; i++) {
+      const pad = state.towerPads[i];
+      if (pad.x < cullLeft || pad.x > cullRight) continue;
+      this.drawTowerPad(ctx, pad, state, pad.id === selectedPadId);
+    }
+
+    // 6c. Interactive Shield-Arrow Junction Signposts on Split Segments
+    for (let i = 0; i < state.splits.length; i++) {
+      const seg = state.splits[i];
+      if (seg.startX >= cullLeft && seg.startX <= cullRight) {
+        this.drawForkSignpost(ctx, seg.startX, seg.leftChoice, 0);
+      }
+      if (seg.endX >= cullLeft && seg.endX <= cullRight) {
+        this.drawForkSignpost(ctx, seg.endX, seg.rightChoice, 1);
+      }
     }
 
     // 7. Team Bases, Watchtower Turrets, Banners & Base HP Bars
@@ -188,18 +212,18 @@ export class WorldRenderer {
       this.drawBase(ctx, base);
     }
 
-    // 8. Units sorted cleanly by lane depth (footY + slight uid lane weave)
+    // 8. Units sorted cleanly by lane depth (branch + footY + slight uid lane weave)
     const sortedUnits = state.units
       .filter((u) => u.x >= cullLeft && u.x <= cullRight)
       .sort((a, b) => {
-        const depthA = resolveUnitFootY(a) + (a.uid % 5) * 1.1;
-        const depthB = resolveUnitFootY(b) + (b.uid % 5) * 1.1;
+        const depthA = resolveUnitFootY(a, state.splits) + (a.uid % 5) * 1.1;
+        const depthB = resolveUnitFootY(b, state.splits) + (b.uid % 5) * 1.1;
         if (Math.abs(depthA - depthB) > 0.01) return depthA - depthB;
         return a.uid - b.uid;
       });
 
     for (let i = 0; i < sortedUnits.length; i++) {
-      this.drawUnit(ctx, sortedUnits[i], debug);
+      this.drawUnit(ctx, sortedUnits[i], debug, state.splits);
     }
 
     // 9. Rolling Boulders & Celestial Dragons (with motion dust)
@@ -210,11 +234,12 @@ export class WorldRenderer {
     for (let i = 0; i < state.boulders.length; i++) {
       const boulder = state.boulders[i];
       if (!boulder.alive) continue;
+      const bGroundY = GROUND_Y + getBranchOffsetY(boulder.x, boulder.branch, state.splits);
       if (emitDust) {
-        this.particles.spawnDust(boulder.x - Math.sign(boulder.vx) * boulder.radius * 0.5, GROUND_Y, 2);
+        this.particles.spawnDust(boulder.x - Math.sign(boulder.vx) * boulder.radius * 0.5, bGroundY, 2);
       }
       if (boulder.x + boulder.radius < cullLeft || boulder.x - boulder.radius > cullRight) continue;
-      this.drawRollingBoulder(ctx, boulder);
+      this.drawRollingBoulder(ctx, boulder, bGroundY);
     }
 
     // 10. Projectiles with crisp directional trails
@@ -265,8 +290,9 @@ export class WorldRenderer {
     for (let i = 0; i < state.mines.length; i++) {
       const m = state.mines[i];
       if (m.x < cullLeft || m.x > cullRight) continue;
+      const my = GROUND_Y + getBranchOffsetY(m.x, m.branch, state.splits);
       ctx.beginPath();
-      ctx.ellipse(m.x, GROUND_Y + 4, 56, 12, 0, 0, Math.PI * 2);
+      ctx.ellipse(m.x, my + 4, 56, 12, 0, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -283,8 +309,9 @@ export class WorldRenderer {
     for (let i = 0; i < state.boulders.length; i++) {
       const b = state.boulders[i];
       if (!b.alive || b.x < cullLeft || b.x > cullRight) continue;
+      const by = GROUND_Y + getBranchOffsetY(b.x, b.branch, state.splits);
       ctx.beginPath();
-      ctx.ellipse(b.x, GROUND_Y + 5, b.radius * 0.92, 13, 0, 0, Math.PI * 2);
+      ctx.ellipse(b.x, by + 5, b.radius * 0.92, 13, 0, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -293,8 +320,9 @@ export class WorldRenderer {
       const u = state.units[i];
       if (u.x < cullLeft || u.x > cullRight) continue;
       const def = getUnitDef(u.defId);
-      const footY = resolveUnitFootY(u);
-      const heightAbove = Math.max(0, GROUND_Y - footY);
+      const branchGroundY = GROUND_Y + getBranchOffsetY(u.x, u.branch, state.splits);
+      const footY = resolveUnitFootY(u, state.splits);
+      const heightAbove = Math.max(0, branchGroundY - footY);
       const airScale = clamp(1 - heightAbove / 220, 0.42, 1);
       const deathAlpha = u.alive ? 1 : clamp(1 - u.deathTimer / UNIT_DEATH_FADE_SEC, 0, 1);
       if (deathAlpha <= 0.02) continue;
@@ -303,7 +331,7 @@ export class WorldRenderer {
       const ry = Math.max(5.5, def.radius * 0.27) * airScale;
       ctx.fillStyle = withAlpha(PALETTE.ink, 0.34 * deathAlpha * (u.isClone ? 0.6 : 1));
       ctx.beginPath();
-      ctx.ellipse(u.x, GROUND_Y + 3, rx, ry, 0, 0, Math.PI * 2);
+      ctx.ellipse(u.x, branchGroundY + 3, rx, ry, 0, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -433,7 +461,15 @@ export class WorldRenderer {
     ctx.restore();
   }
 
-  private drawGoldMine(ctx: CanvasRenderingContext2D, mine: GoldMineState): void {
+  private drawGoldMine(
+    ctx: CanvasRenderingContext2D,
+    mine: GoldMineState,
+    splits: readonly SplitSegmentState[]
+  ): void {
+    const mineY = GROUND_Y + getBranchOffsetY(mine.x, mine.branch, splits);
+    ctx.save();
+    ctx.translate(0, mineY - GROUND_Y);
+
     const isRich = mine.ownerHint === 'contested' || mine.yieldMultiplier > 1.1;
     const atlasKey = this.findFirstAtlasKey(
       isRich
@@ -452,7 +488,6 @@ export class WorldRenderer {
 
     // Pulsing golden ore shimmer stars on every mine
     const phase = mine.sparkleTimer * 3.4 + this.elapsed * 2.2;
-    ctx.save();
     for (let i = 0; i < 3; i++) {
       const s = Math.max(0, Math.sin(phase + i * 2.15));
       if (s < 0.25) continue;
@@ -462,27 +497,283 @@ export class WorldRenderer {
       this.drawSparkleStar(ctx, sx, sy, r, i % 2 === 0 ? PALETTE.sunGold : PALETTE.parchment);
     }
 
-    // Contested center mine bonus badge
-    if (mine.ownerHint === 'contested') {
+    // Contested or rich bonus badge
+    if (mine.ownerHint === 'contested' || mine.yieldMultiplier > 1.1) {
       const badgeY = GROUND_Y - 94 + Math.sin(this.elapsed * 3) * 3;
+      const label = mine.yieldMultiplier >= 1.5 ? '1.5x GOLD' : `${mine.yieldMultiplier.toFixed(2).replace(/0$/, '')}x GOLD`;
       ctx.fillStyle = PALETTE.slateNight;
       ctx.strokeStyle = PALETTE.ink;
       ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.roundRect(mine.x - 32, badgeY - 12, 64, 22, 6);
+      ctx.roundRect(mine.x - 34, badgeY - 12, 68, 22, 6);
       ctx.fill();
       ctx.stroke();
 
       ctx.strokeStyle = PALETTE.sunGold;
       ctx.lineWidth = 1.4;
-      ctx.strokeRect(mine.x - 30, badgeY - 10, 60, 18);
+      ctx.strokeRect(mine.x - 32, badgeY - 10, 64, 18);
 
       ctx.fillStyle = PALETTE.sunGold;
-      ctx.font = '800 12px "Trebuchet MS", system-ui, sans-serif';
+      ctx.font = '800 11px "Nunito", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('1.5x GOLD', mine.x, badgeY - 0.5);
+      ctx.fillText(label, mine.x, badgeY - 0.5);
     }
+
+    ctx.restore();
+  }
+
+  private drawForkSignpost(
+    ctx: CanvasRenderingContext2D,
+    worldX: number,
+    choice: 'upper' | 'lower',
+    team: 0 | 1
+  ): void {
+    const isPlayer = team === 0;
+    const postH = isPlayer ? 64 : 50;
+    const baseY = GROUND_Y + 2;
+    const shieldY = baseY - postH;
+    const signKey = `signpost_${isPlayer ? 'player' : 'enemy'}_${choice === 'upper' ? 'up' : 'down'}`;
+
+    if (this.atlasManager.getFrame(signKey)) {
+      const pulse = isPlayer ? 0.96 + 0.04 * Math.sin(this.elapsed * 4.2) : 1;
+      this.atlasManager.drawFrame(ctx, signKey, worldX, baseY, {
+        scaleX: pulse,
+        scaleY: pulse,
+      });
+    } else {
+      const pulse = isPlayer ? 0.92 + 0.08 * Math.sin(this.elapsed * 4.2) : 1;
+      ctx.save();
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 2.6;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+
+      ctx.fillStyle = PALETTE.earthUmber;
+      ctx.fillRect(worldX - 5, baseY - postH, 10, postH);
+      ctx.strokeRect(worldX - 5, baseY - postH, 10, postH);
+
+      ctx.translate(worldX, shieldY - 14);
+      ctx.scale(pulse, pulse);
+      const shieldR = isPlayer ? 24 : 18;
+      ctx.fillStyle = isPlayer ? PALETTE.vikingCobalt : PALETTE.crimsonBanner;
+      ctx.beginPath();
+      ctx.arc(0, 0, shieldR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = isPlayer ? PALETTE.sunGold : PALETTE.parchment;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, shieldR - 4.5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const dirX = isPlayer ? 1 : -1;
+      const angle = choice === 'upper' ? -dirX * 0.72 : dirX * 0.14;
+      ctx.rotate(angle);
+      ctx.fillStyle = isPlayer ? PALETTE.sunGold : PALETTE.parchment;
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-10 * dirX, -4);
+      ctx.lineTo(2 * dirX, -4);
+      ctx.lineTo(2 * dirX, -10);
+      ctx.lineTo(13 * dirX, 0);
+      ctx.lineTo(2 * dirX, 10);
+      ctx.lineTo(2 * dirX, 4);
+      ctx.lineTo(-10 * dirX, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (isPlayer) {
+      ctx.save();
+      ctx.font = '800 10px "Nunito", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = PALETTE.slateNight;
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(worldX - 24, shieldY - 54, 48, 15, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.sunGold;
+      ctx.textBaseline = 'middle';
+      ctx.fillText(choice === 'upper' ? 'UP ▲' : 'LOW ▼', worldX, shieldY - 46.5);
+      ctx.restore();
+    }
+  }
+
+  private drawTowerPad(
+    ctx: CanvasRenderingContext2D,
+    pad: TowerPadState,
+    state: SimState,
+    isSelected: boolean
+  ): void {
+    const padY = GROUND_Y + getBranchOffsetY(pad.x, pad.branch, state.splits);
+    ctx.save();
+    ctx.translate(pad.x, padY);
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2.6;
+    ctx.lineJoin = 'round';
+
+    if (pad.owner === null || !pad.towerDefId) {
+      if (this.atlasManager.getFrame('tower_pad_empty')) {
+        const pulse = isSelected ? 1.1 : 0.96 + 0.04 * Math.sin(this.elapsed * 3.8 + pad.id);
+        this.atlasManager.drawFrame(ctx, 'tower_pad_empty', 0, 2, {
+          scaleX: pulse,
+          scaleY: pulse,
+        });
+        if (isSelected) {
+          ctx.strokeStyle = PALETTE.parchment;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(0, -33, 21, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      } else {
+        // Fallback vector pedestal + construct emblem
+        ctx.fillStyle = PALETTE.mistBlue;
+        ctx.beginPath();
+        ctx.roundRect(-34, -12, 68, 14, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = PALETTE.parchment;
+        ctx.fillRect(-29, -10, 58, 3);
+
+        const pulse = 0.72 + 0.28 * Math.sin(this.elapsed * 3.8 + pad.id);
+        ctx.fillStyle = isSelected ? PALETTE.sunGold : withAlpha(PALETTE.sunGold, 0.25 * pulse);
+        ctx.strokeStyle = isSelected ? PALETTE.parchment : PALETTE.sunGold;
+        ctx.lineWidth = isSelected ? 3 : 2.2;
+        ctx.beginPath();
+        ctx.arc(0, -34, 17, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = isSelected ? PALETTE.ink : PALETTE.parchment;
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-7, -34);
+        ctx.lineTo(7, -34);
+        ctx.moveTo(0, -41);
+        ctx.lineTo(0, -27);
+        ctx.stroke();
+      }
+      ctx.restore();
+      return;
+    }
+
+    // Built Faction Tower (atlas sprite when available, vector fallback otherwise)
+    const def = getTowerDef(pad.towerDefId);
+    const theme = FACTION_THEMES[def.faction];
+    const teamColor = pad.owner === 0 ? PALETTE.vikingCobalt : PALETTE.crimsonBanner;
+    const flash = pad.hitFlashTimer > 0;
+    const towerKey = `tower_${def.id}`;
+
+    if (this.atlasManager.getFrame(towerKey)) {
+      this.atlasManager.drawFrame(ctx, towerKey, 0, 2, {
+        whiteFlash: flash,
+      });
+    } else {
+      ctx.fillStyle = PALETTE.mistBlue;
+      ctx.beginPath();
+      ctx.roundRect(-34, -12, 68, 14, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      const wallColor = flash ? PALETTE.parchment : def.faction === 'vikings' ? PALETTE.earthUmber : def.faction === 'aztecs' ? PALETTE.sunGold : PALETTE.crimsonBanner;
+      ctx.fillStyle = wallColor;
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.moveTo(-24, -12);
+      ctx.lineTo(-19, -78);
+      ctx.lineTo(19, -78);
+      ctx.lineTo(24, -12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = flash ? PALETTE.parchment : theme.secondary;
+      ctx.fillRect(-20, -48, 40, 10);
+      ctx.strokeRect(-20, -48, 40, 10);
+
+      if (def.id === 'vik_tower_frost') {
+        ctx.fillStyle = flash ? PALETTE.parchment : PALETTE.frostIce;
+        ctx.beginPath();
+        ctx.moveTo(0, -118);
+        ctx.lineTo(-15, -78);
+        ctx.lineTo(15, -78);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (def.id === 'chi_tower_lotus') {
+        ctx.fillStyle = flash ? PALETTE.parchment : PALETTE.jadeBright;
+        ctx.beginPath();
+        ctx.arc(0, -88, 17, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = PALETTE.sunGold;
+        ctx.beginPath();
+        ctx.arc(0, -88, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (def.id === 'azt_tower_sun') {
+        ctx.fillStyle = flash ? PALETTE.parchment : PALETTE.amberForge;
+        ctx.beginPath();
+        ctx.arc(0, -90, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = PALETTE.sunGold;
+        ctx.beginPath();
+        ctx.arc(0, -90, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (def.id === 'chi_tower_rocket') {
+        ctx.fillStyle = flash ? PALETTE.parchment : PALETTE.sunGold;
+        ctx.beginPath();
+        ctx.moveTo(-29, -76);
+        ctx.lineTo(0, -104);
+        ctx.lineTo(29, -76);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (def.id === 'azt_tower_dart') {
+        ctx.fillStyle = flash ? PALETTE.parchment : PALETTE.jadeBright;
+        ctx.fillRect(-22, -92, 44, 15);
+        ctx.strokeRect(-22, -92, 44, 15);
+      } else {
+        ctx.fillStyle = flash ? PALETTE.parchment : PALETTE.barkDark;
+        ctx.beginPath();
+        ctx.moveTo(-26, -78);
+        ctx.lineTo(0, -102);
+        ctx.lineTo(26, -78);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // Team pennant badge
+    ctx.fillStyle = teamColor;
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2;
+    ctx.fillRect(-10, -30, 20, 13);
+    ctx.strokeRect(-10, -30, 20, 13);
+
+    // HP bar above tower
+    const pct = clamp(pad.hp / Math.max(1, pad.maxHp), 0, 1);
+    const barW = 54;
+    const barY = def.id === 'vik_tower_frost' ? -136 : -128;
+    ctx.fillStyle = PALETTE.slateNight;
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2;
+    ctx.fillRect(-barW * 0.5, barY, barW, 8);
+    ctx.fillStyle = pct > 0.45 ? teamColor : PALETTE.amberForge;
+    ctx.fillRect(-barW * 0.5 + 1.5, barY + 1.5, (barW - 3) * pct, 5);
+    ctx.strokeRect(-barW * 0.5, barY, barW, 8);
 
     ctx.restore();
   }
@@ -936,10 +1227,12 @@ export class WorldRenderer {
   private drawUnit(
     ctx: CanvasRenderingContext2D,
     unit: UnitEntity,
-    debug: DebugOptions
+    debug: DebugOptions,
+    splits: readonly SplitSegmentState[]
   ): void {
     const def = getUnitDef(unit.defId);
-    const footY = resolveUnitFootY(unit);
+    const branchGroundY = GROUND_Y + getBranchOffsetY(unit.x, unit.branch, splits);
+    const footY = resolveUnitFootY(unit, splits);
     const anim = computeAnimFrame(unit.defId, unit.state, unit.stateTime);
 
     // Procedural squash-and-stretch + knockback tilt around locked (0.5, 1.0) ground anchor!
@@ -1015,7 +1308,7 @@ export class WorldRenderer {
       ctx.fillStyle = withAlpha(PALETTE.crimsonBanner, 0.22 * pulse);
       ctx.lineWidth = 2.6;
       ctx.beginPath();
-      ctx.ellipse(unit.x, GROUND_Y + 2, def.radius * 1.35, def.radius * 0.36, 0, 0, Math.PI * 2);
+      ctx.ellipse(unit.x, branchGroundY + 2, def.radius * 1.35, def.radius * 0.36, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.restore();
@@ -1027,7 +1320,7 @@ export class WorldRenderer {
       ctx.strokeStyle = PALETTE.vikingCobalt;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.ellipse(unit.x, GROUND_Y + 2, def.radius * 1.25, def.radius * 0.34, 0, 0, Math.PI * 2);
+      ctx.ellipse(unit.x, branchGroundY + 2, def.radius * 1.25, def.radius * 0.34, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.restore();
@@ -1447,9 +1740,13 @@ export class WorldRenderer {
     ctx.restore();
   }
 
-  private drawRollingBoulder(ctx: CanvasRenderingContext2D, boulder: RollingBoulderEntity): void {
+  private drawRollingBoulder(
+    ctx: CanvasRenderingContext2D,
+    boulder: RollingBoulderEntity,
+    groundY: number = GROUND_Y
+  ): void {
     const r = boulder.radius;
-    const cy = GROUND_Y - r * 0.88;
+    const cy = groundY - r * 0.88;
     const dir = Math.sign(boulder.vx) || 1;
 
     ctx.save();
@@ -1837,17 +2134,15 @@ export class WorldRenderer {
       ctx.setLineDash([10, 6]);
       ctx.beginPath();
       ctx.moveTo(0, GROUND_Y);
-      ctx.lineTo(LANE_WIDTH, GROUND_Y);
+      ctx.lineTo(state.laneWidth, GROUND_Y);
       ctx.stroke();
       ctx.setLineDash([]);
 
       // Landmark rulers
       const markers: readonly [number, string][] = [
         [LEFT_BASE_X, 'L-BASE'],
-        [LEFT_MINE_X, 'L-MINE'],
-        [CENTER_MINE_X, 'CENTER'],
-        [RIGHT_MINE_X, 'R-MINE'],
-        [RIGHT_BASE_X, 'R-BASE'],
+        [state.laneWidth * 0.5, 'CENTER'],
+        [state.teams[1].base.x, 'R-BASE'],
       ];
       ctx.font = '700 11px monospace';
       ctx.textAlign = 'center';
@@ -1878,7 +2173,7 @@ export class WorldRenderer {
         const u = visibleUnits[i];
         if (!u.alive) continue;
         const def = getUnitDef(u.defId);
-        const footY = resolveUnitFootY(u);
+        const footY = resolveUnitFootY(u, state.splits);
 
         ctx.strokeStyle = u.team === 0 ? PALETTE.jadeBright : PALETTE.crimsonBanner;
         ctx.lineWidth = 1.6;

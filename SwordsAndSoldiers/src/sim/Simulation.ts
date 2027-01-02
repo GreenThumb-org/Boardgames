@@ -1,12 +1,10 @@
 import {
   BASE_MAX_HP,
-  CENTER_MINE_X,
   GROUND_Y,
   LEFT_BASE_X,
   MAX_MANA,
   MAX_UNITS_PER_TEAM,
   MAX_WORKERS_PER_TEAM,
-  RIGHT_BASE_X,
   SIM_DT,
   STARTING_GOLD,
   STARTING_MANA,
@@ -23,6 +21,7 @@ import type {
   TeamState,
 } from '../core/types';
 import { FACTIONS, getUnitDef, UNITS_BY_ID } from '../data/factions';
+import { buildMapGeometry } from '../data/maps';
 import { AICommander } from './AICommander';
 import {
   applyDamageToBase,
@@ -30,7 +29,7 @@ import {
   spawnUnit,
   stepCombat,
 } from './CombatSystem';
-import { initMines, stepEconomy } from './EconomySystem';
+import { stepEconomy } from './EconomySystem';
 import { stepProjectiles } from './ProjectileSystem';
 import {
   canCastSpell as canCastSpellSystem,
@@ -42,6 +41,12 @@ import {
   canUnlockTech as canUnlockTechSystem,
   isUnitUnlocked,
 } from './TechSystem';
+import {
+  applyDamageToTower,
+  buildTower,
+  canBuildTower as canBuildTowerSystem,
+  stepTowers,
+} from './TowerSystem';
 
 export { spawnUnit };
 
@@ -60,7 +65,8 @@ function createTeamState(
   team: TeamId,
   faction: FactionId,
   gold: number,
-  baseMaxHp: number
+  baseMaxHp: number,
+  baseX: number
 ): TeamState {
   const safeMaxHp = Math.max(250, Math.round(baseMaxHp));
   return {
@@ -79,7 +85,7 @@ function createTeamState(
     base: {
       team,
       faction,
-      x: team === 0 ? LEFT_BASE_X : RIGHT_BASE_X,
+      x: baseX,
       hp: safeMaxHp,
       maxHp: safeMaxHp,
       hasTurret: false,
@@ -124,17 +130,23 @@ export class Simulation {
   constructor(config: MatchConfig) {
     this.rng = new SeededRng(config.seed);
 
+    const layout = config.mapLayout ?? 'kingsroad';
+    const size = config.mapSize ?? 'medium';
+    const mapGeo = buildMapGeometry(layout, size, config.hasCenterMine);
+
     const team0 = createTeamState(
       0,
       config.playerFaction,
       STARTING_GOLD,
-      BASE_MAX_HP
+      BASE_MAX_HP,
+      LEFT_BASE_X
     );
     const team1 = createTeamState(
       1,
       config.enemyFaction,
       STARTING_GOLD + (config.enemyGoldBonus ?? 0),
-      BASE_MAX_HP + (config.enemyBaseHpBonus ?? 0)
+      BASE_MAX_HP + (config.enemyBaseHpBonus ?? 0),
+      mapGeo.rightBaseX
     );
 
     this.state = {
@@ -142,10 +154,13 @@ export class Simulation {
       elapsed: 0,
       seed: config.seed,
       config,
+      laneWidth: mapGeo.laneWidth,
+      splits: mapGeo.splits,
+      towerPads: mapGeo.towerPads,
       winner: null,
       teams: [team0, team1],
       units: [],
-      mines: initMines(config.hasCenterMine),
+      mines: mapGeo.mines,
       projectiles: [],
       zones: [],
       boulders: [],
@@ -230,6 +245,14 @@ export class Simulation {
     return canCastSpellSystem(this.state, team, spellId);
   }
 
+  canBuildTower(
+    team: TeamId,
+    padId: number,
+    towerDefId: string
+  ): { ok: boolean; reason?: string } {
+    return canBuildTowerSystem(this.state, team, padId, towerDefId);
+  }
+
   private processCommands(): void {
     if (this.commandQueue.length === 0) {
       return;
@@ -268,6 +291,32 @@ export class Simulation {
 
         case 'cast_spell': {
           castSpell(this.state, this.rng, cmd.team, cmd.spellId, cmd.targetX);
+          break;
+        }
+
+        case 'toggle_fork': {
+          const seg = this.state.splits.find((s) => s.id === cmd.splitId);
+          if (seg) {
+            if (cmd.team === 0) {
+              seg.leftChoice = seg.leftChoice === 'upper' ? 'lower' : 'upper';
+            } else {
+              seg.rightChoice = seg.rightChoice === 'upper' ? 'lower' : 'upper';
+            }
+            const signX = cmd.team === 0 ? seg.startX : seg.endX;
+            this.state.events.push({
+              type: 'fork_toggled',
+              x: signX,
+              y: GROUND_Y - 56,
+              team: cmd.team,
+              label: cmd.team === 0 ? seg.leftChoice : seg.rightChoice,
+              sfx: 'click',
+            });
+          }
+          break;
+        }
+
+        case 'build_tower': {
+          buildTower(this.state, cmd.team, cmd.padId, cmd.towerDefId);
           break;
         }
 
@@ -320,6 +369,7 @@ export class Simulation {
     stepEconomy(this.state, dt);
     stepSpells(this.state, this.rng, dt);
     stepCombat(this.state, this.rng, dt);
+    stepTowers(this.state, dt);
     stepProjectiles(
       this.state,
       dt,
@@ -340,6 +390,14 @@ export class Simulation {
           targetTeam,
           rawDamage,
           structureMultiplier
+        ),
+      (pad, rawDamage, structureMultiplier, attackerTeam) =>
+        applyDamageToTower(
+          this.state,
+          pad,
+          rawDamage,
+          structureMultiplier,
+          attackerTeam
         )
     );
   }
@@ -380,13 +438,26 @@ export class Simulation {
     if (has1) {
       return Math.round(minTeam1);
     }
-    return CENTER_MINE_X;
+    return Math.round(this.state.laneWidth * 0.5);
   }
 
   getStateHash(): string {
     let hash = 0x811c9dc5;
     hash = fnv1aUpdateInt(hash, this.state.tick);
     hash = fnv1aUpdateInt(hash, this.state.winner ?? -1);
+    hash = fnv1aUpdateInt(hash, this.state.laneWidth);
+
+    for (const seg of this.state.splits) {
+      hash = fnv1aUpdateString(hash, seg.leftChoice);
+      hash = fnv1aUpdateString(hash, seg.rightChoice);
+    }
+    for (const pad of this.state.towerPads) {
+      hash = fnv1aUpdateInt(hash, pad.owner ?? -1);
+      hash = fnv1aUpdateInt(hash, pad.hp);
+      if (pad.towerDefId) {
+        hash = fnv1aUpdateString(hash, pad.towerDefId);
+      }
+    }
 
     for (let t = 0; t < 2; t++) {
       const ts = this.state.teams[t as TeamId];
